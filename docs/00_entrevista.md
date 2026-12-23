@@ -3,8 +3,8 @@
 | Bloque | Tema | Estado |
 |---|---|---|
 | 1 | Mapa: extensión, prioridades y fidelidad | Completado |
-| 2 | Jugabilidad | En curso |
-| 3 | Gráficos y dirección artística | Pendiente |
+| 2 | Jugabilidad | Completado |
+| 3 | Gráficos y dirección artística | En curso |
 | 4 | Rendimiento y plataforma | Pendiente |
 | 5 | Experiencia de usuario y sonido | Pendiente |
 | 6 | Alcance, publicación y prioridades finales | Pendiente |
@@ -46,4 +46,14 @@
 - Patrimonio, metro y equipamientos públicos no tendrán modelo específico: reciben el tratamiento general.
 
 ## Bloque 2 — Jugabilidad
-1. Tipo de experiencia. 2. Actividades. 3. Vehículos. 4. Tráfico y peatones. 5. Violencia y armas. 6. Policía. 7. Daños y muerte. 8. Interiores. 9. Protagonista. 10. Guardado.
+| Tema | Respuesta |
+|---|---|
+| Experiencia | Exploración pura, sin objetivos ni actividades |
+| Vehículos | Coches variados, motos y ciclomotores, bicicleta o patinete. Sin autobús ni taxi conducibles |
+| Vida en la calle | Tráfico y peatones ligeros, cerca del jugador |
+| Violencia | Solo gamberrismo: robar coches, chocar, peatones que se apartan o caen. Sin armas ni sangre |
+| Policía | No en esta versión |
+| Daños | Visuales en coches; el jugador no muere |
+| Interiores | Ninguno |
+| Protagonista | Uno fijo y original |
+| Guardado | Nada: cada partida empieza de cero, ajustes incluidos |

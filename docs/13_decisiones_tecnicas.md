@@ -14,3 +14,4 @@
 | D-010 | Época actual y relieve real | Usuario, preguntas 6 y 7 | Aprobada |
 | D-011 | Metro solo exterior | Usuario, pregunta 8 | Aprobada |
 | D-012 | Nombres reales, sin logotipos | Usuario, pregunta 10 | Aprobada |
+| D-013 | Exploración pura con gamberrismo, sin policía, armas, interiores ni guardado | Usuario, bloque 2 | Aprobada |
