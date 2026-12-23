@@ -6,7 +6,8 @@ Aprobado en el bloque 1 (decisiones D-005 a D-012).
 - **Dentro:** Montequinto, Condequinto, Olivar de Quintos y Residencial Sevilla-Golf.
 - **Fuera:** Universidad Pablo de Olavide, campo de golf y polígono Fuentequintillo.
 - **Borde:** barrera invisible con paisaje visible detrás.
-- **Pendiente:** trazar el límite exacto sobre cartografía.
+- **Trazado:** `PLAYABLE` en `tools/config.py`, 6,0 km², dibujado sobre la ortofoto.
+- **Conflicto abierto:** el Hielotrón, elegido como emblemático, está en el polígono Fuentequintillo, unos 230 m fuera del límite.
 
 ## Niveles de fidelidad
 | Nivel | Se aplica a | Tratamiento |

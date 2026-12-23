@@ -1,0 +1,68 @@
+/** Lectura de los ficheros generados por tools/build.py. Posiciones en metros locales: x = este, z = sur. */
+export interface Edge { a: number; b: number; p: number[]; w: number; o: number; c: string; n: string; l: number }
+export interface Building {
+  r: number[][]; g: number; t: number; f: number; k: number; c: [number, number, number]; s: number; e: number; b?: number; p?: number[]; n?: string;
+}
+export interface Sign { n: string; x: number; z: number; a: number; w: number; c: string; r: number }
+export interface WorldInfo {
+  west: number; north: number; size: [number, number]; cell: number; sector: number; playable: [number, number][];
+  nodes: [number, number][]; edges: Edge[]; props: [string, number, number, string][]; metro: [string, number, number, string][];
+  signs: Sign[]; sectors: [number, number, number][]; parks: [string, number, number][];
+}
+
+async function inflate(name: string): Promise<ArrayBuffer> {
+  const res = await fetch(`${import.meta.env.BASE_URL}world/${name}`);
+  if (!res.ok || !res.body) throw new Error(`No se pudo cargar ${name} (${res.status})`);
+  return new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+
+const json = async <T>(name: string): Promise<T> => JSON.parse(new TextDecoder().decode(await inflate(name)));
+
+export interface GroundData { vertices: ArrayBuffer; count: number; index: Uint16Array | Uint32Array }
+
+export async function loadGround(ix: number, iy: number): Promise<GroundData> {
+  const buf = await inflate(`g_${ix}_${iy}.bin`);
+  const [count, indices] = new Uint32Array(buf, 0, 2);
+  const end = 8 + count * 12;
+  return { vertices: buf.slice(8, end), count, index: count < 65536 ? new Uint16Array(buf, end, indices) : new Uint32Array(buf.slice(end)) };
+}
+export const loadBuildings = (ix: number, iy: number) => json<Building[]>(`b_${ix}_${iy}.bin`);
+
+const RAISE = 0.12;
+export const enum Surface { Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water, Track, Cycle, Rail }
+
+/** Altura y tipo de suelo en cualquier punto. Interpola igual que la malla generada. */
+export class Terrain {
+  constructor(private h: Uint16Array, readonly classes: Uint8Array, readonly info: WorldInfo) {}
+
+  private get nx() { return this.info.size[0] / this.info.cell + 1; }
+
+  bare(x: number, z: number) {
+    const { west, north, cell, size } = this.info;
+    const nx = this.nx;
+    const u = Math.min(Math.max((x - west) / cell, 0), size[0] / cell - 0.0001);
+    const v = Math.min(Math.max((z - north) / cell, 0), size[1] / cell - 0.0001);
+    const i = u | 0, j = v | 0, fu = u - i, fv = v - j, k = j * nx + i, h = this.h;
+    const b = h[k + 1], c = h[k + nx];
+    if (fu + fv <= 1) return (h[k] + (b - h[k]) * fu + (c - h[k]) * fv) / 100;
+    const d = h[k + nx + 1];
+    return (d + (c - d) * (1 - fu) + (b - d) * (1 - fv)) / 100;
+  }
+
+  surface(x: number, z: number): Surface {
+    const c = Math.floor(x - this.info.west), r = Math.floor(z - this.info.north);
+    if (c < 0 || r < 0 || c >= this.info.size[0] || r >= this.info.size[1]) return Surface.Base;
+    return this.classes[r * this.info.size[0] + c];
+  }
+
+  height(x: number, z: number) {
+    const s = this.surface(x, z);
+    return this.bare(x, z) + (s === Surface.Asphalt || s === Surface.Rail ? 0 : RAISE);
+  }
+}
+
+export async function loadWorld() {
+  const [info, h, classes, trees] = await Promise.all([
+    json<WorldInfo>("world.bin"), inflate("terrain.bin"), inflate("classes.bin"), inflate("trees.bin")]);
+  return { info, terrain: new Terrain(new Uint16Array(h), new Uint8Array(classes), info), trees: new Int16Array(trees) };
+}

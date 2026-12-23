@@ -58,5 +58,28 @@ MDT de 5 m del IGN: de 19 a 96 m en el rectángulo analizado. Según el modelo g
 
 Consecuencias: el ancho de calle y las aceras se medirán sobre ortofoto o se derivarán del tipo de vía y del hueco entre fachadas; el arbolado no consta y saldrá de LiDAR u ortofoto.
 
+## Resultado de la fase 1
+![Ortofoto y juego](img/comparacion_cenital.jpg)
+
+El mismo recorte de 700 × 700 m: ortofoto PNOA (CC BY 4.0 scne.es) a la izquierda y vista cenital del juego a la derecha.
+
+| Comprobación (`tools/verify.py`) | Resultado |
+|---|---|
+| Huellas de origen | 5.200, de ellas 4.788 dentro del límite jugable |
+| Huellas mal cubiertas | 6, en el borde del rectángulo de trabajo |
+| Cobertura media de las huellas | 99,35 % |
+| Calles con nombre perdidas | 0 de 294 |
+| Desfase con la ortofoto que mejor encaja | 0,5 m al este (resolución de la medida: 0,5 m) |
+| Error de la malla de relieve (percentil 95) | 0,03 m respecto al MDT suavizado |
+| Superficie jugable | 6,0 km² |
+| Árboles detectados | 14.599 |
+
+**Qué es real:** trazado, huellas, relieve, nombres, piscinas, pistas, parques, cebras, paradas, semáforos, color de tejados y posición aproximada de los árboles.
+**Qué es aproximado:** altura de 371 edificios, fachadas y su color, ancho de calle (por tipo de vía, recortado con el hueco entre fachadas).
+**Qué es inventado:** farolas, coches aparcados y especie de los árboles.
+
+### Método descartado
+Se probó a medir alturas por la longitud de las sombras en la ortofoto. Solo distinguía torres de 9 plantas o más; entre 2 y 7 plantas el ruido superaba a la señal.
+
 ## Pendiente
-Alturas de bloques, límite jugable exacto, desviación medida y estado actual de los edificios emblemáticos (la búsqueda no aclaró si siguen en uso).
+Alturas de bloques y estado actual de los edificios emblemáticos (la búsqueda no aclaró si siguen en uso).

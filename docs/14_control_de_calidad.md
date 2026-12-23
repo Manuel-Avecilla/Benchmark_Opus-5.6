@@ -9,3 +9,9 @@ Tolerancias: se propondrán en la investigación, según la precisión de las fu
 
 ## Regla de cierre
 Nada se marca como terminado sin haberse implementado y comprobado en el navegador. Una escena 3D que funciona no equivale a una reconstrucción fiel.
+
+## Pruebas automáticas
+- `tools/verify.py`: huellas, calles, desfase y relieve frente a las fuentes.
+- `npm test`: carga, caminar, muros, subir y bajar, conducir, límite del mapa, tráfico y peatones.
+
+**Sin comprobar:** FPS en equipo real, sonido y Firefox.

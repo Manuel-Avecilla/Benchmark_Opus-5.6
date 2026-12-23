@@ -1,0 +1,175 @@
+import * as THREE from "three";
+import { random } from "../core/math";
+
+/** Capas de la textura en array. El alfa indica cuánto se tiñe cada píxel con el color del edificio o del suelo. */
+export const enum Tex {
+  Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water, Track, Cycle, Rail, Paint, Kerb,
+  HouseDoor, HouseUp, HouseUpB, BlockUp, BlockBalcony, BlockPortal, ShopA, ShopB, School, Hall, Plain, RoofTile, RoofFlat, RoofMetal, Count,
+}
+/** Metros que cubre cada repetición de las capas de suelo. */
+export const GROUND_SCALE = [9, 6, 2.4, 7, 3, 8, 6, 5, 3, 3, 1, 1];
+
+const S = 64;
+type Ctx = CanvasRenderingContext2D;
+
+export function buildTextureArray(): THREE.DataArrayTexture {
+  const data = new Uint8Array(S * S * 4 * Tex.Count);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = S;
+  const g = canvas.getContext("2d", { willReadFrequently: true })!;
+  for (let layer = 0; layer < Tex.Count; layer++) {
+    const rnd = random(layer * 77 + 5);
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, S, S);
+    const fixed: [number, number, number, number][] = []; // zonas que conservan su color
+    PAINTERS[layer](g, rnd, fixed);
+    const px = g.getImageData(0, 0, S, S).data;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const s = ((S - 1 - y) * S + x) * 4, d = (layer * S * S + y * S + x) * 4;
+      data[d] = px[s]; data[d + 1] = px[s + 1]; data[d + 2] = px[s + 2];
+      const row = S - 1 - y;
+      data[d + 3] = fixed.some(([a, b, w, h]) => x >= a && x < a + w && row >= b && row < b + h) ? 0 : 255;
+    }
+  }
+  const tex = new THREE.DataArrayTexture(data, S, S, Tex.Count);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+type Painter = (g: Ctx, rnd: () => number, fixed: [number, number, number, number][]) => void;
+
+function noise(g: Ctx, rnd: () => number, base: number, amp: number, size = 1) {
+  for (let y = 0; y < S; y += size) for (let x = 0; x < S; x += size) {
+    const v = Math.round(base + (rnd() - 0.5) * amp);
+    g.fillStyle = `rgb(${v},${v},${v})`;
+    g.fillRect(x, y, size, size);
+  }
+}
+const flat = (color: string, amp = 18): Painter => (g, rnd) => {
+  noise(g, rnd, 255 - amp, amp * 2, 2);
+  g.globalCompositeOperation = "multiply";
+  g.fillStyle = color;
+  g.fillRect(0, 0, S, S);
+  g.globalCompositeOperation = "source-over";
+};
+const tiles = (color: string, step: number, line: string): Painter => (g, rnd, f) => {
+  flat(color, 10)(g, rnd, f);
+  g.fillStyle = line;
+  for (let i = 0; i < S; i += step) { g.fillRect(i, 0, 1, S); g.fillRect(0, i, S, 1); }
+};
+const wall: Painter = (g, rnd) => noise(g, rnd, 244, 14, 2);
+
+function windowBox(g: Ctx, x: number, y: number, w: number, h: number, fixed: number[][], blind = 0, frame = "#e9e6df") {
+  g.fillStyle = "#8d8577"; g.fillRect(x - 1, y - 1, w + 2, h + 3);
+  g.fillStyle = frame; g.fillRect(x, y, w, h);
+  g.fillStyle = "#2f4354"; g.fillRect(x + 1, y + 1, w - 2, h - 2);
+  g.fillStyle = "#6f8ea3"; g.fillRect(x + 2, y + 2, Math.max(1, w / 3 - 1), h - 5);
+  g.fillStyle = frame; g.fillRect(x + w / 2 - 0.5, y, 1, h);
+  if (blind) {
+    // persiana a medio bajar
+    g.fillStyle = "#d9d3c4"; g.fillRect(x + 1, y + 1, w - 2, h * blind);
+    g.fillStyle = "#b5ad9b"; for (let i = 2; i < h * blind; i += 2) g.fillRect(x + 1, y + i, w - 2, 1);
+  }
+  fixed.push([Math.floor(x - 1), Math.floor(y - 1), Math.ceil(w + 2), Math.ceil(h + 3)]);
+}
+function grille(g: Ctx, x: number, y: number, w: number, h: number) {
+  g.fillStyle = "#22201c";
+  for (let i = 1; i < w; i += 3) g.fillRect(x + i, y, 1, h);
+  g.fillRect(x, y + 2, w, 1); g.fillRect(x, y + h - 2, w, 1);
+}
+function shop(color: string, awning: string): Painter {
+  return (g, rnd, fixed) => {
+    wall(g, rnd, fixed);
+    g.fillStyle = "#d8d4ca"; g.fillRect(3, 14, 58, 50);
+    g.fillStyle = "#26333d"; g.fillRect(5, 22, 34, 34); g.fillRect(43, 22, 15, 42);
+    g.fillStyle = "#7692a4"; g.fillRect(8, 25, 8, 22); g.fillRect(46, 26, 4, 24);
+    g.fillStyle = color; g.fillRect(3, 6, 58, 10);
+    for (let i = 3; i < 61; i += 8) { g.fillStyle = awning; g.fillRect(i, 16, 4, 6); g.fillStyle = "#f3eee2"; g.fillRect(i + 4, 16, 4, 6); }
+    fixed.push([3, 6, 58, 58]);
+  };
+}
+
+const PAINTERS: Painter[] = [
+  flat("#ffffff", 26),
+  (g, rnd) => { noise(g, rnd, 92, 20); },
+  tiles("#c9bfae", 16, "#9f9585"),
+  flat("#8fa35a", 34),
+  tiles("#cdb79a", 21, "#a88f72"),
+  (g, rnd, f) => { flat("#a9664a", 8)(g, rnd, f); },
+  flat("#4fb4cf", 14),
+  flat("#c2a47c", 26),
+  flat("#a4523c", 10),
+  (g, rnd) => { noise(g, rnd, 128, 70, 2); },
+  (g) => { g.fillStyle = "#efeee8"; g.fillRect(0, 0, S, S); },
+  (g) => { g.fillStyle = "#b9b4a8"; g.fillRect(0, 0, S, S); },
+  // casa, planta baja: puerta y ventana con reja
+  (g, rnd, f) => {
+    wall(g, rnd, f);
+    g.fillStyle = "#c9b48f"; g.fillRect(0, 54, S, 10);
+    g.fillStyle = "#efe9dc"; g.fillRect(8, 16, 16, 48);
+    g.fillStyle = "#5b3a22"; g.fillRect(10, 18, 12, 46);
+    g.fillStyle = "#7a5233"; g.fillRect(12, 21, 8, 16); g.fillRect(12, 41, 8, 18);
+    f.push([8, 16, 16, 48]);
+    windowBox(g, 38, 22, 16, 22, f, 0.3); grille(g, 38, 22, 16, 22);
+  },
+  (g, rnd, f) => { wall(g, rnd, f); windowBox(g, 9, 18, 14, 22, f, 0.5); windowBox(g, 40, 18, 14, 22, f, 0); g.fillStyle = "#cfc3ae"; g.fillRect(0, 61, S, 3); },
+  (g, rnd, f) => {
+    wall(g, rnd, f); windowBox(g, 20, 14, 24, 38, f, 0.2);
+    g.fillStyle = "#201d19"; for (let i = 14; i < 51; i += 3) g.fillRect(i, 36, 1, 18); g.fillRect(14, 35, 37, 2); g.fillRect(13, 54, 39, 2);
+    f.push([13, 35, 39, 21]);
+  },
+  // bloque
+  (g, rnd, f) => { wall(g, rnd, f); windowBox(g, 8, 16, 18, 24, f, 0.55); windowBox(g, 40, 20, 13, 18, f, 0.2); g.fillStyle = "#c8bca7"; g.fillRect(0, 60, S, 4); },
+  (g, rnd, f) => {
+    wall(g, rnd, f); g.fillStyle = "#57504a"; g.fillRect(6, 6, 52, 52); windowBox(g, 14, 14, 26, 44, f, 0.3);
+    g.fillStyle = "#d8ccb8"; g.fillRect(4, 40, 56, 20); g.fillStyle = "#b8a990"; g.fillRect(4, 40, 56, 2);
+    f.push([6, 6, 52, 34]);
+  },
+  (g, rnd, f) => {
+    wall(g, rnd, f); g.fillStyle = "#b39a78"; g.fillRect(0, 0, S, S); noise2(g, rnd);
+    g.fillStyle = "#e6dfd0"; g.fillRect(20, 10, 24, 54); g.fillStyle = "#33454f"; g.fillRect(23, 14, 18, 50); g.fillStyle = "#c7a24a"; g.fillRect(31, 14, 2, 50);
+    f.push([20, 10, 24, 54]);
+  },
+  shop("#2f6b4f", "#3c8a63"), shop("#9c2f2a", "#bf4038"),
+  (g, rnd, f) => { wall(g, rnd, f); g.fillStyle = "#b5653f"; g.fillRect(0, 48, S, 16); windowBox(g, 4, 14, 26, 24, f, 0.15); windowBox(g, 34, 14, 26, 24, f, 0); },
+  (g, rnd) => { noise(g, rnd, 214, 10, 2); g.fillStyle = "rgba(90,95,100,.45)"; for (let i = 0; i < S; i += 6) g.fillRect(i, 0, 1, S); },
+  wall,
+  // teja árabe
+  (g, rnd) => { for (let x = 0; x < S; x += 8) for (let y = 0; y < S; y += 8) { const v = 205 + rnd() * 50; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 8, 8); g.fillStyle = "rgba(60,25,10,.45)"; g.fillRect(x + 6, y, 2, 8); g.fillRect(x, y + 7, 8, 1); } },
+  tiles("#fbf6ef", 8, "#cfc6b8"),
+  (g, rnd) => { noise(g, rnd, 235, 14, 2); g.fillStyle = "rgba(70,70,75,.35)"; for (let i = 0; i < S; i += 8) g.fillRect(0, i, S, 2); },
+];
+function noise2(g: Ctx, rnd: () => number) {
+  for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(60,40,20,${rnd() * 0.2})`; g.fillRect(rnd() * S, rnd() * S, 4, 2); }
+}
+
+/** Material único de suelo y edificios: un solo programa y una sola textura para todo el mapa. */
+export function worldMaterial(texture: THREE.DataArrayTexture, ground: boolean) {
+  const mat = new THREE.MeshLambertMaterial({ flatShading: true });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTex = { value: texture };
+    sh.uniforms.uScale = { value: GROUND_SCALE };
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", `#include <common>
+        attribute vec3 tint; attribute float layer; ${ground ? "uniform float uScale[12];" : "attribute vec2 wuv;"}
+        varying vec2 vW; varying vec3 vTint; flat varying float vLayer;`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>
+        vLayer = layer; vTint = pow(tint, vec3(2.2));
+        ${ground ? "vW = (modelMatrix * vec4(position, 1.0)).xz / uScale[int(layer + 0.5)];" : "vW = wuv;"}`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", `#include <common>
+        precision highp sampler2DArray; uniform sampler2DArray uTex;
+        varying vec2 vW; varying vec3 vTint; flat varying float vLayer;`)
+      .replace("#include <map_fragment>", `
+        vec4 tx = texture(uTex, vec3(vW, floor(vLayer + 0.5)));
+        diffuseColor.rgb *= tx.rgb * mix(vec3(1.0), vTint, tx.a);`);
+  };
+  mat.customProgramCacheKey = () => (ground ? "ground" : "building");
+  return mat;
+}

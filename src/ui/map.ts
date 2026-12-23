@@ -1,0 +1,99 @@
+import type { World } from "../world/world";
+
+const RES = 2; // metros por píxel del plano
+const COLORS = ["#c3b189", "#f4f0e6", "#d6cbb5", "#93ab66", "#dcc7a4", "#b06a4c", "#5db4cb", "#cbb48c", "#c08a70", "#777"];
+
+/** Plano cenital común al radar y al mapa de pausa. */
+export class MapView {
+  private plan = document.createElement("canvas");
+  private radar: CanvasRenderingContext2D;
+  zoom = 1.4; cx = 0; cz = 0;
+
+  constructor(private world: World, radar: HTMLCanvasElement, private big: HTMLCanvasElement) {
+    this.radar = radar.getContext("2d")!;
+    const { info, terrain, streets } = world, [W, H] = info.size, w = W / RES, h = H / RES;
+    this.plan.width = w; this.plan.height = h;
+    const g = this.plan.getContext("2d")!, img = g.createImageData(w, h), rgb = COLORS.map((c) => { const n = parseInt(c.length === 4 ? c.slice(1).replace(/./g, "$&$&") : c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; });
+    for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) { const c = rgb[terrain.classes[y * RES * W + x * RES]]; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; }
+    g.putImageData(img, 0, 0);
+    g.setTransform(1 / RES, 0, 0, 1 / RES, -info.west / RES, -info.north / RES);
+    // fuera del límite jugable, apagado
+    g.fillStyle = "rgba(40,34,26,.45)"; g.beginPath(); g.rect(info.west, info.north, W, H);
+    streets.poly.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.fill("evenodd");
+    this.controls();
+  }
+
+  /** Los edificios se añaden al plano a medida que se cargan sus sectores. */
+  addBuildings(rings: number[][][]) {
+    const g = this.plan.getContext("2d")!;
+    g.fillStyle = "#8b6f58";
+    g.beginPath();
+    for (const b of rings) for (const r of b) { for (let i = 0; i < r.length; i += 2) i ? g.lineTo(r[i] / 10, r[i + 1] / 10) : g.moveTo(r[0] / 10, r[1] / 10); g.closePath(); }
+    g.fill("evenodd");
+  }
+
+  drawRadar(x: number, z: number, yaw: number, driving: boolean) {
+    const g = this.radar, R = 100, scale = driving ? 0.62 : 0.95, { info } = this.world;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, 200, 200);
+    g.save();
+    g.beginPath(); g.arc(R, R, R, 0, 7); g.clip();
+    g.fillStyle = "#6b5f4a"; g.fillRect(0, 0, 200, 200);
+    g.translate(R, R); g.rotate(yaw); g.scale(scale, scale); g.translate(-x, -z);
+    g.drawImage(this.plan, info.west, info.north, info.size[0], info.size[1]);
+    g.restore();
+    // norte y jugador
+    const nx = R + Math.sin(yaw) * 86, ny = R - Math.cos(yaw) * 86;
+    g.fillStyle = "#111"; g.beginPath(); g.arc(nx, ny, 11, 0, 7); g.fill();
+    g.fillStyle = "#fff"; g.font = "700 15px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("N", nx, ny + 1);
+  }
+  drawMarker(rot: number) {
+    const g = this.radar;
+    g.save(); g.translate(100, 100); g.rotate(rot); this.arrow(g, 9); g.restore();
+  }
+  private arrow(g: CanvasRenderingContext2D, s: number) {
+    g.beginPath(); g.moveTo(0, -s * 1.3); g.lineTo(s, s); g.lineTo(0, s * 0.5); g.lineTo(-s, s); g.closePath();
+    g.fillStyle = "#f2b134"; g.strokeStyle = "#111"; g.lineWidth = 2; g.fill(); g.stroke();
+  }
+
+  private controls() {
+    let drag: [number, number] | null = null;
+    const redraw = () => this.drawBig();
+    this.big.addEventListener("pointerdown", (e) => { drag = [e.clientX, e.clientY]; this.big.setPointerCapture(e.pointerId); });
+    this.big.addEventListener("pointerup", () => (drag = null));
+    this.big.addEventListener("pointermove", (e) => { if (!drag) return; this.cx -= (e.clientX - drag[0]) / this.zoom; this.cz -= (e.clientY - drag[1]) / this.zoom; drag = [e.clientX, e.clientY]; redraw(); });
+    this.big.addEventListener("wheel", (e) => { e.preventDefault(); this.zoom = Math.min(5, Math.max(0.2, this.zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2))); redraw(); }, { passive: false });
+  }
+
+  private me = { x: 0, z: 0, a: 0 };
+  open(x: number, z: number, heading: number) { this.me = { x, z, a: heading }; this.cx = x; this.cz = z; this.drawBig(); }
+
+  private drawBig() {
+    const c = this.big, dpr = devicePixelRatio, w = c.clientWidth, h = c.clientHeight, g = c.getContext("2d")!, { info, streets } = this.world, k = this.zoom;
+    c.width = w * dpr; c.height = h * dpr;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = "#6b5f4a"; g.fillRect(0, 0, w, h);
+    const sx = (x: number) => (x - this.cx) * k + w / 2, sy = (z: number) => (z - this.cz) * k + h / 2;
+    g.drawImage(this.plan, sx(info.west), sy(info.north), info.size[0] * k, info.size[1] * k);
+    // nombres: primero las calles largas, sin solaparse
+    const boxes: number[][] = [], best = new Map<string, (typeof streets.edges)[number]>();
+    for (const e of streets.edges) if (e.n && (best.get(e.n)?.len ?? 0) < e.len) best.set(e.n, e);
+    g.font = "600 12px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+    const label = (text: string, x: number, y: number, a: number, fill: string) => {
+      const tw = g.measureText(text).width / 2 + 4, bx = Math.abs(Math.cos(a)) * tw + 7, by = Math.abs(Math.sin(a)) * tw + 7;
+      if (x < -50 || y < -50 || x > w + 50 || y > h + 50 || boxes.some((b) => Math.abs(b[0] - x) < b[2] + bx && Math.abs(b[1] - y) < b[3] + by)) return;
+      boxes.push([x, y, bx, by]);
+      g.save(); g.translate(x, y); g.rotate(a); g.strokeStyle = "rgba(255,255,255,.9)"; g.lineWidth = 3; g.strokeText(text, 0, 0); g.fillStyle = fill; g.fillText(text, 0, 0); g.restore();
+    };
+    for (const [, x, z, name] of info.metro) if (name) label(`Metro ${name}`, sx(x / 10), sy(z / 10), 0, "#1f6b3a");
+    if (k > 0.5) for (const [name, x, z] of info.parks) label(name, sx(x / 10), sy(z / 10), 0, "#3f6a1f");
+    for (const e of [...best.values()].sort((a, b) => b.len - a.len)) {
+      if (e.len * k < 34) break;
+      const p = streets.at(e, e.len / 2);
+      let a = Math.atan2(-Math.cos(p.a), -Math.sin(p.a));
+      if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
+      label(e.n, sx(p.x), sy(p.z), a, "#2a2118");
+    }
+    g.save(); g.translate(sx(this.me.x), sy(this.me.z)); g.rotate(-this.me.a); this.arrow(g, 11); g.restore();
+  }
+}

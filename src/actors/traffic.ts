@@ -1,0 +1,209 @@
+import { clamp, random, wrap } from "../core/math";
+import type { Street } from "../world/streets";
+import type { World } from "../world/world";
+import { type Humans, type Look, type Pose, randomLook } from "./humans";
+import { crash, type Vehicle, Vehicle as Car } from "./vehicle";
+
+const CARS = 14, PEOPLE = 14, FAR = 230;
+const SPEED: Record<string, number> = { motorway: 24, trunk: 20, primary: 15, secondary: 13, tertiary: 12, residential: 7.5, living_street: 5 };
+const NO_PARKING = /motorway|trunk|primary|secondary|tertiary|_link/;
+
+interface Driver { car: Vehicle; e: Street; dir: number; s: number; stuck: number; route: () => number }
+interface Person { x: number; z: number; y: number; a: number; e: Street; dir: number; side: number; s: number; look: Look; phase: number; v: number; down: number; vx: number; vz: number }
+
+/** Vida en la calle: coches aparcados, tráfico y peatones, solo alrededor del jugador. */
+export class Traffic {
+  readonly cars: Vehicle[] = [];
+  private drivers: Driver[] = [];
+  private people: Person[] = [];
+  private parkedEdges = new Map<number, Vehicle[]>();
+  private rnd = random(Date.now());
+  private timer = 0;
+  onHit: (force: number) => void = () => {};
+
+  constructor(private world: World) {}
+
+  reset() { this.cars.length = this.drivers.length = this.people.length = 0; this.parkedEdges.clear(); this.timer = 0; }
+
+  /** Quita al conductor de su coche y lo deja como peatón. */
+  eject(car: Vehicle) {
+    const i = this.drivers.findIndex((d) => d.car === car);
+    if (i < 0) return;
+    const d = this.drivers[i], look = car.driver ?? randomLook(1);
+    this.drivers.splice(i, 1);
+    car.driver = null;
+    this.people.push({ x: car.x - car.fz * -1.5, z: car.z + car.fx * -1.5, y: car.y, a: car.heading, e: d.e, dir: d.dir, side: -1, s: d.s, look, phase: 0, v: 0, down: 2.2, vx: car.fz * 1.5, vz: -car.fx * 1.5 });
+  }
+
+  private lane(d: Driver) {
+    // con coches aparcados a la derecha, el carril se desplaza hacia el centro
+    const parking = !NO_PARKING.test(d.e.c) && d.e.w >= 5.6 ? 0.95 : 0;
+    if (d.e.o) return d.e.l > 1 ? d.e.w / 4 : -parking;
+    return d.dir > 0 ? Math.max(0.4, d.e.w / 4 - parking) : d.e.w / 4;
+  }
+
+  update(dt: number, px: number, pz: number, focus: Vehicle | null, look: { x: number; z: number }) {
+    if ((this.timer -= dt) <= 0) { this.timer = 0.4; this.populate(px, pz, focus, look); }
+    for (const d of this.drivers) this.drive(d, dt, px, pz, focus);
+    // vehículos sin conductor que aún se mueven por un golpe
+    for (const v of this.cars) if (!v.driver && v !== focus && (v.speed > 0.05 || v.touched)) { v.step(dt, { gas: 0, steer: 0, brake: true }, this.world); v.touched = false; }
+    const active = this.cars.filter((v) => v.speed > 0.05 || v === focus);
+    for (const a of active) for (const b of this.cars) if (a !== b) crash(a, b);
+    for (const p of this.people) this.walk(p, dt, focus);
+  }
+
+  private populate(px: number, pz: number, focus: Vehicle | null, look: { x: number; z: number }) {
+    const { streets } = this.world, gone = (x: number, z: number, r = FAR) => Math.hypot(x - px, z - pz) > r;
+    this.drivers = this.drivers.filter((d) => {
+      if (!gone(d.car.x, d.car.z) && d.stuck < 12) return true;
+      this.cars.splice(this.cars.indexOf(d.car), 1);
+      return false;
+    });
+    this.people = this.people.filter((p) => !gone(p.x, p.z, 130));
+    for (const [id, list] of this.parkedEdges) {
+      const e = streets.edges[id], m = streets.at(e, e.len / 2);
+      if (!gone(m.x, m.z, FAR + e.len / 2)) continue;
+      for (const v of list) if (v !== focus && gone(v.x, v.z, 60)) { const i = this.cars.indexOf(v); if (i >= 0) this.cars.splice(i, 1); }
+      this.parkedEdges.delete(id);
+    }
+    // vehículos abandonados lejos
+    for (let i = this.cars.length - 1; i >= 0; i--) { const v = this.cars[i]; if (v !== focus && !v.driver && gone(v.x, v.z, FAR + 60)) this.cars.splice(i, 1); }
+
+    const near = streets.near(px, pz, 150);
+    for (const e of near) if (!this.parkedEdges.has(e.id)) this.park(e, px, pz);
+    const roads = near.filter((e) => SPEED[e.c] && e.len > 12);
+    if (!roads.length) return;
+    const hidden = (x: number, z: number) => { const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz); return d > 120 || (d > 45 && (dx * look.x + dz * look.z) / d < 0.2); };
+    for (let k = 0; k < 4 && this.drivers.length < CARS; k++) {
+      const weight = (e: Street) => (NO_PARKING.test(e.c) ? 1 : 0.35), e = roads[Math.floor(this.rnd() * roads.length)];
+      if (this.rnd() > weight(e)) continue;
+      const dir = e.o || this.rnd() < 0.5 ? 1 : -1, s = this.rnd() * e.len, p = streets.at(e, s);
+      if (!hidden(p.x, p.z) || !streets.inside(p.x, p.z) || this.cars.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 10)) continue;
+      const seed = Math.floor(this.rnd() * 1e6), car = new Car(this.model(seed), seed, p.x, p.z, p.a + (dir > 0 ? 0 : Math.PI));
+      car.driver = randomLook(seed); car.parked = false; car.vf = SPEED[e.c] * 0.6;
+      const d: Driver = { car, e, dir, s, stuck: 0, route: random(seed) }, q = streets.at(e, s, dir * this.lane(d));
+      car.x = q.x; car.z = q.z; car.settle(this.world, 0);
+      this.cars.push(car); this.drivers.push(d);
+    }
+    for (let k = 0; k < 3 && this.people.length < PEOPLE; k++) {
+      const e = roads[Math.floor(this.rnd() * roads.length)];
+      if (/motorway|trunk|primary/.test(e.c)) continue;
+      const side = this.rnd() < 0.5 ? 1 : -1, s = this.rnd() * e.len, p = streets.at(e, s, side * (e.w / 2 + 1.1));
+      const d = Math.hypot(p.x - px, p.z - pz);
+      if (d > 110 || (d < 25) || (d < 60 && !hidden(p.x, p.z)) || !streets.inside(p.x, p.z)) continue;
+      this.people.push({ x: p.x, z: p.z, y: this.world.terrain.height(p.x, p.z), a: p.a, e, dir: this.rnd() < 0.5 ? 1 : -1, side, s, look: randomLook(Math.floor(this.rnd() * 1e6)), phase: this.rnd() * 6, v: 1.2 + this.rnd() * 0.5, down: 0, vx: 0, vz: 0 });
+    }
+  }
+
+  private model(seed: number) {
+    const r = random(seed + 3)();
+    return r < 0.36 ? "utilitario" : r < 0.66 ? "berlina" : r < 0.75 ? "deportivo" : r < 0.88 ? "furgoneta" : r < 0.95 ? "ciclomotor" : "moto";
+  }
+
+  /** Coches aparcados en línea. La semilla depende de la calle: al volver, siguen los mismos. */
+  private park(e: Street, px: number, pz: number) {
+    const list: Vehicle[] = [];
+    this.parkedEdges.set(e.id, list);
+    if (NO_PARKING.test(e.c) || e.c === "service" || e.w < 5.6 || e.len < 20) return;
+    const rnd = random(e.id * 31 + 7), { streets } = this.world;
+    for (let s = 9; s < e.len - 9; s += 5.6) {
+      if (rnd() > 0.42) continue;
+      const seed = Math.floor(rnd() * 1e6), kind = this.model(seed), p = streets.at(e, s, e.w / 2 - 1);
+      if (!streets.inside(p.x, p.z) || Math.hypot(p.x - px, p.z - pz) < 3 || this.cars.length > 80) continue;
+      const v = new Car(kind, seed, p.x, p.z, p.a + (rnd() - 0.5) * 0.05);
+      // si al salir de un cruce no cabe, se deja libre el hueco
+      if (this.world.walls.push({ x: v.x, z: v.z }, 1) || this.cars.some((c) => Math.hypot(c.x - v.x, c.z - v.z) < 4.6)) continue;
+      v.settle(this.world, 0);
+      list.push(v); this.cars.push(v);
+    }
+  }
+
+  private drive(d: Driver, dt: number, px: number, pz: number, focus: Vehicle | null) {
+    const { streets } = this.world, car = d.car;
+    // avance sobre la calle según la proyección real del coche
+    d.s += Math.max(0, car.vf) * dt * d.dir;
+    if (d.dir > 0 ? d.s >= d.e.len : d.s <= 0) this.turn(d);
+    const ahead = 4.5 + car.vf * 0.35;
+    let s = d.s + d.dir * ahead;
+    let t = streets.at(d.e, clamp(s, 0, d.e.len), d.dir * this.lane(d));
+    const over = d.dir > 0 ? s - d.e.len : -s;
+    if (over > 0) { t = { ...t, x: t.x + -Math.sin(t.a) * d.dir * over, z: t.z + -Math.cos(t.a) * d.dir * over }; }
+    const want = Math.atan2(-(t.x - car.x), -(t.z - car.z)), err = wrap(want - car.heading);
+    let speed = (SPEED[d.e.c] ?? 6) * (1 - Math.min(0.65, Math.abs(err) * 0.9));
+    if (over > -14 && d.e.len > 20) speed = Math.min(speed, 7.5);
+    // obstáculos delante: vehículos, peatones y el jugador
+    const see = 5 + car.vf * 1.1;
+    const block = (x: number, z: number, r: number) => {
+      const dx = x - car.x, dz = z - car.z, f = dx * car.fx + dz * car.fz, side = Math.abs(dx * -car.fz + dz * car.fx);
+      if (f > 0.5 && f < see + r && side < car.radius + r * 0.55) speed = Math.min(speed, Math.max(0, (f - r - car.spec.length / 2 - 1.2) * 1.3));
+    };
+    for (const o of this.cars) if (o !== car && (!o.parked || o === focus)) block(o.x, o.z, o.spec.length / 2 * 0.8);
+    for (const p of this.people) if (p.down <= 0) block(p.x, p.z, 0.5);
+    if (!focus) block(px, pz, 0.5);
+    d.stuck = car.speed < 0.5 ? d.stuck + dt : Math.max(0, d.stuck - dt * 2);
+    const diff = speed - car.vf;
+    car.step(dt, { gas: diff > 0.3 ? clamp(diff * 0.4, 0.2, 0.9) : diff < -1.2 && car.vf > 0.6 ? clamp(diff * 0.25, -1, 0) : 0, steer: clamp(-err * 2.4, -1, 1), brake: speed < 0.2 && car.vf < 2 }, this.world);
+  }
+
+  private turn(d: Driver) {
+    const { streets } = this.world, node = d.dir > 0 ? d.e.b : d.e.a;
+    const options = streets.out[node].map((id) => streets.edges[id]).filter((e) => e !== d.e && SPEED[e.c]).filter((e) => { const m = streets.at(e, e.len / 2); return streets.inside(m.x, m.z); });
+    if (!options.length) {
+      // calle sin salida: media vuelta, o se retira si es de sentido único
+      if (d.e.o) d.stuck = 99; else { d.dir = -d.dir; d.s = clamp(d.s, 0, d.e.len); }
+      return;
+    }
+    // se prefiere seguir recto y no abandonar las avenidas
+    const h = d.car.heading, scored = options.map((e) => {
+      const dir = e.a === node ? 1 : -1, a = streets.at(e, dir > 0 ? 1 : e.len - 1).a + (dir > 0 ? 0 : Math.PI);
+      return { e, dir, w: 0.15 + Math.max(0, Math.cos(wrap(a - h))) + (SPEED[e.c] >= SPEED[d.e.c] ? 0.4 : 0) };
+    });
+    let r = d.route() * scored.reduce((a, o) => a + o.w, 0);
+    const pick = scored.find((o) => (r -= o.w) <= 0) ?? scored[0];
+    d.e = pick.e; d.dir = pick.dir; d.s = pick.dir > 0 ? 0 : pick.e.len;
+  }
+
+  private walk(p: Person, dt: number, focus: Vehicle | null) {
+    const { streets, terrain, walls } = this.world;
+    if (p.down > 0) {
+      p.down -= dt;
+      p.x += p.vx * dt; p.z += p.vz * dt; p.vx *= 1 - 3 * dt; p.vz *= 1 - 3 * dt;
+      walls.push(p, 0.3);
+      p.y = terrain.height(p.x, p.z);
+      return;
+    }
+    let tx = 0, tz = 0, v = p.v;
+    p.s += p.dir * p.v * dt;
+    if (p.s < 0 || p.s > p.e.len) {
+      const node = p.s < 0 ? p.e.a : p.e.b, next = this.world.streets.edges.length ? streets.near(p.x, p.z, 12).filter((e) => (e.a === node || e.b === node) && e !== p.e && !/motorway|trunk|primary/.test(e.c)) : [];
+      if (next.length) { const e = next[Math.floor(this.rnd() * next.length)]; p.e = e; p.dir = e.a === node ? 1 : -1; p.s = p.dir > 0 ? 0 : e.len; p.side = p.dir * (this.rnd() < 0.5 ? 1 : -1); }
+      else p.dir = -p.dir;
+    }
+    const goal = streets.at(p.e, clamp(p.s + p.dir * 1.5, 0, p.e.len), p.side * (p.e.w / 2 + 1.1));
+    tx = goal.x - p.x; tz = goal.z - p.z;
+    for (const c of this.cars) {
+      if (c.speed < 2) continue;
+      const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
+      if (d > 14) continue;
+      const f = dx * c.fx + dz * c.fz, side = dx * -c.fz + dz * c.fx;
+      if (Math.abs(f) < c.spec.length / 2 + 0.3 && Math.abs(side) < c.radius + 0.3 && c.speed > 3) {
+        p.down = 3.5 + this.rnd() * 2; p.vx = c.fx * c.vf * 0.7; p.vz = c.fz * c.vf * 0.7; c.vf *= 0.93;
+        if (c === focus) this.onHit(c.speed);
+        return;
+      }
+      // se aparta si el coche viene hacia él
+      if (f > 0 && f < 3 + c.speed && Math.abs(side) < 2.2) { const k = Math.sign(side) || 1; tx = -c.fz * k * 4; tz = c.fx * k * 4; v = 5.2; }
+    }
+    const l = Math.hypot(tx, tz) || 1;
+    p.a += wrap(Math.atan2(-tx, -tz) - p.a) * Math.min(1, dt * 9);
+    if (l > 0.3) { p.x += (tx / l) * v * dt; p.z += (tz / l) * v * dt; }
+    walls.push(p, 0.3);
+    p.y = terrain.height(p.x, p.z);
+    p.phase += v * dt * 2.7;
+  }
+
+  drawPeople(h: Humans) {
+    for (const p of this.people) h.draw(p.x, p.y, p.z, p.a, p.look, (p.down > 0 ? "fall" : "walk") as Pose, p.phase, p.v > 2 ? 0.8 : 0.22);
+  }
+  get counts() { return { cars: this.cars.length, drivers: this.drivers.length, people: this.people.length }; }
+}

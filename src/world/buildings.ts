@@ -1,0 +1,165 @@
+import * as THREE from "three";
+import { random } from "../core/math";
+import type { Building } from "./data";
+import { Tex } from "./textures";
+import type { Walls } from "./collision";
+
+const enum Kind { House, Block, Shop, School, Hall, Annex }
+const PALETTE: Record<number, string[]> = {
+  [Kind.House]: ["#f7f3ea", "#f4ecd9", "#efe0bd", "#f3efe6", "#e9d3a4", "#f0e3cf"],
+  [Kind.Block]: ["#f1e8d6", "#ead3ae", "#e0b797", "#f4f0e6", "#d3a184", "#ecdfc8"],
+  [Kind.Shop]: ["#e8e4da", "#d8cbb4", "#cfd3d4"],
+  [Kind.School]: ["#f0e6cf", "#e2b98c", "#ece8dd"],
+  [Kind.Hall]: ["#d5d6d3", "#c4cbd0", "#dcd6c8"],
+  [Kind.Annex]: ["#efe9dc", "#e4dccb"],
+};
+const FLOOR = 3;
+
+/** Acumula triángulos con el formato de vértice de worldMaterial. */
+class Batch {
+  pos: number[] = []; uv: number[] = []; layer: number[] = []; tint: number[] = []; idx: number[] = [];
+  private r = 1; private g = 1; private b = 1; private tex = 0;
+
+  paint(color: THREE.Color, tex: Tex) { this.r = color.r; this.g = color.g; this.b = color.b; this.tex = tex; return this; }
+  vertex(x: number, y: number, z: number, u: number, v: number) {
+    this.pos.push(x, y, z); this.uv.push(u, v); this.layer.push(this.tex); this.tint.push(this.r, this.g, this.b);
+    return this.pos.length / 3 - 1;
+  }
+  /** Rectángulo vertical de a a b. Con el sentido de los anillos exteriores, la cara mira hacia fuera. */
+  wall(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, u: number, v: number) {
+    if (y1 <= y0) return;
+    const i = this.vertex(ax, y0, az, 0, 0);
+    this.vertex(bx, y0, bz, u, 0); this.vertex(bx, y1, bz, u, v); this.vertex(ax, y1, az, 0, v);
+    this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  }
+  tri(a: number[], b: number[], c: number[], scale: number, axis: [number, number]) {
+    const base = this.pos.length / 3;
+    for (const p of [a, b, c]) {
+      const along = p[0] * axis[0] + p[2] * axis[1], across = -p[0] * axis[1] + p[2] * axis[0];
+      this.vertex(p[0], p[1], p[2], along / scale, across / scale);
+    }
+    // orientada hacia arriba
+    const up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+    if (up > 0) this.idx.push(base, base + 1, base + 2); else this.idx.push(base, base + 2, base + 1);
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute("wuv", new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute("layer", new THREE.BufferAttribute(new Uint8Array(this.layer), 1));
+    g.setAttribute("tint", new THREE.BufferAttribute(new Uint8Array(this.tint.map((v) => Math.round(v * 255))), 3, true));
+    g.setIndex(this.idx);
+    return g;
+  }
+}
+const srgb = (hex: string) => { const c = new THREE.Color(); c.setStyle(hex, THREE.LinearSRGBColorSpace); return c; };
+
+export function buildingsGeometry(list: Building[], walls: Walls): THREE.BufferGeometry | null {
+  if (!list.length) return null;
+  const batch = new Batch();
+  for (const b of list) addBuilding(batch, b, walls);
+  return batch.geometry();
+}
+
+function addBuilding(batch: Batch, b: Building, walls: Walls) {
+  const rnd = random(b.s);
+  const wallColor = srgb(PALETTE[b.k][Math.floor(rnd() * PALETTE[b.k].length)]);
+  const roof = new THREE.Color(b.c[0] / 255, b.c[1] / 255, b.c[2] / 255).multiplyScalar(1.12);
+  const red = b.c[0] > b.c[2] * 1.22;
+  const rings = b.r.map((r) => Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i] / 10, r[2 * i + 1] / 10]));
+  const y0 = b.b ?? b.g;
+  const parapet = b.k === Kind.Annex || b.k === Kind.Hall ? 0.2 : 0.8;
+  const ridge = b.k === Kind.House && red && rings.length === 1 && rings[0].length === 4 ? ridgeOf(rings[0], b.p) : null;
+  const shops = b.k === Kind.Shop || (b.k === Kind.Block && rnd() < 0.4);
+  const upper = b.k === Kind.House ? (rnd() < 0.5 ? Tex.HouseUp : Tex.HouseUpB) : b.k === Kind.Block ? Tex.BlockUp : Tex.School;
+  const ground = b.k === Kind.House ? Tex.HouseDoor : b.k === Kind.School ? Tex.School : shops ? (rnd() < 0.5 ? Tex.ShopA : Tex.ShopB) : Tex.BlockPortal;
+  // la planta baja llega hasta el suelo aunque haya desnivel
+  const floors = Math.max(1, b.f);
+  const eave = b.t - (ridge ? 0.2 : parapet);
+  const upperBase = b.b ? y0 : Math.max(y0 + 1, eave - (floors - 1) * FLOOR);
+
+  let e = 0;
+  for (const ring of rings) {
+    for (let i = 0; i < ring.length; i++, e++) {
+      const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 0.05) continue;
+      const party = b.p?.[e] === 1;
+      if (!party && b.b === undefined) walls.add(ax, az, bx, bz);
+      if (party || len < 2.2 || b.k === Kind.Annex) {
+        batch.paint(wallColor, Tex.Plain).wall(ax, az, bx, bz, party ? Math.max(y0, b.t - 5) : y0, b.t, len / 3, (b.t - y0) / 3);
+      } else if (b.k === Kind.Hall) {
+        batch.paint(wallColor, Tex.Hall).wall(ax, az, bx, bz, y0, b.t, Math.round(len / 4), 1);
+      } else {
+        const n = Math.max(1, Math.round(len / (b.k === Kind.School ? 6 : b.k === Kind.Block ? 5 : 5.5)));
+        if (b.b === undefined) batch.paint(wallColor, ground).wall(ax, az, bx, bz, y0, upperBase, n, 1);
+        if (floors > 1) batch.paint(wallColor, upper).wall(ax, az, bx, bz, upperBase, eave, n, b.b ? Math.max(1, Math.round((eave - y0) / FLOOR)) : floors - 1);
+        batch.paint(wallColor, Tex.Plain).wall(ax, az, bx, bz, eave, b.t, len / 3, 0.3);
+        if (b.k === Kind.Block && len > 9 && b.b === undefined) balconies(batch, wallColor, ax, az, bx, bz, len, n, upperBase, floors - 1);
+      }
+      // cara interior del pretil
+      if (!ridge) batch.paint(wallColor, Tex.Plain).wall(bx, bz, ax, az, b.t - parapet, b.t, len / 3, 0.3);
+    }
+  }
+  if (b.b !== undefined) flatRoof(batch.paint(wallColor, Tex.Plain), rings, y0, true);
+  if (ridge) gable(batch, rings[0], ridge, b.t - 0.2, roof, wallColor);
+  else flatRoof(batch.paint(b.k === Kind.Hall ? roof : roof, b.k === Kind.Hall ? Tex.RoofMetal : red && b.k !== Kind.House ? Tex.RoofTile : Tex.RoofFlat), rings, b.t - parapet, false);
+}
+
+function balconies(batch: Batch, color: THREE.Color, ax: number, az: number, bx: number, bz: number, len: number, n: number, y0: number, floors: number) {
+  const tx = (bx - ax) / len, tz = (bz - az) / len, nx = -tz, nz = tx, step = len / n, D = 0.9;
+  for (let m = 1; m < n; m += 2) {
+    const s = m * step + 0.4, w = Math.min(2.6, step - 0.6);
+    const px = ax + tx * s, pz = az + tz * s, qx = px + tx * w, qz = pz + tz * w;
+    const ox = nx * D, oz = nz * D;
+    for (let f = 0; f < floors; f++) {
+      const y = y0 + f * FLOOR + 0.05;
+      batch.paint(color, Tex.Plain);
+      batch.wall(px + ox, pz + oz, qx + ox, qz + oz, y, y + 0.95, 1, 0.3);
+      batch.wall(px, pz, px + ox, pz + oz, y, y + 0.95, 0.3, 0.3);
+      batch.wall(qx + ox, qz + oz, qx, qz, y, y + 0.95, 0.3, 0.3);
+      batch.tri([px, y + 0.95, pz], [px + ox, y + 0.95, pz + oz], [qx + ox, y + 0.95, qz + oz], 3, [1, 0]);
+      batch.tri([px, y + 0.95, pz], [qx + ox, y + 0.95, qz + oz], [qx, y + 0.95, qz], 3, [1, 0]);
+    }
+  }
+}
+
+/** Índice de la arista donde empieza la cumbrera (une su punto medio con el de la opuesta), o null si no es un rectángulo. */
+function ridgeOf(q: number[][], party?: number[]): number | null {
+  const L = q.map((p, i) => Math.hypot(q[(i + 1) % 4][0] - p[0], q[(i + 1) % 4][1] - p[1]));
+  if (Math.max(L[0], L[2]) > 1.35 * Math.min(L[0], L[2]) || Math.max(L[1], L[3]) > 1.35 * Math.min(L[1], L[3])) return null;
+  if (party) { const i = party.indexOf(1); if (i >= 0) return i % 2; }
+  return L[0] < L[1] ? 0 : 1;
+}
+
+function gable(batch: Batch, q: number[][], start: number, y: number, roof: THREE.Color, wall: THREE.Color) {
+  const at = (i: number) => q[(start + i) % 4];
+  const mid = (a: number[], b: number[]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const span = Math.hypot(at(1)[0] - at(0)[0], at(1)[1] - at(0)[1]);
+  const top = y + Math.min(2.2, span * 0.2);
+  const m0 = mid(at(0), at(1)), m1 = mid(at(2), at(3));
+  const p = (v: number[], h: number) => [v[0], h, v[1]];
+  const len = Math.hypot(m1[0] - m0[0], m1[1] - m0[1]) || 1;
+  const axis: [number, number] = [(m1[0] - m0[0]) / len, (m1[1] - m0[1]) / len];
+  batch.paint(roof, Tex.RoofTile);
+  batch.tri(p(at(1), y), p(at(2), y), p(m1, top), 3, axis); batch.tri(p(at(1), y), p(m1, top), p(m0, top), 3, axis);
+  batch.tri(p(at(3), y), p(at(0), y), p(m0, top), 3, axis); batch.tri(p(at(3), y), p(m0, top), p(m1, top), 3, axis);
+  batch.paint(wall, Tex.Plain);
+  for (const [a, b, m] of [[at(0), at(1), m0], [at(2), at(3), m1]]) {
+    const i = batch.vertex(a[0], y, a[1], 0, 0);
+    batch.vertex(b[0], y, b[1], 1, 0); batch.vertex(m[0], top, m[1], 0.5, 0.5);
+    batch.idx.push(i, i + 1, i + 2);
+  }
+}
+
+function flatRoof(batch: Batch, rings: number[][][], y: number, below: boolean) {
+  const [outer, ...holes] = rings.map((r) => r.map(([x, z]) => new THREE.Vector2(x, z)));
+  const all = [...outer, ...holes.flat()];
+  const base = batch.pos.length / 3;
+  for (const v of all) batch.vertex(v.x, y, v.y, v.x / 4, v.y / 4);
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(outer, holes)) {
+    const A = all[a], B = all[b], C = all[c];
+    const up = (B.y - A.y) * (C.x - A.x) - (B.x - A.x) * (C.y - A.y) > 0;
+    if (up !== below) batch.idx.push(base + a, base + b, base + c); else batch.idx.push(base + a, base + c, base + b);
+  }
+}

@@ -1,6 +1,6 @@
 # Plan de desarrollo
 
-**Estado: propuesto. Nada se implementa hasta la aprobación del usuario.**
+**Estado: aprobado por el usuario. En desarrollo.**
 
 ## Estrategia
 Todo el mapa en básico y luego detalle (D-021). La incertidumbre está en los datos, no en el juego, así que los datos van primero. Cada fase termina en algo que se puede abrir en el navegador.
@@ -23,4 +23,17 @@ Las fases 3 y 4 son independientes entre sí. Recortables, en orden: bicicleta, 
 | Documentación y visión | Hecho |
 | Entrevista | Hecho |
 | Investigación | Hecho, salvo lo indicado en el documento 12 |
-| Aprobación | **Pendiente** |
+| Aprobación | Hecho |
+
+## Estado de las fases
+| Fase | Estado | Qué falta |
+|---|---|---|
+| 1. Datos | Hecha con alturas estimadas en parte | Sustituir 371 alturas estimadas (34,6 % de la superficie) |
+| 2. Mapa básico | Hecha | Cruces a distinto nivel con la A-376: hoy están a ras de suelo |
+| 3. Jugar | Hecha | Ajustar el tacto con pruebas del usuario |
+| 4. Aspecto | Primera versión | Vallas y muros de parcelas, más variedad de fachadas y de árboles, revisión por zonas |
+| 5. Centro y emblemáticos | **Sin empezar** | Tienen volumen, posición y rótulo, no modelo propio |
+| 6. Vida | Primera versión de tráfico, peatones, motos y sonido | Daño: solo se oscurece la chapa y baja la velocidad; faltan abolladuras y humo |
+| 7. Cierre | **Sin empezar** | Bicicleta y FPS en equipo real |
+
+Comprobado con `tools/verify.py` y `npm test` (13 comprobaciones).

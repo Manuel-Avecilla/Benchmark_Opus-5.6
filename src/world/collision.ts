@@ -1,0 +1,63 @@
+/** Colisiones en planta: segmentos de muro en una rejilla. Los edificios son verticales, así que basta con 2D. */
+const CELL = 8;
+const key = (i: number, j: number) => i * 73856093 ^ j * 19349663;
+
+export interface Hit { x: number; z: number; nx: number; nz: number; depth: number }
+
+export class Walls {
+  private grid = new Map<number, number[]>();
+  private seg: number[] = [];
+
+  add(ax: number, az: number, bx: number, bz: number) {
+    const id = this.seg.length;
+    this.seg.push(ax, az, bx, bz);
+    const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / (CELL / 2)) || 1;
+    let last = NaN;
+    for (let s = 0; s <= steps; s++) {
+      const k = key(Math.floor((ax + (bx - ax) * s / steps) / CELL), Math.floor((az + (bz - az) * s / steps) / CELL));
+      if (k === last) continue;
+      last = k;
+      const cell = this.grid.get(k);
+      if (cell) cell.push(id); else this.grid.set(k, [id]);
+    }
+  }
+
+  private near(x: number, z: number, r: number, visit: (id: number) => void) {
+    for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++)
+      for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++)
+        this.grid.get(key(i, j))?.forEach(visit);
+  }
+
+  /** Saca un círculo de los muros. Devuelve el último contacto, si lo hay. */
+  push(p: { x: number; z: number }, r: number): Hit | null {
+    let hit: Hit | null = null;
+    for (let pass = 0; pass < 3; pass++) {
+      let moved = false;
+      this.near(p.x, p.z, r, (id) => {
+        const s = this.seg, ax = s[id], az = s[id + 1], ex = s[id + 2] - ax, ez = s[id + 3] - az;
+        const t = Math.min(1, Math.max(0, ((p.x - ax) * ex + (p.z - az) * ez) / (ex * ex + ez * ez || 1)));
+        const dx = p.x - ax - ex * t, dz = p.z - az - ez * t, d = Math.hypot(dx, dz);
+        if (d >= r || d < 1e-6) return;
+        const nx = dx / d, nz = dz / d;
+        p.x += nx * (r - d); p.z += nz * (r - d);
+        hit = { x: ax + ex * t, z: az + ez * t, nx, nz, depth: r - d };
+        moved = true;
+      });
+      if (!moved) break;
+    }
+    return hit;
+  }
+
+  /** Fracción libre (0..1) del segmento a-b antes de tocar un muro. */
+  ray(ax: number, az: number, bx: number, bz: number) {
+    let best = 1;
+    const dx = bx - ax, dz = bz - az, r = Math.hypot(dx, dz) / 2;
+    this.near((ax + bx) / 2, (az + bz) / 2, r + 1, (id) => {
+      const s = this.seg, ex = s[id + 2] - s[id], ez = s[id + 3] - s[id + 1], det = dx * ez - dz * ex;
+      if (Math.abs(det) < 1e-9) return;
+      const qx = s[id] - ax, qz = s[id + 1] - az, t = (qx * ez - qz * ex) / det, u = (qx * dz - qz * dx) / det;
+      if (t >= 0 && t < best && u >= 0 && u <= 1) best = t;
+    });
+    return best;
+  }
+}

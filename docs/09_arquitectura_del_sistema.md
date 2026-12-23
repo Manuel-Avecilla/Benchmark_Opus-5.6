@@ -1,6 +1,6 @@
 # Arquitectura del sistema
 
-**Propuesta, pendiente de aprobación.**
+**Aprobada (D-023 a D-025) e implementada.**
 
 ## Tecnologías
 | Pieza | Elección | Motivo | Alternativas descartadas |
@@ -23,7 +23,18 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 
 **Correcciones manuales:** en ficheros aparte por identificador de edificio, para que regenerar no las borre.
 
-**Módulos del juego:** `core` (bucle, entrada), `world` (sectores, terreno, consultas de calle), `physics`, `player`, `vehicles`, `traffic`, `pedestrians`, `camera`, `ui`, `audio`.
+**Módulos del juego (`src/`):**
+| Carpeta | Contenido |
+|---|---|
+| `core/` | Entrada, matemáticas y sonido sintetizado |
+| `world/` | Datos y terreno, suelo, edificios, texturas, colisiones, grafo de calles, mobiliario |
+| `actors/` | Jugador, personas, vehículos y sus modelos, tráfico |
+| `ui/` | Estilos, radar y mapa |
+| `game.ts`, `main.ts` | Bucle, cámara y HUD; arranque y menús |
+
+**Tubería (`tools/`):** `fetch.py` descarga, `build.py` genera, `verify.py` comprueba. Las correcciones manuales van en `overrides.json`.
+
+La física avanza a pasos fijos de 1/60 s, independientes de los FPS. Todas las texturas y sonidos se generan por código.
 
 ## Coordenadas
 ETRS89 / UTM 30N (EPSG:25830) con origen local en el centro, 1 unidad = 1 m, sin escalado.

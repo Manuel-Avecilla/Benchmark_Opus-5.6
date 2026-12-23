@@ -24,7 +24,11 @@
 | D-020 | Ejecución en local; nombre público propio, sin «GTA» | Usuario, bloque 6 | Aprobada; nombre pendiente |
 | D-021 | Primero todo el mapa en básico y después el detalle | Usuario, bloque 6 | Aprobada |
 | D-022 | Datos del mapa bajo ODbL; código con la licencia del repositorio | Usuario, bloque 6 | Aprobada |
-| D-023 | Three.js, WebGL 2, TypeScript y Vite | Ver documento 09 | **Propuesta** |
-| D-024 | Física propia; Rapier como plan B | Ver documento 09 | **Propuesta** |
-| D-025 | Volúmenes de todo el mapa en memoria; detalle por sectores | Medición del documento 10 | **Propuesta** |
-| D-026 | Plan de siete fases con los datos primero | Ver documento 11 | **Propuesta** |
+| D-023 | Three.js, WebGL 2, TypeScript y Vite | Ver documento 09 | Aprobada |
+| D-024 | Física propia; Rapier como plan B | Ver documento 09 | Aprobada |
+| D-025 | Volúmenes de todo el mapa en memoria; detalle por sectores | Medición del documento 10 | Aprobada |
+| D-026 | Plan de siete fases con los datos primero | Ver documento 11 | Aprobada |
+| D-027 | Alturas sin dato: por tipología y por el bloque conocido parecido más cercano, marcadas como estimadas | Sin acceso a Catastro ni LiDAR | Tomada; se sustituirá con datos |
+| D-028 | Vehículos y personajes modelados por código en lugar de bibliotecas libres | Las webs de assets no son accesibles desde el entorno. **Se aparta de D-015** | Provisional, a validar por el usuario |
+| D-029 | «Quinto City» como nombre provisional | El usuario no ha elegido aún | Provisional |
+| D-030 | Farolas y coches aparcados inventados | No constan en los datos y sin ellos la calle queda vacía | Tomada |

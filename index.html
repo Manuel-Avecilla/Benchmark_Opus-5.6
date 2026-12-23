@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quinto City</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/src/ui/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud" hidden>
+  <div id="place"><b></b><span></span></div>
+  <div id="hint"></div>
+  <div id="speed" hidden><b>0</b> km/h<small></small></div>
+  <canvas id="radar" width="200" height="200"></canvas>
+  <div id="fps"></div>
+</div>
+<div id="menu" class="screen">
+  <h1>Quinto City</h1>
+  <p class="sub">Montequinto, Dos Hermanas</p>
+  <div id="starts"></div>
+  <p id="status">Cargando…</p>
+  <dl class="keys">
+    <dt>WASD</dt><dd>Moverse y conducir</dd><dt>Ratón</dt><dd>Cámara</dd><dt>F</dt><dd>Entrar o salir</dd>
+    <dt>Mayús</dt><dd>Correr</dd><dt>Espacio</dt><dd>Saltar o freno de mano</dd><dt>H</dt><dd>Claxon</dd><dt>Esc</dt><dd>Pausa y mapa</dd>
+  </dl>
+  <p class="credits">Mapa: © colaboradores de OpenStreetMap (ODbL), Overture Maps Foundation e Instituto Geográfico Nacional. Relieve y ortofoto: PNOA y MDT, CC BY 4.0 scne.es. Alturas de parte de los edificios, fachadas y farolas: aproximadas.</p>
+</div>
+<div id="pause" class="screen" hidden>
+  <h2>Pausa</h2>
+  <canvas id="map"></canvas>
+  <p>Arrastra para mover el mapa, rueda para ampliar.</p>
+  <div class="row"><button id="resume">Continuar</button><button id="quit">Menú principal</button></div>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
