@@ -11,8 +11,8 @@ export function groundMesh(d: GroundData, material: THREE.Material) {
     layer[i] = cls;
     for (let k = 0; k < 3; k++) {
       const real = bytes[c + k];
-      // el terreno toma su tono de la ortofoto; el césped, solo en parte; el resto, el de su textura
-      tint[i * 3 + k] = cls === Surface.Base ? Math.min(255, real * 1.25 + 12) : cls === Surface.Grass ? Math.min(255, 150 + real * 0.6) : 255;
+      // el terreno y las pistas toman su tono de la ortofoto; el césped, solo en parte; el resto, el de su textura
+      tint[i * 3 + k] = cls === Surface.Base || cls === Surface.Pitch ? Math.min(255, real * 1.25 + 12) : cls === Surface.Grass ? Math.min(255, 150 + real * 0.6) : 255;
     }
   }
   const g = new THREE.BufferGeometry();

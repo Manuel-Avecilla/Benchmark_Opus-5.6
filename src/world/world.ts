@@ -4,7 +4,7 @@ import { Walls } from "./collision";
 import { loadBuildings, loadGround, loadWorld, type Terrain, type WorldInfo } from "./data";
 import { fences } from "./fences";
 import { groundMesh } from "./ground";
-import { Lamps, signs, streetFurniture, trees } from "./props";
+import { Lamps, letterWalls, signs, streetFurniture, trees } from "./props";
 import { StreetMap } from "./streets";
 import { buildTextureArray, worldMaterial } from "./textures";
 
@@ -37,7 +37,7 @@ export class World {
     this.fences = fences(info.fences, terrain, this.walls);
     const forest = trees(treeData, terrain);
     this.culled.push(...forest.children, ...this.lamps.group.children, ...this.fences.children);
-    this.group.add(forest, this.lamps.group, signs(info.signs, terrain), streetFurniture(info, terrain, this.streets, this.walls), this.fences);
+    this.group.add(forest, this.lamps.group, signs(info.signs, terrain), letterWalls(info.landmarks.letters, this.walls), streetFurniture(info, terrain, this.streets, this.walls), this.fences);
     const bridges = new THREE.Mesh(decksGeometry(info.decks, terrain, this.walls), this.buildMat);
     bridges.castShadow = bridges.receiveShadow = true;
     this.group.add(bridges);

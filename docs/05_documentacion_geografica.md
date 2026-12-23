@@ -75,7 +75,7 @@ El mismo recorte de 700 × 700 m: ortofoto PNOA (CC BY 4.0 scne.es) a la izquier
 | Árboles detectados | 14.599 |
 
 **Qué es real:** trazado, huellas, relieve, nombres, piscinas, pistas, parques, cebras, paradas, semáforos, color de tejados y posición aproximada de los árboles.
-**Qué es aproximado:** altura de 371 edificios, fachadas y su color, ancho de calle (por tipo de vía, recortado con el hueco entre fachadas).
+**Qué es aproximado:** altura de 325 edificios, fachadas y su color, ancho de calle (por tipo de vía, recortado con el hueco entre fachadas).
 **Qué es inventado:** farolas, vehículos aparcados, bancos, contenedores, plazas pintadas y especie de los árboles.
 
 ### Edificios emblemáticos
@@ -97,6 +97,25 @@ Trazados a mano sobre la ortofoto: casetones, terrazas de dos colores, fuente y 
 | Especies de árbol, bancos, contenedores, plazas pintadas | **Inventados**, según el tipo de lugar | — |
 
 Una primera versión ponía muretes también ante las hileras de adosados. La ortofoto mostró que ahí hay acera y aparcamiento público, y se corrigió.
+
+### Aspecto de las promociones
+![Promociones](img/promociones.jpg)
+
+El usuario aportó diez capturas de la vista 3D de Google. Se usaron solo **para mirar**: contar plantas, y anotar colores, tipo de terraza y elementos que faltaban. No se ha medido ni calcado geometría de ellas (D-003, D-037) y no están en el repositorio. Las anotaciones están en `tools/looks.json`.
+
+| Qué | Cómo | Certeza |
+|---|---|---|
+| Plantas de 49 edificios | Contadas a ojo en las capturas | Puede fallar una planta, sobre todo en los que se ven de lejos |
+| Color y tipo de fachada de 77 edificios y 14 grupos de casas | A ojo; el módulo de ventanas es genérico | El conjunto se parece; cada ventana no está en su sitio |
+| Dos bloques al norte de Cinequinto que faltaban en la fuente | Huella trazada sobre la ortofoto | En la ortofoto, uno está aún en obras; se supone terminado e igual a sus vecinos |
+| Parroquia, hacienda contigua y su nave | Huella y cúpula sobre la ortofoto; alturas a ojo | Falta la portada y la espadaña |
+| Muros «MONTEQUINTO» | El del oeste se ve en la ortofoto; el del este queda bajo árboles | Posición del segundo aproximada |
+| Pistas deportivas | Color medio de cada una en la ortofoto | Medido, con brillo y saturación ajustados |
+| Palmeras de la avenida de Condequinto y olivos de la rotonda | Se ven en capturas y ortofoto; separación regular supuesta | Aproximado |
+
+Errores que destaparon las capturas: los bloques verdiblancos de la entrada tenían 13 plantas y son de 4; siete torres verdes tenían 4 o 13 y son de unas 9; las torres rosadas tenían 10 y son de unas 14.
+
+**Siguen genéricos:** los chalés sueltos de Olivar de Quintos y Condequinto (se ven en las capturas, pero cada uno es distinto) y Residencial Sevilla-Golf, sin capturas.
 
 ### Método descartado
 Se probó a medir alturas por la longitud de las sombras en la ortofoto. Solo distinguía torres de 9 plantas o más; entre 2 y 7 plantas el ruido superaba a la señal.

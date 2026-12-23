@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { random } from "../core/math";
-import type { Sign, Terrain, WorldInfo } from "./data";
+import type { Sign, Terrain, WorldInfo, Letters } from "./data";
 import { Surface } from "./data";
 import type { Walls } from "./collision";
 import type { StreetMap } from "./streets";
@@ -169,6 +169,30 @@ export function merge(parts: THREE.BufferGeometry[]) {
 const SIGN_COLORS = [["#1f5f3f", "#fff"], ["#8e2420", "#ffe9b8"], ["#f0e6cc", "#3b2413"], ["#1d3f6e", "#fff"], ["#e0a024", "#2a1a08"], ["#2b2b2b", "#f4d35e"]];
 
 /** Rótulos con el nombre real y diseño propio, sin logotipos. */
+/** Muros de entrada con el nombre del barrio en letras. */
+export function letterWalls(list: Letters[], walls: Walls) {
+  const c = document.createElement("canvas");
+  c.width = 512; c.height = 128;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#d9a08a"; g.fillRect(0, 0, 512, 128);
+  g.fillStyle = "#1c1816"; g.font = '900 76px Rockwell, "Roboto Slab", Georgia, serif'; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(list[0]?.t ?? "", 256, 60, 470);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const front = new THREE.MeshLambertMaterial({ map }), plain = new THREE.MeshLambertMaterial({ color: "#d9a08a" }), group = new THREE.Group();
+  for (const s of list) {
+    const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], len = Math.hypot(dx, dz);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, s.h + 0.6, 0.6), [plain, plain, plain, plain, front, plain]);
+    mesh.position.set((s.a[0] + s.b[0]) / 2, s.y + s.h / 2 - 0.3, (s.a[1] + s.b[1]) / 2);
+    mesh.rotation.y = Math.atan2(-dz, dx);
+    mesh.castShadow = mesh.receiveShadow = true;
+    walls.add(s.a[0], s.a[1], s.b[0], s.b[1]);
+    group.add(mesh);
+  }
+  return group;
+}
+
 export function signs(list: Sign[], terrain: Terrain) {
   const W = 256, H = 40, COLS = 8, rows = Math.ceil(list.length / COLS);
   const c = document.createElement("canvas");

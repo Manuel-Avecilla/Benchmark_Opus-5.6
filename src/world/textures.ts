@@ -5,7 +5,8 @@ import { random } from "../core/math";
 export const enum Tex {
   Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water, Track, Cycle, Rail, Paint, Kerb,
   HouseDoor, HouseUp, HouseUpB, BlockUp, BlockBalcony, BlockPortal, ShopA, ShopB, School, Hall, Plain, RoofTile, RoofFlat, RoofMetal,
-  HouseGarage, HouseUpC, BrickPortal, BrickUp, BrickUpB, ShopC, ShopD, Shutter, Count,
+  HouseGarage, HouseUpC, BrickPortal, BrickUp, BrickUpB, ShopC, ShopD, Shutter,
+  WinSmall, Glazed, DarkBay, OpenBay, WinPanel, Awning, Lattice, Strips, DarkBase, WinRed, BrickTrim, Pavilion, TallWindow, Count,
 }
 /** Metros que cubre cada repetición de las capas de suelo. */
 export const GROUND_SCALE = [9, 6, 2.4, 7, 3, 8, 6, 5, 3, 3, 1, 1];
@@ -102,7 +103,7 @@ const PAINTERS: Painter[] = [
   tiles("#c9bfae", 16, "#9f9585"),
   flat("#8fa35a", 34),
   tiles("#cdb79a", 21, "#a88f72"),
-  (g, rnd, f) => { flat("#a9664a", 8)(g, rnd, f); },
+  (g, rnd, f) => { flat("#ffffff", 8)(g, rnd, f); },
   flat("#4fb4cf", 14),
   flat("#c2a47c", 26),
   flat("#a4523c", 10),
@@ -178,7 +179,71 @@ const PAINTERS: Painter[] = [
     wall(g, rnd, f); g.fillStyle = "#9da2a1"; g.fillRect(4, 14, 56, 50); g.fillStyle = "#7d8382"; for (let i = 17; i < 64; i += 3) g.fillRect(4, i, 56, 1);
     g.fillStyle = "#5e6463"; g.fillRect(4, 10, 56, 4); f.push([4, 10, 56, 54]);
   },
+  // torre: dos ventanas pequeñas por módulo
+  (g, rnd, f) => { wall(g, rnd, f); windowBox(g, 9, 20, 12, 18, f, 0.4); windowBox(g, 42, 20, 12, 18, f, 0.1); shade(g, 61, 3); },
+  // terraza cerrada con cristalera blanca
+  (g, rnd, f) => {
+    wall(g, rnd, f); g.fillStyle = "#ecebe7"; g.fillRect(3, 8, 58, 30); g.fillStyle = "#41525e";
+    for (let i = 5; i < 58; i += 11) g.fillRect(i, 10, 9, 26);
+    g.fillStyle = "#d9d6ce"; g.fillRect(5, 10, 9, 14); g.fillRect(38, 10, 9, 20); g.fillStyle = "#7d95a3"; g.fillRect(17, 12, 3, 20); g.fillRect(50, 12, 3, 20);
+    f.push([3, 8, 58, 30]); shade(g, 61, 3);
+  },
+  // terraza en sombra con barandilla
+  (g, rnd, f) => {
+    wall(g, rnd, f); g.fillStyle = "#3a3634"; g.fillRect(3, 6, 58, 54); windowBox(g, 12, 16, 24, 42, f, 0.25);
+    g.fillStyle = "#2a2928"; g.fillRect(3, 38, 58, 2); for (let i = 4; i < 61; i += 3) g.fillRect(i, 38, 1, 22);
+    f.push([3, 6, 58, 54]);
+  },
+  // terraza abierta con antepecho blanco
+  (g, rnd, f) => {
+    wall(g, rnd, f); g.fillStyle = "#5a504b"; g.fillRect(2, 6, 60, 34); windowBox(g, 12, 12, 26, 28, f, 0.35);
+    g.fillStyle = "#e6e4df"; g.fillRect(1, 38, 62, 22); g.fillStyle = "#c9c6bf"; g.fillRect(1, 38, 62, 2); g.fillRect(1, 58, 62, 2);
+    f.push([1, 6, 62, 54]);
+  },
+  // ventana con entrepaño blanco debajo
+  (g, rnd, f) => {
+    wall(g, rnd, f);
+    for (const x of [10, 40]) { windowBox(g, x, 12, 13, 20, f, 0.35); g.fillStyle = "#efeae3"; g.fillRect(x, 35, 13, 24); f.push([x, 35, 13, 24]); }
+  },
+  // terraza con toldo naranja
+  (g, rnd, f) => {
+    wall(g, rnd, f); g.fillStyle = "#4b403b"; g.fillRect(4, 6, 56, 34); windowBox(g, 34, 14, 18, 26, f, 0.2);
+    g.fillStyle = "#b5673c"; g.fillRect(6, 6, 40, 12); g.fillStyle = "#94502d"; for (let i = 6; i < 46; i += 6) g.fillRect(i, 6, 2, 12);
+    f.push([4, 6, 56, 34]); g.fillStyle = "rgba(60,40,30,.25)"; g.fillRect(4, 40, 56, 2); shade(g, 60, 4);
+  },
+  // celosía de hormigón
+  (g, rnd, f) => { noise(g, rnd, 214, 14, 2); g.fillStyle = "#8d9296"; for (let i = 2; i < S; i += 7) for (let j = 3; j < 58; j += 7) g.fillRect(i, j, 4, 4); g.fillStyle = "#b3b6b6"; g.fillRect(0, 60, S, 4); f.push([0, 0, S, S]); },
+  // paños blancos con entrecalle de color
+  (g, rnd, f) => {
+    wall(g, rnd, f); g.fillStyle = "#efeeea"; g.fillRect(0, 0, 18, S); g.fillRect(34, 0, 18, S); f.push([0, 0, 18, S], [34, 0, 18, S]);
+    windowBox(g, 21, 16, 10, 20, f, 0.4); windowBox(g, 54, 16, 8, 20, f, 0); g.fillStyle = "#d8d8d4"; g.fillRect(22, 43, 9, 7); f.push([22, 43, 9, 7]);
+  },
+  // planta baja oscura: garajes y locales
+  (g, rnd, f) => {
+    wall(g, rnd, f); g.fillStyle = "#2f3438"; g.fillRect(4, 12, 34, 52); g.fillStyle = "#4b5358"; for (let i = 16; i < 64; i += 5) g.fillRect(4, i, 34, 1);
+    g.fillStyle = "#1f272c"; g.fillRect(44, 12, 16, 52); g.fillStyle = "#5d737f"; g.fillRect(47, 16, 4, 40); f.push([4, 12, 34, 52], [44, 12, 16, 52]);
+  },
+  // casa con recercado rojizo
+  (g, rnd, f) => {
+    wall(g, rnd, f);
+    for (const x of [8, 40]) { g.fillStyle = "#8a4632"; g.fillRect(x - 3, 15, 22, 28); f.push([x - 3, 15, 22, 28]); windowBox(g, x, 18, 16, 21, f, x > 20 ? 0.5 : 0.1); }
+  },
+  // ladrillo con pilastras y cornisa blancas
+  (g, rnd, f) => {
+    brick(g, rnd); g.fillStyle = "#f1eee7"; g.fillRect(0, 0, S, 6); g.fillRect(0, 0, 5, S); f.push([0, 0, S, 6], [0, 0, 5, S]);
+    for (const x of [14, 41]) { g.fillStyle = "#f1eee7"; g.fillRect(x - 3, 15, 20, 27); f.push([x - 3, 15, 20, 27]); windowBox(g, x, 18, 14, 20, f, 0.3); }
+  },
+  // pabellón: pilastras y zócalo granates
+  (g, rnd, f) => {
+    wall(g, rnd, f); windowBox(g, 16, 8, 40, 14, f, 0); g.fillStyle = "#9a2b2e"; g.fillRect(0, 0, 9, S); g.fillRect(0, 54, S, 10); f.push([0, 0, 9, S], [0, 54, S, 10]);
+  },
+  // ventanales altos con recercado blanco
+  (g, rnd, f) => {
+    brick(g, rnd); g.fillStyle = "#efeae0"; g.fillRect(16, 14, 32, 40); f.push([16, 14, 32, 40]);
+    g.fillStyle = "#3b4a54"; for (const x of [19, 34]) for (const y of [17, 30, 42]) g.fillRect(x, y, 11, 10);
+  },
 ];
+function shade(g: Ctx, y: number, h: number) { g.fillStyle = "rgba(70,55,45,.28)"; g.fillRect(0, y, S, h); }
 function brick(g: Ctx, rnd: () => number) {
   g.fillStyle = "#c9c4ba"; g.fillRect(0, 0, S, S);
   for (let y = 0, r = 0; y < S; y += 4, r++) for (let x = r % 2 ? -4 : 0; x < S; x += 8) { const v = 215 + rnd() * 38 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 7, 3); }

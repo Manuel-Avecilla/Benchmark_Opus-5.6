@@ -11,6 +11,7 @@ from shapely.geometry import Point, Polygon
 import ortho
 from config import E0, E1, N0, N1, OUT, OX, OZ, PLAYABLE
 from sources import Mesh10, Osm, Terrain, overture_buildings
+from looks import DATA as LOOKS
 from roads import DRIVE
 
 
@@ -52,6 +53,15 @@ def main():
         iou.append(cover)
         if cover < 0.9:
             lost.append((b["id"], round(cover, 2), round(b["geom"].area)))
+    # cada promoción anotada debe estar en el mapa con su fachada y sus plantas
+    centers = shapely.points([(b["geom"].centroid.x, b["geom"].centroid.y) for b in items])
+    wrong = []
+    for rule in LOOKS["blocks"]:
+        for x, z in rule["at"]:
+            b = items[int(np.argmin(shapely.distance(centers, Point(x + OX, OZ - z))))]
+            near = [pieces[i] for i in tree.query(b["geom"].buffer(-1), predicate="intersects")]
+            if not any(p.get("l") == rule["look"] and p["f"] == rule.get("floors", p["f"]) for p in near):
+                wrong.append((rule["look"], x, z))
     world = load("world.bin")
     osm = Osm()
     names = {t["name"] for refs, t in osm.ways.values() if t.get("highway") in DRIVE and "name" in t
@@ -69,7 +79,8 @@ def main():
               "error_malla_relieve_m_p95": round(float(np.percentile(dz, 95)), 2)}
     print(json.dumps(result, indent=1, ensure_ascii=False))
     print("sin cubrir:", lost[:10])
-    sys.exit(bool(missing) or len(lost) > 0.002 * len(items))
+    print("promociones mal aplicadas:", wrong)
+    sys.exit(bool(missing) or bool(wrong) or len(lost) > 0.002 * len(items))
 
 
 if __name__ == "__main__":

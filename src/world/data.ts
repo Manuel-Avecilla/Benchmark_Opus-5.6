@@ -4,6 +4,8 @@ export interface Building {
   r: number[][]; g: number; t: number; f: number; k: number; c: [number, number, number]; s: number; e: number; b?: number; p?: number[]; n?: string;
   /** Estilo compartido por toda la promoción. */
   y?: number;
+  /** Fachada de la promoción (looks.ts) y planta del casetón de cubierta (m). */
+  l?: string; x?: number[];
   /** Tejado a cuatro aguas: vértices (x, z en dm; alto sobre el alero en cm) e índices. */
   q?: [number[], number[]];
 }
@@ -12,12 +14,16 @@ export interface Sign { /** Fila, para no pisar a otro rótulo. */ u: number; n:
 export interface Deck { p: number[]; y: number[]; w: number; o: [number, number] }
 /** Volumen de cubierta de un edificio emblemático: planta en metros, base y alto (0 = solo color). */
 export interface Solid { r: number[]; y: number; h: number; c: [number, number, number]; m: string }
+/** Cuerpo de revolución elíptico: perfil de [escala, altura]. */
+export interface Round { x: number; z: number; y: number; a: number; rx: number; rz: number; tex: string; c: [number, number, number]; p: [number, number][] }
+/** Muro con letras, visto de a (izquierda) a b (derecha). */
+export interface Letters { t: string; a: [number, number]; b: [number, number]; h: number; y: number }
 export interface WorldInfo {
   /** Cerramientos: tipo y polilínea en decímetros. */
   fences: [number, number[]][];
   /** Mobiliario suelto: tipo, x, z (dm) y ángulo. */
   extras: [string, number, number, number][];
-  landmarks: { solids: Solid[]; basins: { x: number; z: number; r: number; y: number }[] };
+  landmarks: { solids: Solid[]; basins: { x: number; z: number; r: number; y: number }[]; rounds: Round[]; letters: Letters[] };
   decks: Deck[];
   west: number; north: number; size: [number, number]; cell: number; sector: number; playable: [number, number][];
   nodes: [number, number][]; edges: Edge[]; props: [string, number, number, string][]; metro: [string, number, number, string][];

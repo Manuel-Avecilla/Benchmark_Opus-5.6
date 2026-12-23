@@ -38,3 +38,5 @@
 | D-034 | Bicicleta a 25 km/h, 38 con Mayús; sin daños. Aparcadas en la acera en posiciones inventadas | No hay datos de aparcabicis | Tomada |
 | D-035 | Cerramientos deducidos solo donde la ortofoto los respalda | Fidelidad antes que relleno | Tomada |
 | D-036 | Malla fina de chapa solo en coches abollados; vehículos visibles hasta 170 m | Ahorra unos 100.000 triángulos por fotograma | Tomada |
+| D-037 | Las capturas de Google 3D aportadas por el usuario son solo referencia visual: ni se calcan ni se guardan en el repositorio | Coherente con D-003 | Tomada |
+| D-038 | Aspecto por promoción en datos (`tools/looks.json`) y catálogo de fachadas en `src/world/looks.ts` | Corregir un edificio no exige tocar código | Tomada |

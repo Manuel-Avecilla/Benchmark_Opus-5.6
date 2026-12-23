@@ -40,4 +40,9 @@ def build(pieces, terrain):
                 ring = shapely.get_coordinates(shapely.orient_polygons(part).exterior)[:-1]
                 out.append({"r": [round(float(v), 2) for v in ring.ravel()], "y": round(y, 2), "h": s["h"], "c": s["c"], "m": s["m"]})
     basins = [{**b, "y": round(float(terrain.height(b["x"] + OX, OZ - b["z"])) + 0.12, 2)} for b in DATA["basins"]]
-    return {"solids": out, "basins": basins}
+    rounds = []
+    for r in DATA["rounds"]:
+        i = next(i for i in tree.query(Point(r["x"], r["z"]), predicate="intersects"))
+        rounds.append({**r, "y": round(pieces[i]["t"] - PARAPET, 2)})
+    letters = [{**s, "y": round(float(terrain.height(s["a"][0] + OX, OZ - s["a"][1])), 2)} for s in DATA["letters"]]
+    return {"solids": out, "basins": basins, "rounds": rounds, "letters": letters}

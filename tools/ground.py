@@ -74,7 +74,21 @@ def class_raster(classes):
     return np.asarray(img)
 
 
-def sector_mesh(ix, iy, classes, paint, terrain, tint):
+def pitch_colors(osm, image):
+    """Color real de cada pista: la mediana de la ortofoto dentro de ella."""
+    from buildings import roof_color
+    geoms = [g for g, _ in osm.areas(lambda t: t.get("leisure") == "pitch")]
+    inner = [g if g.geom_type == "Polygon" else max(g.geoms, key=lambda p: p.area) for g in geoms]
+    color = np.array([roof_color(image, g) for g in inner], float)
+    # la foto las da oscuras y apagadas: más saturación y brillo acotado, mismo tono
+    grey = color.mean(1, keepdims=True)
+    color = np.clip(grey + (color - grey) * 1.7, 5, 255)
+    top = color.max(1, keepdims=True)
+    color *= np.clip(top, 75, 140) / top
+    return shapely.STRtree(geoms), color.clip(0, 255).astype(np.uint8)
+
+
+def sector_mesh(ix, iy, classes, paint, terrain, tint, pitches):
     """Vértices (x, y, z, clase) y color de un sector de 200 m. x, z relativos a su esquina noroeste."""
     e0, n1 = E0 + ix * SECTOR, N1 - iy * SECTOR
     zone = box(e0, n1 - SECTOR, e0 + SECTOR, n1)
@@ -113,7 +127,13 @@ def sector_mesh(ix, iy, classes, paint, terrain, tint):
     if len(kp):
         pts, y = np.concatenate([pts, kp]), np.concatenate([y, ky])
         cls = np.concatenate([cls, np.full(len(kp), KERB, np.uint8)])
-    return np.column_stack([pts[:, 0] - e0, y, n1 - pts[:, 1]]), cls, tint(pts[:, 0], pts[:, 1])
+    color = tint(pts[:, 0], pts[:, 1])
+    play = np.nonzero(cls == PITCH)[0]
+    if len(play):
+        # por triángulo, para que el color no se mezcle entre pistas vecinas
+        mid = pts[play].reshape(-1, 3, 2).mean(1)
+        color[play] = np.repeat(pitches[1][pitches[0].nearest(shapely.points(mid))], 3, 0)
+    return np.column_stack([pts[:, 0] - e0, y, n1 - pts[:, 1]]), cls, color
 
 
 def emit(geoms, cls, xy, kind):

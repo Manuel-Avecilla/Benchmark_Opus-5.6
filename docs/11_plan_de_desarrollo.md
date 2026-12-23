@@ -28,7 +28,7 @@ Las fases 3 y 4 son independientes entre sí. Recortables, en orden: bicicleta, 
 ## Estado de las fases
 | Fase | Estado | Qué falta |
 |---|---|---|
-| 1. Datos | Hecha con alturas estimadas en parte | Sustituir 371 alturas estimadas (34,6 % de la superficie) |
+| 1. Datos | Hecha con alturas estimadas en parte | Sustituir 325 alturas estimadas (25,8 % de la superficie) |
 | 2. Mapa básico | Hecha, con puente y paso inferior de la A-376 | — |
 | 3. Jugar | Hecha | Ajustar el tacto con pruebas del usuario |
 | 4. Aspecto | Hecha: cerramientos, tejados, aceras, estilos de fachada, especies de árbol y mobiliario | Ajustes tras la revisión del usuario |

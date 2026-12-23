@@ -6,6 +6,7 @@ import shapely
 import shapely.ops
 from shapely.geometry import LineString, Polygon
 
+import looks
 import ortho
 from config import OX, OZ
 
@@ -165,6 +166,11 @@ def record(b, poly, base, cuts, tunnel, terrain, image, inside):
         rec["p"] = party
     if "style" in b:
         rec["y"] = b["style"]
+    if b.get("look"):
+        rec["l"] = b["look"]
+        ring = looks.penthouse(poly) if b["kind"] == BLOCK and b["floors"] >= 4 and b["look"] != "espana" and not base else None
+        if ring:
+            rec["x"] = [round(float(v), 1) for e, n in ring for v in (e - OX, OZ - n)]
     if b["name"]:
         rec["n"] = b["name"]
     return rec

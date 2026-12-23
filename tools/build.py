@@ -12,6 +12,7 @@ from shapely.geometry import Point, Polygon
 import buildings as bd
 import decks
 import landmarks
+import looks
 import street
 import ground as gd
 import nature
@@ -49,7 +50,7 @@ def street_job():
 def sector_job(key):
     ix, iy = key
     s = STATE
-    pos, cls, col = gd.sector_mesh(ix, iy, s["classes"], s["paint"], s["terrain"], s["tint"])
+    pos, cls, col = gd.sector_mesh(ix, iy, s["classes"], s["paint"], s["terrain"], s["tint"], s["pitches"])
     verts = np.zeros(len(pos), dtype=[("p", "<i2", 3), ("k", "<i2"), ("c", "u1", 4)])
     verts["p"] = np.round(pos * 100)
     verts["k"] = cls
@@ -124,9 +125,10 @@ def main():
     playable = Polygon(PLAYABLE)
     shapely.prepare(playable)
     osm, terrain, image = Osm(), Mesh10(Terrain()), ortho.load()
-    items = overture_buildings()
+    items = looks.extend(overture_buildings())
     school = shapely.unary_union([g for g, _ in osm.areas(lambda t: t.get("amenity") == "school")])
     bd.classify(items, school)
+    looks.apply(items)
     street.styles(items)
     road, paths, rails, passages = rd.collect(osm, [b["geom"] for b in items])
     classes, pools = gd.surfaces(osm, road, paths, rails, items)
@@ -142,13 +144,15 @@ def main():
         pieces, (te, tn, tr), (fences, extras) = (j.result() for j in jobs)
     special = landmarks.build(pieces, terrain)
 
-    species = street.tree_kinds(osm, te, tn, tr, raster, playable)
+    species = looks.trees(street.tree_kinds(osm, te, tn, tr, raster, playable), te, tn, tr)
+    extra = looks.planted(raster)
+    te, tn, tr, species = (np.concatenate([a, extra[:, k]]) for k, a in enumerate((te, tn, tr, species)))
 
     by_sector = {}
     for p in pieces:
         x, z = p["r"][0][0] / 10 + OX - E0, p["r"][0][1] / 10 + N1 - OZ
         by_sector.setdefault((int(x // gd.SECTOR), int(z // gd.SECTOR)), []).append(p)
-    STATE.update(classes=classes, terrain=terrain, tint=nature.ground_tint(image), by_sector=by_sector,
+    STATE.update(classes=classes, terrain=terrain, tint=nature.ground_tint(image), pitches=gd.pitch_colors(osm, image), by_sector=by_sector,
                  paint=rd.markings(road, osm, classes[gd.ASPHALT]), road_tree=shapely.STRtree([r["line"] for r in road]))
     keys = [(i, j) for i in range((E1 - E0) // gd.SECTOR) for j in range((N1 - N0) // gd.SECTOR)]
     with ProcessPoolExecutor() as pool:  # fork: los procesos heredan STATE

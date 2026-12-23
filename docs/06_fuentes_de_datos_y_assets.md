@@ -23,6 +23,8 @@ Conclusión: **descartado como fuente de geometría.**
 - Hay vía oficial (Photorealistic 3D Tiles) con clave y atribución.
 - Según el resumen de búsqueda de sus [políticas](https://developers.google.com/maps/documentation/tile/policies), prohíbe extraer geometría, usarla sin conexión y crear objetos calcados. **No he podido leer el texto íntegro** (host bloqueado), pero el descarte no depende de ello: exige un servicio externo en ejecución y no encaja con el estilo.
 
+Las capturas aportadas por el usuario se usaron como referencia visual (plantas, colores, tipos de fachada), sin calcar ni redistribuir. Ver documento 05.
+
 ## Assets candidatos
 Kenney Car Kit, PSX Style Cars (GGBotNet) y personajes de Quaternius figuran como CC0 en los resultados de búsqueda. Antes de incorporar cada uno se comprobará su licencia y formato y se anotará aquí. No he encontrado un pack único que cubra motos, coches y personajes con el mismo estilo.
 
