@@ -112,7 +112,7 @@ def build(items, passages, terrain, image, playable, fixes):
         g = shapely.make_valid(b["geom"].simplify(0.25))
         inside = playable.intersects(g)
         for part in polys(g):
-            step = {HOUSE: 7.5, BLOCK: 21, SCHOOL: 24}.get(b["kind"])
+            step = None if b.get("lone") else {HOUSE: 7.5, BLOCK: 21, SCHOOL: 24}.get(b["kind"])
             pieces, cuts = split(part, step) if step and part.area > 160 and inside else ([part], [])
             line = shapely.unary_union(cuts).buffer(0.05) if cuts else None
             for piece in pieces:
@@ -122,11 +122,29 @@ def build(items, passages, terrain, image, playable, fixes):
                 if through:
                     sections += [(q, 4.8) for q in polys(piece.intersection(tunnel))]
                 for sec, base in sections:
-                    out.append(record(b, sec, base, line, tunnel if through else None, terrain, image))
+                    out.append(record(b, sec, base, line, tunnel if through else None, terrain, image, inside))
     return out
 
 
-def record(b, poly, base, cuts, tunnel, terrain, image):
+def hipped(poly, slope=0.42, step=1.2):
+    """Tejado a cuatro aguas: la altura crece con la distancia al alero. Vértices (dm, dm, cm) e índices."""
+    ring = poly.simplify(0.4).buffer(0.35, join_style="mitre")
+    edge, level, k = ring.exterior, ring, 0
+    corners = []
+    while not level.is_empty:
+        inner = ring.buffer(-(k + 1) * step, join_style="mitre")
+        # cada anillo entre dos retranqueos cae sobre los faldones
+        for part in polys(level.difference(inner)):
+            for t in shapely.constrained_delaunay_triangles(part).geoms:
+                corners += t.exterior.coords[:3]
+        level, k = inner, k + 1
+    p = np.array(corners)
+    rise = 100 * slope * shapely.distance(edge, shapely.points(p))
+    verts, index = np.unique(np.round(np.column_stack([(p[:, 0] - OX) * 10, (OZ - p[:, 1]) * 10, rise])).astype(int), axis=0, return_inverse=True)
+    return [verts.ravel().tolist(), index.ravel().tolist()]
+
+
+def record(b, poly, base, cuts, tunnel, terrain, image, inside):
     poly = shapely.geometry.polygon.orient(poly, 1.0)
     rings, party = [], []
     for ring in (poly.exterior, *poly.interiors):
@@ -141,8 +159,12 @@ def record(b, poly, base, cuts, tunnel, terrain, image):
            "k": b["kind"], "c": roof_color(image, poly), "s": seed(b["id"]) % 100000, "e": int(b["est"])}
     if base:
         rec["b"] = round(ref + base, 2)
+    if b.get("lone") and inside and not base and 45 < poly.area < 450 and rec["c"][0] > rec["c"][2] * 1.12:
+        rec["q"] = hipped(poly)
     if any(party):
         rec["p"] = party
+    if "style" in b:
+        rec["y"] = b["style"]
     if b["name"]:
         rec["n"] = b["name"]
     return rec

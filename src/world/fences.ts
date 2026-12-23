@@ -1,0 +1,96 @@
+import * as THREE from "three";
+import { random } from "../core/math";
+import type { Walls } from "./collision";
+import type { Terrain } from "./data";
+
+/** Alto total, alto y grueso de la parte de obra, y metros por repetición, en el orden de tools/street.py. */
+const KINDS = [
+  { h: 3, solid: 0, thick: 0, span: 2 }, // malla de pista
+  { h: 2, solid: 0.6, thick: 0.2, span: 2 }, // reja de recinto
+  { h: 1.7, solid: 0.95, thick: 0.22, span: 2 }, // murete de jardín
+  { h: 0.9, solid: 0, thick: 0, span: 1.6 }, // valla de juegos
+];
+const S = 64, CHUNK = 200;
+
+function texture() {
+  const c = document.createElement("canvas");
+  c.width = S; c.height = S * KINDS.length;
+  const g = c.getContext("2d")!, rnd = random(4);
+  const bars = (row: number, step: number, w: number, from: number, colors: string[]) => { for (let x = 0, i = 0; x < S; x += step, i++) { g.fillStyle = colors[i % colors.length]; g.fillRect(x, row * S + from, w, S - from); } };
+  const rail = (row: number, y: number, h: number, color: string) => { g.fillStyle = color; g.fillRect(0, row * S + y, S, h); };
+  const masonry = (row: number, ratio: number, color: number) => {
+    const y = Math.round(S * (1 - ratio));
+    for (let i = y; i < S; i += 2) for (let x = 0; x < S; x += 2) { const v = color + rnd() * 14 | 0; g.fillStyle = `rgb(${v},${v - 5},${v - 14})`; g.fillRect(x, row * S + i, 2, 2); }
+    rail(row, y, 3, "#b9a88f");
+  };
+  // malla: rombos y postes
+  g.strokeStyle = "#5f7a66"; g.lineWidth = 1;
+  for (let i = -S; i < S; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + S, S); g.moveTo(i + S, 0); g.lineTo(i, S); g.stroke(); }
+  bars(0, S, 4, 0, ["#3f5a48"]); rail(0, 0, 3, "#3f5a48"); rail(0, 61, 3, "#3f5a48");
+  bars(1, 6, 2, 2, ["#2b332f"]); rail(1, 4, 3, "#2b332f"); rail(1, 38, 2, "#2b332f"); masonry(1, 0.3, 205);
+  bars(2, 7, 2, 2, ["#26231f"]); rail(2, 3, 3, "#26231f"); masonry(2, 0.56, 226);
+  bars(3, 8, 5, 6, ["#c8452f", "#e0a92e", "#3b7fb5", "#5a9a4a"]); rail(3, 14, 5, "#b98a55"); rail(3, 48, 5, "#b98a55");
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.magFilter = THREE.NearestFilter;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** Una malla por zona de 200 m, con sus colisiones. */
+export function fences(list: [number, number[]][], terrain: Terrain, walls: Walls) {
+  interface Batch { pos: number[]; uv: number[]; nor: number[]; idx: number[] }
+  const zones = new Map<string, Batch>();
+  const rows = KINDS.length;
+  for (const [kind, p] of list) {
+    const k = KINDS[kind];
+    let run = 0;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const x0 = p[i] / 10, z0 = p[i + 1] / 10, dx = p[i + 2] / 10 - x0, dz = p[i + 3] / 10 - z0, len = Math.hypot(dx, dz);
+      if (len < 0.05) continue;
+      walls.add(x0, z0, x0 + dx, z0 + dz, -999, 999);
+      const n = Math.ceil(len / 8), nx = -dz / len, nz = dx / len;
+      for (let s = 0; s < n; s++) {
+        const ax = x0 + (dx * s) / n, az = z0 + (dz * s) / n, bx = x0 + (dx * (s + 1)) / n, bz = z0 + (dz * (s + 1)) / n;
+        const key = `${Math.floor(ax / CHUNK)},${Math.floor(az / CHUNK)}`;
+        let b = zones.get(key);
+        if (!b) zones.set(key, (b = { pos: [], uv: [], nor: [], idx: [] }));
+        const ya = terrain.height(ax, az) - 0.05, yb = terrain.height(bx, bz) - 0.05, u0 = run / k.span, u1 = (run += len / n) / k.span;
+        const quad = (off: number, y0: number, y1: number, v0: number, v1: number, side: number) => {
+          const o = b.pos.length / 3, ox = nx * off, oz = nz * off;
+          b.pos.push(ax + ox, ya + y0, az + oz, bx + ox, yb + y0, bz + oz, bx + ox, yb + y1, bz + oz, ax + ox, ya + y1, az + oz);
+          b.uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+          for (let q = 0; q < 4; q++) b.nor.push(nx * side, 0.3, nz * side);
+          b.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+        };
+        // en v, la fila 0 está arriba; medio píxel de margen para no mezclar filas
+        const v = (h: number) => (rows - 1 - kind + Math.min(0.992, Math.max(0.008, h / k.h))) / rows;
+        quad(0, k.solid, k.h, v(k.solid), v(k.h), 1);
+        if (k.solid) {
+          quad(k.thick / 2, 0, k.solid, v(0), v(k.solid - 0.06), 1);
+          quad(-k.thick / 2, 0, k.solid, v(0), v(k.solid - 0.06), -1);
+          const o = b.pos.length / 3, t = k.thick / 2;
+          b.pos.push(ax + nx * t, ya + k.solid, az + nz * t, bx + nx * t, yb + k.solid, bz + nz * t, bx - nx * t, yb + k.solid, bz - nz * t, ax - nx * t, ya + k.solid, az - nz * t);
+          for (let q = 0; q < 4; q++) { b.uv.push(0.5, v(k.solid - 0.05)); b.nor.push(0, 1, 0); }
+          b.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+        }
+      }
+    }
+  }
+  const mat = new THREE.MeshLambertMaterial({ map: texture(), alphaTest: 0.4, side: THREE.DoubleSide }), group = new THREE.Group();
+  // las dos caras se iluminan con la normal guardada
+  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;"); };
+  for (const b of zones.values()) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(b.pos, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(b.uv, 2));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(b.nor, 3));
+    g.setIndex(b.idx);
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}

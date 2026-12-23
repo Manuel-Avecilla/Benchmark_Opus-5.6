@@ -96,6 +96,19 @@ const result = await page.evaluate(() => {
     for (let n = 0; n < 900 && (pl.x - p.x) * ux + (pl.z - p.z) * uz < l + 5; n++) pl.step(1 / 60, ux, uz, true, false, g.world);
     return { passed: (pl.x - p.x) * ux + (pl.z - p.z) * uz >= l + 4.9, level: Math.abs(pl.y - terrain.bare(pl.x, pl.z)) };
   });
+  // vallas: a la carrera y de frente, ninguna se atraviesa; y las zonas de paso quedan accesibles
+  out.fences = 0; out.leaks = 0;
+  g.world.info.fences.forEach(([, p], i) => {
+    if (i % 9) return;
+    const dx = p[2] - p[0], dz = p[3] - p[1], l = Math.hypot(dx, dz);
+    if (l < 25) return;
+    const mx = (p[0] + p[2]) / 20, mz = (p[1] + p[3]) / 20, nx = -dz / l, nz = dx / l;
+    g.player.place(mx + nx, mz + nz, 0, g.world);
+    if ((g.player.x - mx) * nx + (g.player.z - mz) * nz < 0.2) return;
+    for (let n = 0; n < 40; n++) g.player.step(1 / 60, -nx, -nz, true, false, g.world);
+    out.fences++;
+    if ((g.player.x - mx) * nx + (g.player.z - mz) * nz < 0 && Math.abs((g.player.x - mx) * dx + (g.player.z - mz) * dz) / l < l / 20) out.leaks++;
+  });
   // tráfico: casi todos los coches deben seguir en marcha tras un minuto
   start(-60, -340); const t0 = performance.now(); g.simulate(60);
   out.msPerStep = (performance.now() - t0) / 3600;
@@ -112,6 +125,7 @@ const checks = {
   "sube al coche": result.entered, "acelera": result.topSpeed > 8, "no sale del mapa": result.escaped === 0, "baja del coche": result.exited,
   "hay bicicletas": result.bikes > 0, "la bicicleta pedalea": result.easy > 4 && result.hard > result.easy + 1 && result.hard < 11,
   "abolla el lado golpeado": result.dents.every((d) => d > 0.2), "sale humo": result.puffs > 2,
+  "las vallas frenan": result.fences > 50 && result.leaks === 0,
   "se cruza por encima": result.levels.length === 3 && result.levels.every((l) => l.over > 0.95 && l.gap > 2.5),
   "se cruza por debajo": result.tunnel.length > 0 && result.tunnel.every((t) => t.passed && t.level < 0.6),
   "hay tráfico": result.drivers >= 5, "hay peatones": result.people >= 4, "el tráfico circula": result.moving >= result.drivers * 0.7,

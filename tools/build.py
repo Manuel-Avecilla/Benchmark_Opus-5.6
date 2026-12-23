@@ -12,6 +12,7 @@ from shapely.geometry import Point, Polygon
 import buildings as bd
 import decks
 import landmarks
+import street
 import ground as gd
 import nature
 import ortho
@@ -29,6 +30,20 @@ def local(e, n):
 def save(name, data):
     raw = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
     (OUT / name).write_bytes(gzip.compress(raw, 9, mtime=0))
+
+
+def pieces_job():
+    s = STATE
+    return bd.build(s["items"], s["passages"], s["terrain"], s["image"], s["playable"], overrides())
+
+
+def trees_job():
+    return nature.trees(STATE["image"], STATE["raster"], STATE["roof"])
+
+
+def street_job():
+    s = STATE
+    return street.build(s["osm"], s["classes"], s["items"], s["playable"], s["pools"])
 
 
 def sector_job(key):
@@ -93,7 +108,13 @@ def signs(osm, places, items, playable):
             normal = -normal
         seen.append((name.lower(), p))
         x, z = local(*q)
-        out.append({"n": name, "x": x, "z": z, "a": round(float(np.arctan2(normal[0], -normal[1])), 3), "w": round(float(min(length - 0.4, 9)), 1), "c": cat, "r": rank})
+        # si pisa a otro rótulo, se coloca una fila más arriba
+        wide = min(length - 0.4, 9)
+        clash = [o["u"] for o in out if np.hypot(o["x"] - x, o["z"] - z) / 10 < (o["w"] + wide) / 2]
+        level = next(v for v in range(99) if v not in clash)
+        if level > 2:
+            continue
+        out.append({"u": level, "n": name, "x": x, "z": z, "a": round(float(np.arctan2(normal[0], -normal[1])), 3), "w": round(float(min(length - 0.4, 9)), 1), "c": cat, "r": rank})
     return out
 
 
@@ -106,16 +127,22 @@ def main():
     items = overture_buildings()
     school = shapely.unary_union([g for g, _ in osm.areas(lambda t: t.get("amenity") == "school")])
     bd.classify(items, school)
+    street.styles(items)
     road, paths, rails, passages = rd.collect(osm, [b["geom"] for b in items])
-    classes = gd.surfaces(osm, road, paths, rails)
+    classes, pools = gd.surfaces(osm, road, paths, rails, items)
     raster = gd.class_raster(classes)
     roof = Image.new("1", (E1 - E0, N1 - N0))
     d = ImageDraw.Draw(roof)
     for b in items:
         d.polygon([(e - E0, N1 - n) for e, n in b["geom"].exterior.coords], fill=1)
-    pieces = bd.build(items, passages, terrain, image, playable, overrides())
+    # tres trabajos independientes a la vez
+    STATE.update(items=items, passages=passages, playable=playable, image=image, raster=raster, roof=np.asarray(roof), osm=osm, classes=classes, terrain=terrain, pools=pools)
+    with ProcessPoolExecutor(3) as pool:
+        jobs = [pool.submit(job) for job in (pieces_job, trees_job, street_job)]
+        pieces, (te, tn, tr), (fences, extras) = (j.result() for j in jobs)
     special = landmarks.build(pieces, terrain)
-    te, tn, tr = nature.trees(image, raster, np.asarray(roof))
+
+    species = street.tree_kinds(osm, te, tn, tr, raster, playable)
 
     by_sector = {}
     for p in pieces:
@@ -139,10 +166,10 @@ def main():
             metro.append([t.get("railway"), *local(*osm.nodes[ref]), t.get("name", "")])
     save("terrain.bin", np.round(terrain.h * 100).astype("<u2").tobytes())
     save("classes.bin", raster.tobytes())
-    save("trees.bin", np.column_stack([np.round((te - OX) * 10), np.round((OZ - tn) * 10), np.round(tr * 10)]).astype("<i2").tobytes())
+    save("trees.bin", np.column_stack([np.round((te - OX) * 10), np.round((OZ - tn) * 10), species * 1000 + np.round(tr * 10)]).astype("<i2").tobytes())
     save("world.bin", {
         "origin": [OX, OZ], "west": E0 - OX, "north": OZ - N1, "size": [E1 - E0, N1 - N0], "cell": terrain.CELL, "sector": gd.SECTOR,
-        "landmarks": special, "decks": decks.build(osm, road, terrain), "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
+        "fences": fences, "extras": extras, "landmarks": special, "decks": decks.build(osm, road, terrain), "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
         "signs": signs(osm, overture_places(), items, playable), "sectors": sectors,
         "parks": [[t["name"], *local(*g.centroid.coords[0])] for g, t in osm.areas(lambda t: "name" in t and (t.get("leisure") == "park" or t.get("place") == "square"))],
     })

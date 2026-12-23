@@ -13,6 +13,9 @@ const PALETTE: Record<number, string[]> = {
   [Kind.Hall]: ["#d5d6d3", "#c4cbd0", "#dcd6c8"],
   [Kind.Annex]: ["#efe9dc", "#e4dccb"],
 };
+/** Tonos de ladrillo visto. */
+const BRICKS = ["#b86f4c", "#c4855c", "#a85f45", "#c99a70"];
+const SHOPS = [Tex.ShopA, Tex.ShopB, Tex.ShopC, Tex.ShopD, Tex.Shutter];
 const FLOOR = 3;
 
 /** Acumula triángulos con el formato de vértice de worldMaterial. */
@@ -141,19 +144,23 @@ export function decksGeometry(decks: Deck[], terrain: Terrain, walls: Walls) {
 
 function addBuilding(batch: Batch, b: Building, walls: Walls) {
   const rnd = random(b.s);
-  const wallColor = srgb(PALETTE[b.k][Math.floor(rnd() * PALETTE[b.k].length)]);
+  // el estilo es de la promoción; dentro de ella, alguna casa se sale de la norma
+  const row = random(b.y ?? b.s), own = b.k === Kind.House && rnd() < 0.22 ? rnd : row;
+  const brick = b.k === Kind.Block && row() < 0.45;
+  const palette = brick ? BRICKS : PALETTE[b.k], wallColor = srgb(palette[Math.floor(own() * palette.length)]);
+  const model = row();
   const roof = new THREE.Color(b.c[0] / 255, b.c[1] / 255, b.c[2] / 255).multiplyScalar(1.12);
   const red = b.c[0] > b.c[2] * 1.22;
   const rings = b.r.map((r) => Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i] / 10, r[2 * i + 1] / 10]));
   const y0 = b.b ?? b.g;
   const parapet = b.k === Kind.Annex || b.k === Kind.Hall ? 0.2 : 0.8;
   const ridge = b.k === Kind.House && red && rings.length === 1 && rings[0].length === 4 ? ridgeOf(rings[0], b.p) : null;
-  const shops = b.k === Kind.Shop || (b.k === Kind.Block && rnd() < 0.4);
-  const upper = b.k === Kind.House ? (rnd() < 0.5 ? Tex.HouseUp : Tex.HouseUpB) : b.k === Kind.Block ? Tex.BlockUp : Tex.School;
-  const ground = b.k === Kind.House ? Tex.HouseDoor : b.k === Kind.School ? Tex.School : shops ? (rnd() < 0.5 ? Tex.ShopA : Tex.ShopB) : Tex.BlockPortal;
+  const shops = b.k === Kind.Shop || (b.k === Kind.Block && row() < 0.4);
+  const upper = b.k === Kind.House ? (model < 0.4 ? Tex.HouseUp : model < 0.75 ? Tex.HouseUpB : Tex.HouseUpC) : brick ? (model < 0.5 ? Tex.BrickUp : Tex.BrickUpB) : b.k === Kind.Block ? Tex.BlockUp : Tex.School;
+  const ground = b.k === Kind.House ? (row() < 0.5 ? Tex.HouseGarage : Tex.HouseDoor) : b.k === Kind.School ? Tex.School : brick ? Tex.BrickPortal : Tex.BlockPortal;
   // la planta baja llega hasta el suelo aunque haya desnivel
   const floors = Math.max(1, b.f);
-  const eave = b.t - (ridge ? 0.2 : parapet);
+  const pitched = ridge !== null || !!b.q, eave = b.t - (pitched ? 0.2 : parapet);
   const upperBase = b.b ? y0 : Math.max(y0 + 1, eave - (floors - 1) * FLOOR);
 
   let e = 0;
@@ -170,17 +177,21 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
         batch.paint(wallColor, Tex.Hall).wall(ax, az, bx, bz, y0, b.t, Math.round(len / 4), 1);
       } else {
         const n = Math.max(1, Math.round(len / (b.k === Kind.School ? 6 : b.k === Kind.Block ? 5 : 5.5)));
-        if (b.b === undefined) batch.paint(wallColor, ground).wall(ax, az, bx, bz, y0, upperBase, n, 1);
+        if (b.b === undefined && shops) {
+          // cada local tiene su propio escaparate
+          for (let j = 0; j < n; j++) batch.paint(wallColor, SHOPS[Math.floor(rnd() * SHOPS.length)]).wall(ax + (bx - ax) * j / n, az + (bz - az) * j / n, ax + (bx - ax) * (j + 1) / n, az + (bz - az) * (j + 1) / n, y0, upperBase, 1, 1);
+        } else if (b.b === undefined) batch.paint(wallColor, ground).wall(ax, az, bx, bz, y0, upperBase, n, 1);
         if (floors > 1) batch.paint(wallColor, upper).wall(ax, az, bx, bz, upperBase, eave, n, b.b ? Math.max(1, Math.round((eave - y0) / FLOOR)) : floors - 1);
         batch.paint(wallColor, Tex.Plain).wall(ax, az, bx, bz, eave, b.t, len / 3, 0.3);
-        if (b.k === Kind.Block && len > 9 && b.b === undefined) balconies(batch, wallColor, ax, az, bx, bz, len, n, upperBase, floors - 1);
+        if (b.k === Kind.Block && !(brick && model >= 0.5) && len > 9 && b.b === undefined) balconies(batch, wallColor, ax, az, bx, bz, len, n, upperBase, floors - 1);
       }
       // cara interior del pretil
-      if (!ridge) batch.paint(wallColor, Tex.Plain).wall(bx, bz, ax, az, b.t - parapet, b.t, len / 3, 0.3);
+      if (!pitched) batch.paint(wallColor, Tex.Plain).wall(bx, bz, ax, az, b.t - parapet, b.t, len / 3, 0.3);
     }
   }
   if (b.b !== undefined) flatRoof(batch.paint(wallColor, Tex.Plain), rings, y0, true);
-  if (ridge) gable(batch, rings[0], ridge, b.t - 0.2, roof, wallColor);
+  if (b.q) hipped(batch.paint(roof, Tex.RoofTile), b.q, b.t - 0.15);
+  else if (ridge) gable(batch, rings[0], ridge, b.t - 0.2, roof, wallColor);
   else flatRoof(batch.paint(b.k === Kind.Hall ? roof : roof, b.k === Kind.Hall ? Tex.RoofMetal : red && b.k !== Kind.House ? Tex.RoofTile : Tex.RoofFlat), rings, b.t - parapet, false);
 }
 
@@ -227,6 +238,17 @@ function gable(batch: Batch, q: number[][], start: number, y: number, roof: THRE
     const i = batch.vertex(a[0], y, a[1], 0, 0);
     batch.vertex(b[0], y, b[1], 1, 0); batch.vertex(m[0], top, m[1], 0.5, 0.5);
     batch.idx.push(i, i + 1, i + 2);
+  }
+}
+
+function hipped(batch: Batch, [v, index]: [number[], number[]], y: number) {
+  const at = (i: number) => [v[3 * i] / 10, y + v[3 * i + 2] / 100, v[3 * i + 1] / 10];
+  for (let i = 0; i < index.length; i += 3) {
+    const a = at(index[i]), b = at(index[i + 1]), c = at(index[i + 2]);
+    // las hileras de tejas corren a lo largo del alero, perpendiculares a la pendiente
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
+    const nx = uy * wz - uz * wy, nz = ux * wy - uy * wx, l = Math.hypot(nx, nz);
+    batch.tri(a, b, c, 2.4, l > 1e-4 ? [-nz / l, nx / l] : [1, 0]);
   }
 }
 

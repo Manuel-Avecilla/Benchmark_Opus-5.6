@@ -43,7 +43,7 @@ function tone(g: THREE.BufferGeometry, hex: number) {
 }
 
 /** Devuelve la chapa (se tiñe por vehículo) y el resto de piezas (color propio). */
-export function vehicleGeometry(kind: string): { paint: THREE.BufferGeometry; trim: THREE.BufferGeometry } {
+export function vehicleGeometry(kind: string): { paint: THREE.BufferGeometry; bent?: THREE.BufferGeometry; trim: THREE.BufferGeometry } {
   const s = SPECS[kind], L = s.length / 2, W = s.width;
   if (s.pedal) {
     const f = -s.axle, r = s.axle, w = s.wheel;
@@ -89,8 +89,9 @@ export function vehicleGeometry(kind: string): { paint: THREE.BufferGeometry; tr
     trim.push(tone(box(0.14, 0.1, 0.08, x * (W / 2 + 0.05), belt + 0.06, front + 0.3), 0x222222));
     for (const z of [-s.axle, s.axle]) trim.push(tone(new THREE.CylinderGeometry(s.wheel + 0.07, s.wheel + 0.07, 0.06, 10).rotateZ(Math.PI / 2).translate(x * (W / 2 - 0.02), s.wheel, z), 0x141414));
   }
-  // la chapa se subdivide para que se pueda abollar
-  return { paint: new TessellateModifier(0.75, 3).modify(merge(paint)), trim: merge(trim) };
+  // la chapa subdividida, para los que están abollados
+  const body = merge(paint);
+  return { paint: body, bent: new TessellateModifier(0.75, 3).modify(body.clone()), trim: merge(trim) };
 }
 
 export function wheelGeometry() {

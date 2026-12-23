@@ -4,7 +4,8 @@ import { random } from "../core/math";
 /** Capas de la textura en array. El alfa indica cuánto se tiñe cada píxel con el color del edificio o del suelo. */
 export const enum Tex {
   Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water, Track, Cycle, Rail, Paint, Kerb,
-  HouseDoor, HouseUp, HouseUpB, BlockUp, BlockBalcony, BlockPortal, ShopA, ShopB, School, Hall, Plain, RoofTile, RoofFlat, RoofMetal, Count,
+  HouseDoor, HouseUp, HouseUpB, BlockUp, BlockBalcony, BlockPortal, ShopA, ShopB, School, Hall, Plain, RoofTile, RoofFlat, RoofMetal,
+  HouseGarage, HouseUpC, BrickPortal, BrickUp, BrickUpB, ShopC, ShopD, Shutter, Count,
 }
 /** Metros que cubre cada repetición de las capas de suelo. */
 export const GROUND_SCALE = [9, 6, 2.4, 7, 3, 8, 6, 5, 3, 3, 1, 1];
@@ -144,7 +145,44 @@ const PAINTERS: Painter[] = [
   (g, rnd) => { for (let x = 0; x < S; x += 8) for (let y = 0; y < S; y += 8) { const v = 205 + rnd() * 50; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 8, 8); g.fillStyle = "rgba(60,25,10,.45)"; g.fillRect(x + 6, y, 2, 8); g.fillRect(x, y + 7, 8, 1); } },
   tiles("#fbf6ef", 8, "#cfc6b8"),
   (g, rnd) => { noise(g, rnd, 235, 14, 2); g.fillStyle = "rgba(70,70,75,.35)"; for (let i = 0; i < S; i += 8) g.fillRect(0, i, S, 2); },
+  // casa con cochera
+  (g, rnd, f) => {
+    wall(g, rnd, f);
+    g.fillStyle = "#b7a68c"; g.fillRect(0, 56, S, 8);
+    g.fillStyle = "#e9e3d6"; g.fillRect(6, 22, 30, 42);
+    g.fillStyle = "#8f9791"; g.fillRect(8, 24, 26, 40); g.fillStyle = "#6f7772"; for (let i = 28; i < 64; i += 5) g.fillRect(8, i, 26, 1);
+    g.fillStyle = "#4d3220"; g.fillRect(44, 20, 12, 44); g.fillStyle = "#6d4a30"; g.fillRect(46, 24, 8, 14); g.fillRect(46, 43, 8, 16);
+    f.push([6, 22, 30, 42], [44, 20, 12, 44]);
+  },
+  // casa, planta alta con toldo y aire acondicionado
+  (g, rnd, f) => {
+    wall(g, rnd, f); windowBox(g, 10, 18, 20, 24, f, 0);
+    g.fillStyle = "#3f7a58"; g.fillRect(8, 14, 24, 9); g.fillStyle = "#e9e4d4"; for (let i = 8; i < 32; i += 6) g.fillRect(i, 14, 3, 9);
+    windowBox(g, 43, 20, 11, 18, f, 0.6); g.fillStyle = "#d5d5d0"; g.fillRect(43, 44, 12, 8); g.fillStyle = "#8a8d8c"; g.fillRect(45, 45, 6, 6);
+    f.push([8, 14, 24, 9], [43, 44, 12, 8]);
+  },
+  // bloque de ladrillo visto
+  (g, rnd, f) => {
+    brick(g, rnd); g.fillStyle = "#d9d0bf"; g.fillRect(16, 8, 32, 56); g.fillStyle = "#2f3f48"; g.fillRect(20, 14, 24, 50); g.fillStyle = "#8ba2ac"; g.fillRect(23, 18, 6, 40);
+    g.fillStyle = "#b8bdbd"; g.fillRect(31, 14, 2, 50); f.push([16, 8, 32, 56]);
+  },
+  (g, rnd, f) => { brick(g, rnd); windowBox(g, 8, 16, 18, 24, f, 0.4); windowBox(g, 40, 16, 14, 24, f, 0.75); g.fillStyle = "#ded6c6"; g.fillRect(0, 60, S, 4); f.push([0, 60, S, 4]); },
+  (g, rnd, f) => {
+    brick(g, rnd); windowBox(g, 10, 14, 26, 44, f, 0.15);
+    g.fillStyle = "#2f6e52"; g.fillRect(6, 10, 34, 13); g.fillStyle = "#28604a"; g.fillRect(6, 20, 34, 3);
+    windowBox(g, 47, 20, 10, 18, f, 0.3); f.push([6, 10, 34, 13]);
+  },
+  shop("#2c4f86", "#3d68a8"), shop("#c08a2a", "#d9a441"),
+  // local cerrado
+  (g, rnd, f) => {
+    wall(g, rnd, f); g.fillStyle = "#9da2a1"; g.fillRect(4, 14, 56, 50); g.fillStyle = "#7d8382"; for (let i = 17; i < 64; i += 3) g.fillRect(4, i, 56, 1);
+    g.fillStyle = "#5e6463"; g.fillRect(4, 10, 56, 4); f.push([4, 10, 56, 54]);
+  },
 ];
+function brick(g: Ctx, rnd: () => number) {
+  g.fillStyle = "#c9c4ba"; g.fillRect(0, 0, S, S);
+  for (let y = 0, r = 0; y < S; y += 4, r++) for (let x = r % 2 ? -4 : 0; x < S; x += 8) { const v = 215 + rnd() * 38 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 7, 3); }
+}
 function noise2(g: Ctx, rnd: () => number) {
   for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(60,40,20,${rnd() * 0.2})`; g.fillRect(rnd() * S, rnd() * S, 4, 2); }
 }

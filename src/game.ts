@@ -228,7 +228,7 @@ export class Game {
     this.humans.begin();
     if (this.running && !this.car) this.humans.draw(this.player.x, this.player.y, this.player.z, this.player.heading, HERO, "walk", this.player.phase, this.player.speed < 0.2 ? 0 : this.player.stride);
     this.traffic.drawPeople(this.humans);
-    this.vehicles.draw(this.traffic.cars, this.humans);
+    this.vehicles.draw(this.traffic.cars, this.humans, this.camera.position);
     this.humans.end();
     this.smoke.draw();
     this.renderer.render(this.scene, this.camera);

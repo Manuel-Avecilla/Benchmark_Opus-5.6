@@ -5,6 +5,7 @@ from PIL import Image, ImageDraw
 from shapely.geometry import box
 
 import landmarks
+import street
 from config import E0, E1, N0, N1, OX, OZ
 
 SECTOR = 200
@@ -12,7 +13,7 @@ BASE, ASPHALT, SIDEWALK, GRASS, PLAZA, PITCH, WATER, TRACK, CYCLE, RAIL, PAINT, 
 RAISE = 0.12  # todo lo que no es calzada queda un bordillo por encima
 
 
-def surfaces(osm, roads, paths, rails):
+def surfaces(osm, roads, paths, rails, items):
     """Polígonos por clase, de mayor a menor prioridad y mutuamente excluyentes."""
     u = shapely.unary_union
     lane = [r["line"].buffer(r["w"] / 2, cap_style="round", quad_segs=4) for r in roads]
@@ -47,7 +48,13 @@ def surfaces(osm, roads, paths, rails):
     for cls, geom in layers:
         out[cls] = shapely.make_valid(geom.difference(used)) if not used.is_empty else geom
         used = used.union(geom)
-    return out
+    # relleno final: jardines de piscina y pavimento hasta las fachadas
+    solid = shapely.unary_union([b["geom"] for b in items]).buffer(0.05)
+    garden = street.pool_gardens(osm, items).difference(shapely.union_all([out[c] for c in (ASPHALT, RAIL, CYCLE, SIDEWALK, PITCH, PLAZA, TRACK)] + [solid]))
+    lawn = garden.difference(used)
+    out[GRASS] = u([out[GRASS], lawn])
+    out[SIDEWALK] = u([out[SIDEWALK], street.frontage(u([out[ASPHALT], out[SIDEWALK]]), items).difference(u([used, lawn]))])
+    return out, garden
 
 
 def class_raster(classes):

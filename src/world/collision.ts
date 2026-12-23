@@ -14,7 +14,8 @@ export class Walls {
     const id = this.seg.length;
     if (from !== undefined && to !== undefined) this.range.set(id, [from, to]);
     this.seg.push(ax, az, bx, bz);
-    const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / (CELL / 2)) || 1;
+    // paso corto: con uno mayor se saltan las celdas que el muro corta por la esquina y queda un agujero
+    const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5) || 1;
     let last = NaN;
     for (let s = 0; s <= steps; s++) {
       const k = key(Math.floor((ax + (bx - ax) * s / steps) / CELL), Math.floor((az + (bz - az) * s / steps) / CELL));

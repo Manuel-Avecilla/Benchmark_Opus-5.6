@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { buildingsGeometry, decksGeometry, landmarksGeometry } from "./buildings";
 import { Walls } from "./collision";
 import { loadBuildings, loadGround, loadWorld, type Terrain, type WorldInfo } from "./data";
+import { fences } from "./fences";
 import { groundMesh } from "./ground";
 import { Lamps, signs, streetFurniture, trees } from "./props";
 import { StreetMap } from "./streets";
@@ -14,6 +15,7 @@ export class World {
   readonly group = new THREE.Group();
   readonly walls = new Walls();
   readonly lamps: Lamps;
+  private fences: THREE.Group;
   readonly streets: StreetMap;
   private pending: { ix: number; iy: number; x: number; z: number }[];
   private done = new Set<string>();
@@ -32,9 +34,10 @@ export class World {
     this.buildMat = worldMaterial(tex, false);
     this.streets = new StreetMap(info);
     this.lamps = new Lamps(this.streets, terrain);
+    this.fences = fences(info.fences, terrain, this.walls);
     const forest = trees(treeData, terrain);
-    this.culled.push(...forest.children, ...this.lamps.group.children);
-    this.group.add(forest, this.lamps.group, signs(info.signs, terrain), streetFurniture(info, terrain, this.streets));
+    this.culled.push(...forest.children, ...this.lamps.group.children, ...this.fences.children);
+    this.group.add(forest, this.lamps.group, signs(info.signs, terrain), streetFurniture(info, terrain, this.streets, this.walls), this.fences);
     const bridges = new THREE.Mesh(decksGeometry(info.decks, terrain, this.walls), this.buildMat);
     bridges.castShadow = bridges.receiveShadow = true;
     this.group.add(bridges);
@@ -107,7 +110,7 @@ export class World {
       const m = o as THREE.Mesh, sphere = (o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh).boundingSphere! : m.geometry.boundingSphere!;
       this.tmp.copy(sphere.center);
       if (!(o as THREE.InstancedMesh).isInstancedMesh) this.tmp.multiplyScalar(o.scale.x).add(o.position);
-      const limit = (o as THREE.InstancedMesh).isInstancedMesh ? (o.parent === this.lamps.group ? 260 : 650) : VIEW;
+      const limit = (o as THREE.InstancedMesh).isInstancedMesh ? (o.parent === this.lamps.group ? 260 : 650) : o.parent === this.fences ? 300 : VIEW;
       o.visible = Math.hypot(this.tmp.x - cam.x, this.tmp.z - cam.z) - sphere.radius * o.scale.x < limit;
     }
   }

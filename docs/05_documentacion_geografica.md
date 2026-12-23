@@ -76,12 +76,27 @@ El mismo recorte de 700 × 700 m: ortofoto PNOA (CC BY 4.0 scne.es) a la izquier
 
 **Qué es real:** trazado, huellas, relieve, nombres, piscinas, pistas, parques, cebras, paradas, semáforos, color de tejados y posición aproximada de los árboles.
 **Qué es aproximado:** altura de 371 edificios, fachadas y su color, ancho de calle (por tipo de vía, recortado con el hueco entre fachadas).
-**Qué es inventado:** farolas, coches aparcados y especie de los árboles.
+**Qué es inventado:** farolas, vehículos aparcados, bancos, contenedores, plazas pintadas y especie de los árboles.
 
 ### Edificios emblemáticos
 ![Edificio España y Mercado de Abastos](img/emblematicos.jpg)
 
 Trazados a mano sobre la ortofoto: casetones, terrazas de dos colores, fuente y jardines del Edificio España; nave acristalada, terraza y conductos de Cinequinto; dos pabellones blancos con lucernario del Mercado. **Sus fachadas y la altura de esos volúmenes son aproximadas**: no se han encontrado imágenes ni descripciones abiertas.
+
+### Calles y parcelas
+![Calles](img/calles.jpg)
+
+| Elemento | Origen | Cantidad |
+|---|---|---|
+| Vallas de pistas, colegios, deportivos y juegos | Perímetro real de OSM; tipo de valla supuesto | Pistas 5,4 km, juegos 0,7 km |
+| Muretes de chalé | Deducidos: borde de acera con casa aislada detrás. Contrastados con la ortofoto en dos zonas | 36,4 km |
+| Cierre y césped de piscinas comunitarias | Piscina real de OSM; el jardín se supone a 8 m | 9,5 km, junto con los recintos |
+| Acera hasta la fachada en hileras y bloques | Deducida y contrastada con la ortofoto | — |
+| Tejados a cuatro aguas | Se ven en la ortofoto; pendiente supuesta | Chalés |
+| Fuentes, hidrantes, aparcabicis, juegos | OSM | 5, 10, 1 y 13 |
+| Especies de árbol, bancos, contenedores, plazas pintadas | **Inventados**, según el tipo de lugar | — |
+
+Una primera versión ponía muretes también ante las hileras de adosados. La ortofoto mostró que ahí hay acera y aparcamiento público, y se corrigió.
 
 ### Método descartado
 Se probó a medir alturas por la longitud de las sombras en la ortofoto. Solo distinguía torres de 9 plantas o más; entre 2 y 7 plantas el ruido superaba a la señal.

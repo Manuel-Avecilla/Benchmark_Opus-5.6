@@ -2,13 +2,21 @@
 export interface Edge { a: number; b: number; p: number[]; w: number; o: number; c: string; n: string; l: number; u: number }
 export interface Building {
   r: number[][]; g: number; t: number; f: number; k: number; c: [number, number, number]; s: number; e: number; b?: number; p?: number[]; n?: string;
+  /** Estilo compartido por toda la promoción. */
+  y?: number;
+  /** Tejado a cuatro aguas: vértices (x, z en dm; alto sobre el alero en cm) e índices. */
+  q?: [number[], number[]];
 }
-export interface Sign { n: string; x: number; z: number; a: number; w: number; c: string; r: number }
+export interface Sign { /** Fila, para no pisar a otro rótulo. */ u: number; n: string; x: number; z: number; a: number; w: number; c: string; r: number }
 /** Tablero elevado: eje, altura por punto, ancho y tramo de vano abierto (índices). */
 export interface Deck { p: number[]; y: number[]; w: number; o: [number, number] }
 /** Volumen de cubierta de un edificio emblemático: planta en metros, base y alto (0 = solo color). */
 export interface Solid { r: number[]; y: number; h: number; c: [number, number, number]; m: string }
 export interface WorldInfo {
+  /** Cerramientos: tipo y polilínea en decímetros. */
+  fences: [number, number[]][];
+  /** Mobiliario suelto: tipo, x, z (dm) y ángulo. */
+  extras: [string, number, number, number][];
   landmarks: { solids: Solid[]; basins: { x: number; z: number; r: number; y: number }[] };
   decks: Deck[];
   west: number; north: number; size: [number, number]; cell: number; sector: number; playable: [number, number][];

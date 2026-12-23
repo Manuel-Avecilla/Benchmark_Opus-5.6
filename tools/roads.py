@@ -137,4 +137,21 @@ def markings(roads, osm, asphalt):
             for o in offs:
                 p, q = np.array([a.x, a.y]) + side * o, np.array([b.x, b.y]) + side * o
                 quads.append([p - side * 0.07, q - side * 0.07, q + side * 0.07, p + side * 0.07])
+    # plazas de aparcamiento: el recinto es real; la disposición de las plazas, supuesta
+    for area, tags in osm.areas(lambda t: t.get("amenity") == "parking" and "building" not in t and t.get("parking") not in ("underground", "multi-storey")):
+        if area.geom_type != "Polygon" or area.area < 250:
+            continue
+        c = shapely.get_coordinates(shapely.minimum_rotated_rectangle(area))
+        a, b = sorted((c[1] - c[0], c[2] - c[1]), key=lambda v: -np.hypot(*v))
+        long, wide = np.hypot(*a), np.hypot(*b)
+        a, b = a / long, b / wide
+        inner = area.buffer(-0.3)
+        shapely.prepare(inner)
+        rows = [v for k in range(int(wide // 16) + 1) for v in (k * 16, k * 16 + 11)]
+        for v in rows:
+            for s in np.arange(1.5, long - 1, 2.5):
+                p = c[0] + a * s + b * v
+                q = p + b * 5
+                if inner.contains(Point(p)) and inner.contains(Point(q)):
+                    quads.append([p - a * 0.06, q - a * 0.06, q + a * 0.06, p + a * 0.06])
     return quads
