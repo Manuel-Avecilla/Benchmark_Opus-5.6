@@ -1,22 +1,30 @@
 # Fuentes de datos y assets
 
-Primer sondeo. La investigación completa se hará tras la entrevista. «Accesible» se refiere al entorno de desarrollo; en ejecución el juego no consultará nada.
+«Automático» indica si puedo descargarla desde el entorno de desarrollo. En ejecución el juego no consulta nada externo.
 
-| Fuente | Aporta | Licencia | Accesible |
+| Fuente | Uso | Licencia | Automático |
 |---|---|---|---|
-| Overture Maps | Huellas, viario, usos del suelo, lugares | Por registro: ODbL en lo derivado de OSM; otros temas, permisivas | **Sí, probado** |
-| OpenStreetMap | Viario, huellas, mobiliario, etiquetas completas | ODbL: atribución y compartir igual la base de datos | **Sí, probado** (API de openstreetmap.org); Overpass corta la conexión; Geofabrik permitido, sin probar |
-| Catastro (INSPIRE) | Parcelas, edificios, plantas | Por comprobar | Host permitido, pero responde «superado el límite de peticiones por hora» (IP compartida); datos sin verificar |
-| IGN/CNIG (PNOA, LiDAR, MDT) | Ortofoto, relieve, alturas | Por comprobar (se espera CC BY 4.0) | Bloqueado por la red |
-| Terrain Tiles (AWS) | Relieve global | Por comprobar | Responde |
-| Google 3D Tiles / Earth | Malla 3D fotográfica | Restrictiva | Solo con clave de API |
+| Overture Maps 2026-12-16.0 | Huellas (IGN y OSM), plantas, viario, usos del suelo | Por registro; ODbL en lo derivado de OSM | Sí |
+| OpenStreetMap (API) | Mobiliario, pasos, carriles, nombres | ODbL | Sí |
+| IGN, ortofoto PNOA (WMS) | Anchos, aceras, color de tejados, árboles, validación | CC BY 4.0 scne.es (leída en el servicio) | Sí |
+| IGN, MDT 5 m (WCS) | Relieve | CC BY 4.0 scne.es (leída en el servicio) | Sí |
+| IGN/CNIG, LiDAR 3.ª cobertura | Alturas, tejados y árboles; 5 puntos/m² o más, clasificado | Por leer | **No:** verificación contra bots; descarga manual |
+| Catastro INSPIRE | Plantas por parte de edificio | Por leer | **No por ahora:** límite por hora en la IP compartida y corte de conexión en la descarga |
+| Wikimedia Commons | Fotos de fachadas | Por foto | No por ahora: responde 429 |
+| Mapillary | Imágenes a pie de calle | CC BY-SA según su ayuda | Requiere clave gratuita; cobertura desconocida |
+
+## Descarga manual necesaria (R1)
+Basta **una** de las dos; con ambas el resultado es mejor.
+1. **Catastro:** fichero de edificios INSPIRE de Dos Hermanas (código 41038).
+2. **LiDAR:** ficheros de 1 × 1 km del [Centro de Descargas del CNIG](https://centrodedescargas.cnig.es/CentroDescargas/lidar-tercera-cobertura) que cubren, en UTM 30N, E 239-242 km y N 4134-4138 km: hasta 12 ficheros. No está comprobado que esa zona ya esté publicada.
 
 ## Google Earth
-Según el resumen de búsqueda de las [políticas de Map Tiles API](https://developers.google.com/maps/documentation/tile/policies) (falta leer el texto íntegro):
-- Existe una vía oficial, Photorealistic 3D Tiles, con clave y atribución.
-- No se permite extraer geometría, usarla sin conexión ni crear objetos calcados o derivados de ella.
+Conclusión: **descartado como fuente de geometría.**
+- Hay vía oficial (Photorealistic 3D Tiles) con clave y atribución.
+- Según el resumen de búsqueda de sus [políticas](https://developers.google.com/maps/documentation/tile/policies), prohíbe extraer geometría, usarla sin conexión y crear objetos calcados. **No he podido leer el texto íntegro** (host bloqueado), pero el descarte no depende de ello: exige un servicio externo en ejecución y no encaja con el estilo.
 
-**Conclusión provisional:** no puede ser fuente de los modelos. Cargarla en directo tampoco encaja: exige un servicio externo y no es low poly. Tampoco debe calcarse a mano. Como referencia para modelar se usarán imágenes con licencia abierta y ortofoto oficial.
+## Assets candidatos
+Kenney Car Kit, PSX Style Cars (GGBotNet) y personajes de Quaternius figuran como CC0 en los resultados de búsqueda. Antes de incorporar cada uno se comprobará su licencia y formato y se anotará aquí. No he encontrado un pack único que cubra motos, coches y personajes con el mismo estilo.
 
-## Por investigar
-Imágenes a pie de calle con licencia abierta, datos municipales, bibliotecas de assets CC0 (vehículos, personajes, mobiliario).
+## Atribución obligatoria en el juego
+«© colaboradores de OpenStreetMap (ODbL)», «Overture Maps Foundation» y «PNOA/MDT, CC BY 4.0 scne.es», en los créditos del menú.

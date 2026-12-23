@@ -4,7 +4,7 @@
 |---|---|---|---|
 | D-001 | Añadir `00_entrevista.md` a la estructura propuesta | Conservar preguntas y respuestas en un solo sitio | Tomada |
 | D-002 | Procesar los datos geográficos antes de publicar, no en ejecución | Se deriva de «sin backend ni servicios externos» | Tomada |
-| D-003 | No extraer ni calcar modelos de Google Earth | Políticas de uso; ver documento 06 | Provisional hasta leer los términos |
+| D-003 | No extraer ni calcar modelos de Google Earth | Políticas de uso; ver documento 06 | Tomada; no exige leer los términos completos, ver documento 06 |
 | D-004 | Usar Overture para el sondeo inicial | Única fuente vectorial accesible al empezar el sondeo | Tomada; no fija la fuente final |
 | D-005 | El mapa abarca el núcleo urbano completo: Montequinto, Condequinto y Olivar de Quintos | Elección del usuario (bloque 1, pregunta 1) | Aprobada |
 | D-006 | Residencial Sevilla-Golf entra en el mapa | Usuario, pregunta 1b | Aprobada |
@@ -24,3 +24,7 @@
 | D-020 | Ejecución en local; nombre público propio, sin «GTA» | Usuario, bloque 6 | Aprobada; nombre pendiente |
 | D-021 | Primero todo el mapa en básico y después el detalle | Usuario, bloque 6 | Aprobada |
 | D-022 | Datos del mapa bajo ODbL; código con la licencia del repositorio | Usuario, bloque 6 | Aprobada |
+| D-023 | Three.js, WebGL 2, TypeScript y Vite | Ver documento 09 | **Propuesta** |
+| D-024 | Física propia; Rapier como plan B | Ver documento 09 | **Propuesta** |
+| D-025 | Volúmenes de todo el mapa en memoria; detalle por sectores | Medición del documento 10 | **Propuesta** |
+| D-026 | Plan de siete fases con los datos primero | Ver documento 11 | **Propuesta** |

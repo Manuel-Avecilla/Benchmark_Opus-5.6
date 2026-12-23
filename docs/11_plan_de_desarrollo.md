@@ -1,12 +1,26 @@
 # Plan de desarrollo
 
+**Estado: propuesto. Nada se implementa hasta la aprobación del usuario.**
+
+## Estrategia
+Todo el mapa en básico y luego detalle (D-021). La incertidumbre está en los datos, no en el juego, así que los datos van primero. Cada fase termina en algo que se puede abrir en el navegador.
+
+| Fase | Resultado | Depende de | Complejidad | Se da por hecha cuando |
+|---|---|---|---|---|
+| 1. Datos | Mapa unificado con relieve, calles y edificios con altura y procedencia | Descarga manual o alturas estimadas | Alta | Informe: ninguna huella perdida; desviación medida; porcentaje de alturas medidas y estimadas |
+| 2. Mapa básico | Todo Montequinto en volúmenes, con calles y cuestas, en vuelo libre | 1 | Alta | Recorrido completo sin huecos ni calles bajo tierra |
+| 3. Jugar | A pie y en coche, cámara, colisiones, radar, calle y zona, menú y pausa | 2 | Media | Se cruza el mapa de Condequinto a Olivar conduciendo |
+| 4. Aspecto | Fachadas por tipo, aceras, árboles, mobiliario, luz de Sevilla | 2 | Alta | Comparación con ortofoto e imágenes abiertas |
+| 5. Centro y emblemáticos | Zona prioritaria revisada y cuatro edificios propios | 4 e imágenes | Alta | Cada edificio con su referencia citada o marcado como aproximado |
+| 6. Vida | Tráfico, motos, sonido; después peatones y daño | 3 | Media | Presupuestos respetados |
+| 7. Cierre | Bicicleta, rendimiento, créditos, instrucciones | Todas | Media | FPS comprobados en el equipo del usuario |
+
+Las fases 3 y 4 son independientes entre sí. Recortables, en orden: bicicleta, peatones, daño visual.
+
+## Etapas previas
 | Etapa | Estado |
 |---|---|
-| Estructura de documentación y visión | Hecho |
-| Entrevista (6 bloques) | Hecho |
-| Investigación técnica y geográfica | En curso |
-| Propuesta y plan detallado | Pendiente |
-| **Aprobación del usuario** | **Puerta obligatoria** |
-| Implementación | Bloqueada por la puerta |
-
-El plan por fases se redactará tras la investigación.
+| Documentación y visión | Hecho |
+| Entrevista | Hecho |
+| Investigación | Hecho, salvo lo indicado en el documento 12 |
+| Aprobación | **Pendiente** |

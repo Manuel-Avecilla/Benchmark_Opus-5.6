@@ -31,5 +31,32 @@ Condequinto (norte), Montequinto (centro) y Olivar de Quintos (sur). También fi
 
 Que consten en los datos no garantiza que sigan abiertas ni que la lista esté completa.
 
+## Resultados de la investigación
+
+### Encaje con la ortofoto
+![Datos sobre ortofoto](img/encaje_centro.jpg)
+
+Centro de Montequinto, 700 × 700 m. Amarillo: ejes de calle. Cian: huellas con número de plantas. Rojo: huellas sin él. *Ortofoto PNOA, CC BY 4.0 scne.es; datos Overture y © colaboradores de OpenStreetMap.*
+
+- Posición, orientación y forma coinciden a simple vista. La desviación aún no se ha medido.
+- Hay dos niveles de detalle: donde la fuente es IGN cada casa es una huella; donde es OSM, una hilera entera es una sola pieza. Para reconocer las hileras habrá que dividirlas.
+- En este recorte faltan plantas en 64 huellas, justo las manzanas grandes.
+
+### Relieve
+MDT de 5 m del IGN: de 19 a 96 m en el rectángulo analizado. Según el modelo global, Condequinto está a unos 28 m, el centro a 42 m y Olivar de Quintos a 72 m. Hay cuesta real y sostenida de norte a sur.
+
+### OpenStreetMap completo (caja de trabajo)
+| Dato | Presencia |
+|---|---|
+| Edificios con plantas | 19 de 263 |
+| Vías de coche con nombre | 447 de 663 |
+| Vías con carriles / con ancho | 111 / 0 |
+| Con acera indicada | 19 |
+| Pasos de peatones | 134 |
+| Paradas de autobús / semáforos | 40 / 12 |
+| Aparcamientos / piscinas / pistas | 34 / 65 / 53 |
+
+Consecuencias: el ancho de calle y las aceras se medirán sobre ortofoto o se derivarán del tipo de vía y del hueco entre fachadas; el arbolado no consta y saldrá de LiDAR u ortofoto.
+
 ## Pendiente
-Límite oficial, relieve, alturas de bloques, aceras y anchos de calzada, arbolado y mobiliario.
+Alturas de bloques, límite jugable exacto, desviación medida y estado actual de los edificios emblemáticos (la búsqueda no aclaró si siguen en uso).

@@ -1,6 +1,6 @@
 # Documentación — GTA Montequinto
 
-**Fase actual:** investigación técnica (entrevista completada). No hay código de juego y no lo habrá hasta la aprobación del plan.
+**Fase actual:** plan propuesto, a la espera de aprobación. No hay código de juego y no lo habrá hasta la aprobación del plan.
 
 | Documento | Contenido | Estado |
 |---|---|---|
@@ -9,13 +9,13 @@
 | [02_requisitos_funcionales](02_requisitos_funcionales.md) | Qué debe hacer el juego | Aprobado y priorizado |
 | [03_requisitos_tecnicos](03_requisitos_tecnicos.md) | Plataforma y restricciones | Aprobado |
 | [04_diseno_del_mundo](04_diseno_del_mundo.md) | Límites, zonas, niveles de fidelidad | Aprobado; falta trazar límites |
-| [05_documentacion_geografica](05_documentacion_geografica.md) | Qué sabemos de Montequinto, con datos | Primer sondeo |
-| [06_fuentes_de_datos_y_assets](06_fuentes_de_datos_y_assets.md) | Fuentes, licencias, accesibilidad | Primer sondeo |
+| [05_documentacion_geografica](05_documentacion_geografica.md) | Qué sabemos de Montequinto, con datos | Investigado; faltan alturas |
+| [06_fuentes_de_datos_y_assets](06_fuentes_de_datos_y_assets.md) | Fuentes, licencias, accesibilidad | Investigado |
 | [07_direccion_artistica](07_direccion_artistica.md) | Estética | Aprobado |
 | [08_mecanicas_y_jugabilidad](08_mecanicas_y_jugabilidad.md) | Sistemas de juego | Aprobado |
-| [09_arquitectura_del_sistema](09_arquitectura_del_sistema.md) | Módulos y tubería de datos | Pendiente de investigación |
-| [10_rendimiento_y_optimizacion](10_rendimiento_y_optimizacion.md) | Presupuestos | Objetivos aprobados |
-| [11_plan_de_desarrollo](11_plan_de_desarrollo.md) | Fases y tareas | Puerta de aprobación definida |
+| [09_arquitectura_del_sistema](09_arquitectura_del_sistema.md) | Módulos y tubería de datos | Propuesta |
+| [10_rendimiento_y_optimizacion](10_rendimiento_y_optimizacion.md) | Presupuestos | Objetivos aprobados; presupuestos propuestos |
+| [11_plan_de_desarrollo](11_plan_de_desarrollo.md) | Fases y tareas | Propuesto |
 | [12_riesgos_y_limitaciones](12_riesgos_y_limitaciones.md) | Riesgos vivos | Activo |
 | [13_decisiones_tecnicas](13_decisiones_tecnicas.md) | Registro de decisiones | Activo |
 | [14_control_de_calidad](14_control_de_calidad.md) | Cómo se comprueba la fidelidad | Borrador |

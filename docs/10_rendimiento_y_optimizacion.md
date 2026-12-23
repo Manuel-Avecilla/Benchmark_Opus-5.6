@@ -14,5 +14,27 @@ Unos 3.500 edificios y 1.400 segmentos de vía en la caja de trabajo. La carga l
 ## Orden de recorte
 Primero sombras, después distancia de visión; el detalle de edificios, lo último.
 
-## Pendiente
-Presupuestos de triángulos, draw calls y memoria: se fijarán en la investigación y se validarán midiendo. Este entorno de desarrollo no tiene gráfica integrada real, así que los FPS finales habrá que medirlos en un equipo del usuario.
+## Medición del mapa base
+Los 5.262 edificios de la caja ampliada, como prismas simples:
+
+| | Valor |
+|---|---|
+| Triángulos | 176.000 |
+| Memoria de GPU estimada (16 B por vértice) | 5 MB |
+| Huellas comprimidas | 0,2 MB |
+
+**Conclusión:** los volúmenes de todo el mapa caben siempre en memoria. No hace falta cargar y descargar edificios: basta con cargar por sectores el **detalle** (fachadas, rótulos, mobiliario, vegetación, colisiones finas).
+
+## Presupuestos propuestos (por validar midiendo)
+| Recurso | Límite por fotograma |
+|---|---|
+| Triángulos visibles | 500.000 |
+| Draw calls | 200 |
+| Texturas en GPU | 128 MB |
+| Vehículos en movimiento / peatones | 15 / 15 |
+
+## Técnicas
+Sectores de 200 m con geometría fusionada, volumen base lejano y detalle cercano, instancias para árboles y mobiliario, atlas de texturas pequeñas, luz fija precalculada por vértice, sombra dinámica solo junto al jugador y resolución interna adaptable.
+
+## Límite de este entorno
+Solo hay renderizado por software (SwiftShader): puedo comprobar que todo funciona y contar triángulos y draw calls, pero **no medir FPS reales**. Hará falta probarlo en tu equipo.
