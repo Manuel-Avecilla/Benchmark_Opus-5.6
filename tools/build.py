@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 from shapely.geometry import Point, Polygon
 
 import buildings as bd
+import decks
 import ground as gd
 import nature
 import ortho
@@ -139,7 +140,7 @@ def main():
     save("trees.bin", np.column_stack([np.round((te - OX) * 10), np.round((OZ - tn) * 10), np.round(tr * 10)]).astype("<i2").tobytes())
     save("world.bin", {
         "origin": [OX, OZ], "west": E0 - OX, "north": OZ - N1, "size": [E1 - E0, N1 - N0], "cell": terrain.CELL, "sector": gd.SECTOR,
-        "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
+        "decks": decks.build(osm, road, terrain), "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
         "signs": signs(osm, overture_places(), items, playable), "sectors": sectors,
         "parks": [[t["name"], *local(*g.centroid.coords[0])] for g, t in osm.areas(lambda t: "name" in t and (t.get("leisure") == "park" or t.get("place") == "square"))],
     })

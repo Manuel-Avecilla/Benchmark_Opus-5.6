@@ -39,7 +39,7 @@ export class Vehicle {
 
   step(dt: number, c: Controls, world: World) {
     this.impact = 0;
-    const s = this.spec, surface = world.terrain.surface(this.x, this.z);
+    const s = this.spec, surface = world.terrain.surface(this.x, this.z, this.y);
     const rough = surface === Surface.Base || surface === Surface.Grass || surface === Surface.Track ? 0.62 : 1;
     const max = s.top * rough * (1 - this.damage * 0.35);
     // acelerar, frenar o dar marcha atrás según el sentido de la marcha
@@ -49,7 +49,7 @@ export class Vehicle {
     this.vf -= clamp(this.vf, -1, 1) * (c.gas ? 0.2 : 1.6) * dt + this.vf * (rough < 1 ? 0.12 : 0.03) * dt;
     if (c.brake) this.vf -= Math.sign(this.vf) * Math.min(Math.abs(this.vf), 9 * dt);
     // pendiente
-    const ahead = world.terrain.bare(this.x + this.fx * 2, this.z + this.fz * 2) - world.terrain.bare(this.x - this.fx * 2, this.z - this.fz * 2);
+    const ahead = world.terrain.height(this.x + this.fx * 2, this.z + this.fz * 2, this.y) - world.terrain.height(this.x - this.fx * 2, this.z - this.fz * 2, this.y);
     if (Math.abs(this.vf) > 0.4 || c.gas) this.vf -= clamp(ahead / 4, -0.4, 0.4) * 5 * dt;
 
     this.steer = damp(this.steer, c.steer, c.steer ? 5 : 9, dt);
@@ -71,12 +71,12 @@ export class Vehicle {
   private collide(world: World) {
     for (const o of this.circles()) {
       const p = { x: this.x + this.fx * o, z: this.z + this.fz * o }, px = p.x, pz = p.z;
-      const hit = world.walls.push(p, this.radius);
+      const hit = world.walls.push(p, this.radius, this.y);
       if (hit) {
         this.x += p.x - px; this.z += p.z - pz;
         this.bounce(hit.nx, hit.nz, o, 0.25);
       }
-      if (this.speed > 3 && world.lamps.hit(p.x, p.z, this.radius, this.heading)) { this.vf *= 0.82; this.impact = Math.max(this.impact, 4); }
+      if (this.speed > 3 && Math.abs(this.y - world.terrain.bare(this.x, this.z)) < 1 && world.lamps.hit(p.x, p.z, this.radius, this.heading)) { this.vf *= 0.82; this.impact = Math.max(this.impact, 4); }
     }
   }
 
@@ -96,7 +96,7 @@ export class Vehicle {
   /** Apoya las ruedas en el terreno y calcula la inclinación. */
   settle(world: World, dt: number) {
     const t = world.terrain, a = this.spec.axle, w = this.spec.track || 0.3, rx = -this.fz, rz = this.fx;
-    const h = (f: number, r: number) => t.height(this.x + this.fx * f + rx * r, this.z + this.fz * f + rz * r);
+    const h = (f: number, r: number) => t.height(this.x + this.fx * f + rx * r, this.z + this.fz * f + rz * r, this.y);
     const fl = h(a, -w), fr = h(a, w), bl = h(-a, -w), br = h(-a, w), k = dt > 0 ? 1 - Math.exp(-14 * dt) : 1;
     this.y = lerp(this.y, (fl + fr + bl + br) / 4, k);
     this.pitch = lerp(this.pitch, Math.atan2(fl + fr - bl - br, 4 * a) , k);
@@ -109,7 +109,7 @@ export class Vehicle {
 /** Choque entre dos vehículos por círculos, con reparto según la masa. */
 export function crash(a: Vehicle, b: Vehicle) {
   const reach = (a.spec.length + b.spec.length) / 2 + 0.3;
-  if (Math.hypot(a.x - b.x, a.z - b.z) > reach) return;
+  if (Math.abs(a.y - b.y) > 2 || Math.hypot(a.x - b.x, a.z - b.z) > reach) return;
   for (const i of a.circles()) for (const j of b.circles()) {
     const dx = a.x + a.fx * i - b.x - b.fx * j, dz = a.z + a.fz * i - b.z - b.fz * j, d = Math.hypot(dx, dz), r = a.radius + b.radius;
     if (d >= r || d < 1e-4) continue;

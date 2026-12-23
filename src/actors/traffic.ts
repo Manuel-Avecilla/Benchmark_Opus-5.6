@@ -19,6 +19,7 @@ export class Traffic {
   private parkedEdges = new Map<number, Vehicle[]>();
   private rnd = random(Date.now());
   private timer = 0;
+  playerY = 0;
   onHit: (force: number) => void = () => {};
 
   constructor(private world: World) {}
@@ -82,7 +83,10 @@ export class Traffic {
       const seed = Math.floor(this.rnd() * 1e6), car = new Car(this.model(seed), seed, p.x, p.z, p.a + (dir > 0 ? 0 : Math.PI));
       car.driver = randomLook(seed); car.parked = false; car.vf = SPEED[e.c] * 0.6;
       const d: Driver = { car, e, dir, s, stuck: 0, route: random(seed) }, q = streets.at(e, s, dir * this.lane(d));
-      car.x = q.x; car.z = q.z; car.settle(this.world, 0);
+      car.x = q.x; car.z = q.z;
+      // en un cruce a dos niveles, los pasos inferiores nacen abajo y el resto arriba
+      car.y = e.u ? this.world.terrain.bare(q.x, q.z) : 999;
+      car.settle(this.world, 0);
       this.cars.push(car); this.drivers.push(d);
     }
     for (let k = 0; k < 3 && this.people.length < PEOPLE; k++) {
@@ -133,13 +137,14 @@ export class Traffic {
     if (over > -14 && d.e.len > 20) speed = Math.min(speed, 7.5);
     // obstáculos delante: vehículos, peatones y el jugador
     const see = 5 + car.vf * 1.1;
-    const block = (x: number, z: number, r: number) => {
+    const block = (x: number, z: number, y: number, r: number) => {
+      if (Math.abs(y - car.y) > 2) return;
       const dx = x - car.x, dz = z - car.z, f = dx * car.fx + dz * car.fz, side = Math.abs(dx * -car.fz + dz * car.fx);
       if (f > 0.5 && f < see + r && side < car.radius + r * 0.55) speed = Math.min(speed, Math.max(0, (f - r - car.spec.length / 2 - 1.2) * 1.3));
     };
-    for (const o of this.cars) if (o !== car && (!o.parked || o === focus)) block(o.x, o.z, o.spec.length / 2 * 0.8);
-    for (const p of this.people) if (p.down <= 0) block(p.x, p.z, 0.5);
-    if (!focus) block(px, pz, 0.5);
+    for (const o of this.cars) if (o !== car && (!o.parked || o === focus)) block(o.x, o.z, o.y, o.spec.length / 2 * 0.8);
+    for (const p of this.people) if (p.down <= 0) block(p.x, p.z, p.y, 0.5);
+    if (!focus) block(px, pz, this.playerY, 0.5);
     d.stuck = car.speed < 0.5 ? d.stuck + dt : Math.max(0, d.stuck - dt * 2);
     const diff = speed - car.vf;
     car.step(dt, { gas: diff > 0.3 ? clamp(diff * 0.4, 0.2, 0.9) : diff < -1.2 && car.vf > 0.6 ? clamp(diff * 0.25, -1, 0) : 0, steer: clamp(-err * 2.4, -1, 1), brake: speed < 0.2 && car.vf < 2 }, this.world);
@@ -168,8 +173,8 @@ export class Traffic {
     if (p.down > 0) {
       p.down -= dt;
       p.x += p.vx * dt; p.z += p.vz * dt; p.vx *= 1 - 3 * dt; p.vz *= 1 - 3 * dt;
-      walls.push(p, 0.3);
-      p.y = terrain.height(p.x, p.z);
+      walls.push(p, 0.3, p.y);
+      p.y = terrain.height(p.x, p.z, p.y);
       return;
     }
     let tx = 0, tz = 0, v = p.v;
@@ -182,7 +187,7 @@ export class Traffic {
     const goal = streets.at(p.e, clamp(p.s + p.dir * 1.5, 0, p.e.len), p.side * (p.e.w / 2 + 1.1));
     tx = goal.x - p.x; tz = goal.z - p.z;
     for (const c of this.cars) {
-      if (c.speed < 2) continue;
+      if (c.speed < 2 || Math.abs(c.y - p.y) > 2) continue;
       const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
       if (d > 14) continue;
       const f = dx * c.fx + dz * c.fz, side = dx * -c.fz + dz * c.fx;
@@ -197,8 +202,8 @@ export class Traffic {
     const l = Math.hypot(tx, tz) || 1;
     p.a += wrap(Math.atan2(-tx, -tz) - p.a) * Math.min(1, dt * 9);
     if (l > 0.3) { p.x += (tx / l) * v * dt; p.z += (tz / l) * v * dt; }
-    walls.push(p, 0.3);
-    p.y = terrain.height(p.x, p.z);
+    walls.push(p, 0.3, p.y);
+    p.y = terrain.height(p.x, p.z, p.y);
     p.phase += v * dt * 2.7;
   }
 

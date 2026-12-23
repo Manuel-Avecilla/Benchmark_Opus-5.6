@@ -54,7 +54,8 @@ export function trees(data: Int16Array, terrain: Terrain) {
   mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;"); };
   const group = new THREE.Group(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
   const list = Array.from({ length: data.length / 3 }, (_, i) => i * 3);
-  for (const part of chunks(list, (i) => [data[i] / 10, data[i + 1] / 10])) {
+  const clear = list.filter((i) => terrain.deck(data[i] / 10, data[i + 1] / 10) === -Infinity);
+  for (const part of chunks(clear, (i) => [data[i] / 10, data[i + 1] / 10])) {
     const mesh = new THREE.InstancedMesh(geo, mat, part.length);
     part.forEach((i, k) => {
       const x = data[i] / 10, z = data[i + 1] / 10, r = data[i + 2] / 10, rnd = random(i + 1);
@@ -83,7 +84,7 @@ export class Lamps {
       for (let s = 9; s < e.len - 6; s += 27) {
         side = -side;
         const p = streets.at(e, s, side * (e.w / 2 + 0.7));
-        if (terrain.surface(p.x, p.z) !== Surface.Sidewalk || !streets.inside(p.x, p.z)) continue;
+        if (terrain.surface(p.x, p.z) !== Surface.Sidewalk || !streets.inside(p.x, p.z) || terrain.deck(p.x, p.z) > -Infinity) continue;
         spots.push({ x: p.x, z: p.z, a: p.a + (side > 0 ? 0 : Math.PI) });
       }
     }

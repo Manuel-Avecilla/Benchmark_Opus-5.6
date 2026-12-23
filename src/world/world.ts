@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { buildingsGeometry } from "./buildings";
+import { buildingsGeometry, decksGeometry } from "./buildings";
 import { Walls } from "./collision";
 import { loadBuildings, loadGround, loadWorld, type Terrain, type WorldInfo } from "./data";
 import { groundMesh } from "./ground";
@@ -35,6 +35,9 @@ export class World {
     const forest = trees(treeData, terrain);
     this.culled.push(...forest.children, ...this.lamps.group.children);
     this.group.add(forest, this.lamps.group, signs(info.signs, terrain), streetFurniture(info, terrain, this.streets));
+    const bridges = new THREE.Mesh(decksGeometry(info.decks, terrain, this.walls), this.buildMat);
+    bridges.castShadow = bridges.receiveShadow = true;
+    this.group.add(bridges);
     // el límite jugable es una barrera invisible más
     const p = this.streets.poly;
     p.forEach(([x, z], i) => this.walls.add(x, z, ...p[(i + 1) % p.length]));

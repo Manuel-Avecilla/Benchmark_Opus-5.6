@@ -51,6 +51,29 @@ const result = await page.evaluate(() => {
   }
   key("KeyW", 0); out.escaped = escaped;
   car.vf = car.vl = 0; g.useDoor(); out.exited = g.car === null;
+  // cruces a dos niveles: se pasa por encima y por debajo sin saltar de nivel ni chocar
+  out.levels = g.world.info.decks.map((d) => {
+    const i = d.o[0] >> 1, m = (d.o[0] + d.o[1]) >> 1, at = (k) => [d.p[2 * k], d.p[2 * k + 1]];
+    const [ax, az] = at(0), a = Math.atan2(-(at(1)[0] - ax), -(at(1)[1] - az));
+    g.player.place(ax, az, a, g.world);
+    // a pie, siguiendo el eje del tablero por arriba
+    let high = 0, y = g.player.y;
+    for (let k = 1; k < d.y.length; k++) {
+      const [x, z] = at(k), l = Math.hypot(x - g.player.x, z - g.player.z) || 1, dir = [(x - g.player.x) / l, (z - g.player.z) / l];
+      for (let n = 0; n < 200 && Math.hypot(x - g.player.x, z - g.player.z) > 0.4; n++) g.player.step(1 / 60, dir[0], dir[1], true, false, g.world);
+      if (Math.abs(g.player.y - d.y[k]) < 0.6) high++;
+    }
+    // las vías inferiores marcadas, por debajo
+    const [mx, mz] = at(m), low = terrain.bare(mx, mz);
+    return { over: high / (d.y.length - 1), gap: d.y[m] - low, surfaceBelow: terrain.height(mx, mz, low), low };
+  });
+  out.tunnel = streets.edges.filter((e) => e.u).map((e) => {
+    const p = streets.at(e, 0), q = streets.at(e, e.len), l = e.len, pl = g.player;
+    const ux = (q.x - p.x) / l, uz = (q.z - p.z) / l;
+    pl.place(p.x - ux * 6, p.z - uz * 6, 0, g.world);
+    for (let n = 0; n < 900 && (pl.x - p.x) * ux + (pl.z - p.z) * uz < l + 5; n++) pl.step(1 / 60, ux, uz, true, false, g.world);
+    return { passed: (pl.x - p.x) * ux + (pl.z - p.z) * uz >= l + 4.9, level: Math.abs(pl.y - terrain.bare(pl.x, pl.z)) };
+  });
   // tráfico: casi todos los coches deben seguir en marcha tras un minuto
   start(-60, -340); const t0 = performance.now(); g.simulate(60);
   out.msPerStep = (performance.now() - t0) / 3600;
@@ -61,10 +84,12 @@ const result = await page.evaluate(() => {
   out.offRoad = off.filter((v) => v > 1.5).length;
   return out;
 });
-console.log(result, errors);
+console.log(JSON.stringify(result, null, 1), errors);
 const checks = {
   "sin errores": !errors.length, "camina": result.walked > 5, "no atraviesa muros": result.crossed === 0, "pisa el suelo": result.onGround < 0.3,
   "sube al coche": result.entered, "acelera": result.topSpeed > 8, "no sale del mapa": result.escaped === 0, "baja del coche": result.exited,
+  "se cruza por encima": result.levels.length === 3 && result.levels.every((l) => l.over > 0.95 && l.gap > 2.5),
+  "se cruza por debajo": result.tunnel.length > 0 && result.tunnel.every((t) => t.passed && t.level < 0.6),
   "hay tráfico": result.drivers >= 5, "hay peatones": result.people >= 4, "el tráfico circula": result.moving >= result.drivers * 0.7,
   "por la calzada": result.offRoad <= result.drivers * 0.2, "simulación ligera": result.msPerStep < 4,
 };

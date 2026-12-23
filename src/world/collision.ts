@@ -7,9 +7,12 @@ export interface Hit { x: number; z: number; nx: number; nz: number; depth: numb
 export class Walls {
   private grid = new Map<number, number[]>();
   private seg: number[] = [];
+  /** Intervalo de alturas en que actúa cada segmento; los muros normales, siempre. */
+  private range = new Map<number, [number, number]>();
 
-  add(ax: number, az: number, bx: number, bz: number) {
+  add(ax: number, az: number, bx: number, bz: number, from?: number, to?: number) {
     const id = this.seg.length;
+    if (from !== undefined && to !== undefined) this.range.set(id, [from, to]);
     this.seg.push(ax, az, bx, bz);
     const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / (CELL / 2)) || 1;
     let last = NaN;
@@ -29,11 +32,13 @@ export class Walls {
   }
 
   /** Saca un círculo de los muros. Devuelve el último contacto, si lo hay. */
-  push(p: { x: number; z: number }, r: number): Hit | null {
+  push(p: { x: number; z: number }, r: number, y = 0): Hit | null {
     let hit: Hit | null = null;
     for (let pass = 0; pass < 3; pass++) {
       let moved = false;
       this.near(p.x, p.z, r, (id) => {
+        const span = this.range.get(id);
+        if (span && (y < span[0] || y > span[1])) return;
         const s = this.seg, ax = s[id], az = s[id + 1], ex = s[id + 2] - ax, ez = s[id + 3] - az;
         const t = Math.min(1, Math.max(0, ((p.x - ax) * ex + (p.z - az) * ez) / (ex * ex + ez * ez || 1)));
         const dx = p.x - ax - ex * t, dz = p.z - az - ez * t, d = Math.hypot(dx, dz);
@@ -53,6 +58,7 @@ export class Walls {
     let best = 1;
     const dx = bx - ax, dz = bz - az, r = Math.hypot(dx, dz) / 2;
     this.near((ax + bx) / 2, (az + bz) / 2, r + 1, (id) => {
+      if (this.range.has(id)) return;
       const s = this.seg, ex = s[id + 2] - s[id], ez = s[id + 3] - s[id + 1], det = dx * ez - dz * ex;
       if (Math.abs(det) < 1e-9) return;
       const qx = s[id] - ax, qz = s[id + 1] - az, t = (qx * ez - qz * ex) / det, u = (qx * dz - qz * dx) / det;

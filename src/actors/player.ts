@@ -11,10 +11,10 @@ export class Player {
   private vy = 0;
   grounded = true;
 
-  place(x: number, z: number, heading: number, world: World) {
+  place(x: number, z: number, heading: number, world: World, y = -Infinity) {
     this.x = x; this.z = z; this.heading = heading; this.speed = 0; this.vy = 0;
-    world.walls.push(this, R);
-    this.y = world.terrain.height(this.x, this.z);
+    world.walls.push(this, R, y);
+    this.y = world.terrain.height(this.x, this.z, y);
   }
 
   /** `mx`, `mz`: dirección deseada en el mundo, ya relativa a la cámara. */
@@ -24,8 +24,8 @@ export class Player {
     if (want) this.heading = dampAngle(this.heading, Math.atan2(-mx, -mz), 11, dt);
     this.x -= Math.sin(this.heading) * this.speed * dt;
     this.z -= Math.cos(this.heading) * this.speed * dt;
-    world.walls.push(this, R);
-    const ground = world.terrain.height(this.x, this.z);
+    world.walls.push(this, R, this.y);
+    const ground = world.terrain.height(this.x, this.z, this.y);
     if (this.grounded && jump) { this.vy = 4.6; this.grounded = false; }
     if (this.grounded) this.y = damp(this.y, ground, 18, dt);
     else {

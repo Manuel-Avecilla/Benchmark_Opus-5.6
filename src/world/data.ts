@@ -1,10 +1,13 @@
 /** Lectura de los ficheros generados por tools/build.py. Posiciones en metros locales: x = este, z = sur. */
-export interface Edge { a: number; b: number; p: number[]; w: number; o: number; c: string; n: string; l: number }
+export interface Edge { a: number; b: number; p: number[]; w: number; o: number; c: string; n: string; l: number; u: number }
 export interface Building {
   r: number[][]; g: number; t: number; f: number; k: number; c: [number, number, number]; s: number; e: number; b?: number; p?: number[]; n?: string;
 }
 export interface Sign { n: string; x: number; z: number; a: number; w: number; c: string; r: number }
+/** Tablero elevado: eje, altura por punto, ancho y tramo de vano abierto (índices). */
+export interface Deck { p: number[]; y: number[]; w: number; o: [number, number] }
 export interface WorldInfo {
+  decks: Deck[];
   west: number; north: number; size: [number, number]; cell: number; sector: number; playable: [number, number][];
   nodes: [number, number][]; edges: Edge[]; props: [string, number, number, string][]; metro: [string, number, number, string][];
   signs: Sign[]; sectors: [number, number, number][]; parks: [string, number, number][];
@@ -49,13 +52,32 @@ export class Terrain {
     return (d + (c - d) * (1 - fu) + (b - d) * (1 - fv)) / 100;
   }
 
-  surface(x: number, z: number): Surface {
+  /** Altura del tablero que cubre el punto, o -Infinity. */
+  deck(x: number, z: number) {
+    let best = -Infinity;
+    for (const d of this.info.decks) {
+      const p = d.p, r = d.w / 2;
+      for (let i = 0; i < d.y.length - 1; i++) {
+        const ax = p[2 * i], az = p[2 * i + 1];
+        if (Math.abs(x - ax) > r + 6 || Math.abs(z - az) > r + 6) continue;
+        const dx = p[2 * i + 2] - ax, dz = p[2 * i + 3] - az, l2 = dx * dx + dz * dz || 1, t = ((x - ax) * dx + (z - az) * dz) / l2;
+        if (t < -0.05 || t > 1.05 || Math.abs((x - ax) * dz - (z - az) * dx) > r * Math.sqrt(l2)) continue;
+        best = Math.max(best, d.y[i] + (d.y[i + 1] - d.y[i]) * Math.min(1, Math.max(0, t)));
+      }
+    }
+    return best;
+  }
+
+  /** Tipo de suelo; `y` es la altura de quien pregunta, para distinguir puente y paso inferior. */
+  surface(x: number, z: number, y = -Infinity): Surface {
+    if (y > -Infinity && this.deck(x, z) < y + 1.2 && this.deck(x, z) > -Infinity) return Surface.Asphalt;
     const c = Math.floor(x - this.info.west), r = Math.floor(z - this.info.north);
     if (c < 0 || r < 0 || c >= this.info.size[0] || r >= this.info.size[1]) return Surface.Base;
     return this.classes[r * this.info.size[0] + c];
   }
 
-  height(x: number, z: number) {
+  height(x: number, z: number, y = -Infinity) {
+    if (y > -Infinity) { const d = this.deck(x, z); if (d > -Infinity && d < y + 1.2) return d; }
     const s = this.surface(x, z);
     return this.bare(x, z) + (s === Surface.Asphalt || s === Surface.Rail ? 0 : RAISE);
   }

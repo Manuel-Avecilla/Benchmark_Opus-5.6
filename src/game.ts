@@ -122,7 +122,7 @@ export class Game {
       p.step(dt, -sin * fwd + cos * side, -cos * fwd - sin * side, i.held("ShiftLeft", "ShiftRight"), jump, this.world);
       // los coches son sólidos para quien va a pie
       for (const v of this.traffic.cars) {
-        if (Math.hypot(v.x - p.x, v.z - p.z) > 4) continue;
+        if (Math.abs(v.y - p.y) > 2 || Math.hypot(v.x - p.x, v.z - p.z) > 4) continue;
         for (const o of v.circles()) {
           const ddx = p.x - v.x - v.fx * o, ddz = p.z - v.z - v.fz * o, d = Math.hypot(ddx, ddz), r = v.radius + 0.32;
           if (d < r && d > 1e-3) { p.x += (ddx / d) * (r - d); p.z += (ddz / d) * (r - d); }
@@ -131,6 +131,7 @@ export class Game {
       const beat = Math.floor(p.phase / Math.PI);
       if (beat !== this.foot && p.grounded && p.speed > 1) { this.foot = beat; this.sound.step(); }
     }
+    this.traffic.playerY = p.y;
     this.traffic.update(dt, p.x, p.z, this.car, { x: -Math.sin(this.yaw), z: -Math.cos(this.yaw) });
     if (this.car && this.car.impact > 1.5) this.sound.crash(this.car.impact);
   }
@@ -141,7 +142,7 @@ export class Game {
     for (const v of this.traffic.cars) {
       const dx = this.player.x - v.x, dz = this.player.z - v.z, f = Math.abs(dx * v.fx + dz * v.fz), r = Math.abs(-dx * v.fz + dz * v.fx);
       const d = Math.hypot(Math.max(0, f - v.spec.length / 2), Math.max(0, r - v.spec.width / 2));
-      if (d < dist && v.speed < 6) { dist = d; best = v; }
+      if (d < dist && v.speed < 6 && Math.abs(v.y - this.player.y) < 2) { dist = d; best = v; }
     }
     return best;
   }
@@ -155,7 +156,7 @@ export class Game {
       const side = this.world.walls.ray(c.x, c.z, c.x + c.fz * 1.8, c.z - c.fx * 1.8) < 1 ? -1 : 1;
       c.driver = null; c.player = false; c.vf *= 0.3; c.parked = true;
       this.car = null;
-      p.place(c.x + c.fz * 1.45 * side, c.z - c.fx * 1.45 * side, c.heading, this.world);
+      p.place(c.x + c.fz * 1.45 * side, c.z - c.fx * 1.45 * side, c.heading, this.world, c.y);
       this.sound.door(); this.sound.silence();
       return;
     }
@@ -183,7 +184,7 @@ export class Game {
     const room = Math.max(0.7, want * free - (free < 1 ? 0.35 : 0));
     this.dist = room < this.dist ? room : damp(this.dist, room, 5, dt);
     const cx = this.focus.x + ox * this.dist, cz = this.focus.z + oz * this.dist;
-    this.camera.position.set(cx, Math.max(this.focus.y + Math.sin(this.pitch) * this.dist + 0.35, this.world.terrain.height(cx, cz) + 0.35), cz);
+    this.camera.position.set(cx, Math.max(this.focus.y + Math.sin(this.pitch) * this.dist + 0.35, this.world.terrain.height(cx, cz, this.focus.y) + 0.35), cz);
     this.camera.lookAt(this.focus.x, this.focus.y + 0.25, this.focus.z);
     const fov = 62 + (c ? clamp(Math.abs(c.vf) * 0.3, 0, 14) : 0);
     if (Math.abs(fov - this.camera.fov) > 0.05) { this.camera.fov = damp(this.camera.fov, fov, 4, dt); this.camera.updateProjectionMatrix(); }

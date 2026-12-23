@@ -50,7 +50,8 @@ def collect(osm, walls):
                 w = min(w, max(3.4, 2 * (np.percentile(near[1], 25) - 1.1)))
             roads.append({"id": wid, "line": line, "refs": refs, "w": float(w), "cls": cls, "oneway": oneway,
                           "rev": tags.get("oneway") == "-1", "name": tags.get("name", ""), "lanes": lanes or (1 if oneway else 2),
-                          "ring": tags.get("junction") == "roundabout"})
+                          "ring": tags.get("junction") == "roundabout",
+                          "under": tags.get("tunnel") == "yes"})
         elif cls in WALK:
             paths.append({"line": line, "w": WIDTH.get(cls) or WALK[cls], "cls": cls, "refs": refs,
                           "area": refs[0] == refs[-1] and tags.get("area") == "yes"})
@@ -79,7 +80,7 @@ def graph(roads, osm):
             if k == len(refs) - 1 or use[refs[k]] > 1:
                 pts = [v for ref in refs[start:k + 1] for v in (round((osm.nodes[ref][0] - OX) * 10), round((OZ - osm.nodes[ref][1]) * 10))]
                 edges.append({"a": node(refs[start]), "b": node(refs[k]), "p": pts, "w": round(r["w"], 1), "o": int(r["oneway"] or r["rev"]),
-                              "c": r["cls"], "n": r["name"], "l": r["lanes"]})
+                              "c": r["cls"], "n": r["name"], "l": r["lanes"], "u": int(r["under"])})
                 start = k
     return nodes, edges
 

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { random } from "../core/math";
-import type { Building } from "./data";
+import type { Building, Deck, Terrain } from "./data";
 import { Tex } from "./textures";
 import type { Walls } from "./collision";
 
@@ -58,6 +58,59 @@ export function buildingsGeometry(list: Building[], walls: Walls): THREE.BufferG
   if (!list.length) return null;
   const batch = new Batch();
   for (const b of list) addBuilding(batch, b, walls);
+  return batch.geometry();
+}
+
+/** Puentes: calzada, laterales, petos y pilas, con colisiones según la altura. */
+export function decksGeometry(decks: Deck[], terrain: Terrain, walls: Walls) {
+  const batch = new Batch(), white = srgb("#ffffff"), stone = srgb("#cdc6b8");
+  for (const d of decks) {
+    const n = d.y.length, side = (i: number, k: number) => {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = d.p[2 * b] - d.p[2 * a], dz = d.p[2 * b + 1] - d.p[2 * a + 1], l = Math.hypot(dx, dz);
+      return [d.p[2 * i] - (dz / l) * k * d.w / 2, d.p[2 * i + 1] + (dx / l) * k * d.w / 2];
+    };
+    for (let i = 0; i < n - 1; i++) {
+      const L0 = side(i, -1), L1 = side(i + 1, -1), R0 = side(i, 1), R1 = side(i + 1, 1), y0 = d.y[i] + 0.02, y1 = d.y[i + 1] + 0.02;
+      const P = (v: number[], y: number) => [v[0], y, v[1]];
+      batch.paint(white, Tex.Asphalt);
+      batch.tri(P(L0, y0), P(R0, y0), P(R1, y1), 6, [1, 0]); batch.tri(P(L0, y0), P(R1, y1), P(L1, y1), 6, [1, 0]);
+      const open = i >= d.o[0] && i < d.o[1], ground = Math.min(terrain.bare(...(L0 as [number, number])), terrain.bare(...(R0 as [number, number])), terrain.bare(...(L1 as [number, number])), terrain.bare(...(R1 as [number, number])));
+      const high = d.y[i] - ground > 0.45 || d.y[i + 1] - ground > 0.45, rail = high ? 0.85 : 0;
+      batch.paint(stone, Tex.Plain);
+      for (const [a, b, ya, yb] of [[R0, R1, y0, y1], [L1, L0, y1, y0]] as [number[], number[], number, number][]) {
+        // a la derecha de la marcha la cara exterior mira hacia fuera; se dibuja también la interior
+        const quad = (p: number[], q: number[], p0: number, q0: number, p1: number, q1: number) => {
+          const v = batch.vertex(p[0], p0, p[1], 0, 0);
+          batch.vertex(q[0], q0, q[1], 1.6, 0); batch.vertex(q[0], q1, q[1], 1.6, 0.4); batch.vertex(p[0], p1, p[1], 0, 0.4);
+          batch.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+        };
+        const bottomA = open ? ya - 0.55 : ground - 0.4, bottomB = open ? yb - 0.55 : ground - 0.4;
+        quad(a, b, bottomA, bottomB, ya + rail, yb + rail);
+        quad(b, a, bottomB, bottomA, yb + rail, ya + rail);
+        const top = Math.max(ya, yb) + 3;
+        if (high) walls.add(a[0], a[1], b[0], b[1], open ? Math.min(ya, yb) - 1.2 : -999, top);
+      }
+      if (open) {
+        const v = batch.vertex(L0[0], y0 - 0.55, L0[1], 0, 0);
+        batch.vertex(R0[0], y0 - 0.55, R0[1], 1, 0); batch.vertex(R1[0], y1 - 0.55, R1[1], 1, 1); batch.vertex(L1[0], y1 - 0.55, L1[1], 0, 1);
+        batch.idx.push(v, v + 2, v + 1, v, v + 3, v + 2, v, v + 1, v + 2, v, v + 2, v + 3);
+      }
+    }
+    // estribos: cierran el terraplén en los extremos del vano
+    for (const [i, flip] of [[d.o[0], 1], [d.o[1], -1]]) {
+      const a = side(i, flip), b = side(i, -flip), g = terrain.bare(d.p[2 * i], d.p[2 * i + 1]) - 0.5;
+      batch.paint(stone, Tex.Plain).wall(a[0], a[1], b[0], b[1], g, d.y[i], d.w / 3, 1.5);
+      batch.wall(b[0], b[1], a[0], a[1], g, d.y[i], d.w / 3, 1.5);
+      walls.add(a[0], a[1], b[0], b[1], -999, d.y[i] - 1.2);
+    }
+    if (d.o[1] - d.o[0] > 5) {
+      const m = Math.round((d.o[0] + d.o[1]) / 2), g = terrain.bare(d.p[2 * m], d.p[2 * m + 1]) - 0.5;
+      for (const k of [-0.6, 0.6]) {
+        const [x, z] = side(m, k), r = 0.45, c = [[x - r, z + r], [x + r, z + r], [x + r, z - r], [x - r, z - r]];
+        c.forEach((p, j) => { const q = c[(j + 1) % 4]; batch.wall(p[0], p[1], q[0], q[1], g, d.y[m] - 0.5, 0.3, 1.5); walls.add(p[0], p[1], q[0], q[1], -999, d.y[m] - 1.2); });
+      }
+    }
+  }
   return batch.geometry();
 }
 
