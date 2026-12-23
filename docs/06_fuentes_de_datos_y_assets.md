@@ -5,8 +5,8 @@ Primer sondeo. La investigación completa se hará tras la entrevista. «Accesib
 | Fuente | Aporta | Licencia | Accesible |
 |---|---|---|---|
 | Overture Maps | Huellas, viario, usos del suelo, lugares | Por registro: ODbL en lo derivado de OSM; otros temas, permisivas | **Sí, probado** |
-| OpenStreetMap | Viario, huellas, mobiliario, etiquetas completas | ODbL: atribución y compartir igual la base de datos | Bloqueado por la red |
-| Catastro (INSPIRE) | Parcelas, edificios, plantas | Por comprobar | Bloqueado por la red |
+| OpenStreetMap | Viario, huellas, mobiliario, etiquetas completas | ODbL: atribución y compartir igual la base de datos | **Sí, probado** (API de openstreetmap.org); Overpass corta la conexión; Geofabrik permitido, sin probar |
+| Catastro (INSPIRE) | Parcelas, edificios, plantas | Por comprobar | Host permitido, pero responde «superado el límite de peticiones por hora» (IP compartida); datos sin verificar |
 | IGN/CNIG (PNOA, LiDAR, MDT) | Ortofoto, relieve, alturas | Por comprobar (se espera CC BY 4.0) | Bloqueado por la red |
 | Terrain Tiles (AWS) | Relieve global | Por comprobar | Responde |
 | Google 3D Tiles / Earth | Malla 3D fotográfica | Restrictiva | Solo con clave de API |
