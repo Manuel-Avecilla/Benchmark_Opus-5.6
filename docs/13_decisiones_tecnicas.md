@@ -7,3 +7,10 @@
 | D-003 | No extraer ni calcar modelos de Google Earth | Políticas de uso; ver documento 06 | Provisional hasta leer los términos |
 | D-004 | Usar Overture para el sondeo inicial | Única fuente vectorial accesible al empezar el sondeo | Tomada; no fija la fuente final |
 | D-005 | El mapa abarca el núcleo urbano completo: Montequinto, Condequinto y Olivar de Quintos | Elección del usuario (bloque 1, pregunta 1) | Aprobada |
+| D-006 | Residencial Sevilla-Golf entra en el mapa | Usuario, pregunta 1b | Aprobada |
+| D-007 | Límite del mundo con barrera invisible | Usuario, pregunta 2 | Aprobada |
+| D-008 | Centro de Montequinto como zona prioritaria; cuatro edificios de comercio y ocio con modelo propio | Usuario, preguntas 3 y 4 | Aprobada |
+| D-009 | Volumen real y fachada por tipo; en el centro, revisión manual donde haya imágenes abiertas | Usuario, preguntas 5 y 9 | Aprobada; cobertura de imágenes sin comprobar |
+| D-010 | Época actual y relieve real | Usuario, preguntas 6 y 7 | Aprobada |
+| D-011 | Metro solo exterior | Usuario, pregunta 8 | Aprobada |
+| D-012 | Nombres reales, sin logotipos | Usuario, pregunta 10 | Aprobada |

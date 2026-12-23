@@ -2,8 +2,8 @@
 
 | Bloque | Tema | Estado |
 |---|---|---|
-| 1 | Mapa: extensión, prioridades y fidelidad | En curso: respondida 1 de 10 |
-| 2 | Jugabilidad | Pendiente |
+| 1 | Mapa: extensión, prioridades y fidelidad | Completado |
+| 2 | Jugabilidad | En curso |
 | 3 | Gráficos y dirección artística | Pendiente |
 | 4 | Rendimiento y plataforma | Pendiente |
 | 5 | Experiencia de usuario y sonido | Pendiente |
@@ -23,9 +23,27 @@
 10. **Nombres reales.** ¿Comercios y colegios con nombre real, parodiados al estilo GTA, o mixto?
 
 ### Respuestas
-1. **Extensión: A, núcleo urbano completo** (Montequinto, Condequinto y Olivar de Quintos).
+| # | Respuesta |
+|---|---|
+| 1 | Núcleo urbano completo: Montequinto, Condequinto y Olivar de Quintos |
+| 1b | Residencial Sevilla-Golf, **dentro** |
+| 2 | **Barrera invisible** (se descartan los cortes con obras o vallas) |
+| 3 | Prioridad única: **Centro de Montequinto** |
+| 4 | Modelo propio para **comercio y ocio**: Edificio España, C.C. Cinequinto, Mercado de Abastos y Hielotrón |
+| 5 | Posición, forma y altura reales con fachada por tipo; Centro de Montequinto revisado a mano |
+| 6 | Época actual |
+| 7 | Cuestas reales |
+| 8 | Metro: solo exterior |
+| 9 | El usuario no aportará fotos ni revisión de zonas |
+| 10 | Nombres reales en todo |
 
-Preguntas 2 a 10: a la espera.
+### Contradicciones resueltas
+- **5 frente a 9** (zona cuidada sin fotos): buscar imágenes abiertas; cuidar solo fachadas con referencia y marcar el resto como aproximado.
+- **10** (marcas reales): nombre real con rótulo propio, sin logotipos.
 
-### Aclaración derivada
-- 1b. ¿Residencial Sevilla-Golf (noreste, junto al campo de golf) queda dentro o fuera?
+### Consecuencias
+- Sin revisión del usuario, el reconocimiento debe apoyarse en comprobaciones automáticas e imágenes abiertas.
+- Patrimonio, metro y equipamientos públicos no tendrán modelo específico: reciben el tratamiento general.
+
+## Bloque 2 — Jugabilidad
+1. Tipo de experiencia. 2. Actividades. 3. Vehículos. 4. Tráfico y peatones. 5. Violencia y armas. 6. Policía. 7. Daños y muerte. 8. Interiores. 9. Protagonista. 10. Guardado.

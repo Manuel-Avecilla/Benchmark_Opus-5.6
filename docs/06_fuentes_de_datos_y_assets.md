@@ -16,7 +16,7 @@ Según el resumen de búsqueda de las [políticas de Map Tiles API](https://deve
 - Existe una vía oficial, Photorealistic 3D Tiles, con clave y atribución.
 - No se permite extraer geometría, usarla sin conexión ni crear objetos calcados o derivados de ella.
 
-**Conclusión provisional:** no puede ser fuente de los modelos. Cargarla en directo tampoco encaja: exige un servicio externo y no es low poly. Tampoco debe calcarse a mano. Como referencia para modelar se priorizarán fotos propias y ortofoto oficial.
+**Conclusión provisional:** no puede ser fuente de los modelos. Cargarla en directo tampoco encaja: exige un servicio externo y no es low poly. Tampoco debe calcarse a mano. Como referencia para modelar se usarán imágenes con licencia abierta y ortofoto oficial.
 
 ## Por investigar
 Imágenes a pie de calle con licencia abierta, datos municipales, bibliotecas de assets CC0 (vehículos, personajes, mobiliario).
