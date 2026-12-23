@@ -1,0 +1,161 @@
+"""Convierte las fuentes de datos/ en los ficheros que carga el juego (public/world/)."""
+import gzip
+import json
+import shutil
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+import shapely
+from PIL import Image, ImageDraw
+from shapely.geometry import Point, Polygon
+
+import buildings as bd
+import ground as gd
+import nature
+import ortho
+import roads as rd
+from config import E0, E1, N0, N1, OUT, OX, OZ, PLAYABLE
+from sources import Mesh10, Osm, Terrain, overrides, overture_buildings, overture_places
+
+STATE = {}
+
+
+def local(e, n):
+    return round((e - OX) * 10), round((OZ - n) * 10)
+
+
+def save(name, data):
+    raw = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+    (OUT / name).write_bytes(gzip.compress(raw, 9, mtime=0))
+
+
+def sector_job(key):
+    ix, iy = key
+    s = STATE
+    pos, cls, col = gd.sector_mesh(ix, iy, s["classes"], s["paint"], s["terrain"], s["tint"])
+    verts = np.zeros(len(pos), dtype=[("p", "<i2", 3), ("k", "<i2"), ("c", "u1", 4)])
+    verts["p"] = np.round(pos * 100)
+    verts["k"] = cls
+    verts["c"][:, :3], verts["c"][:, 3] = col, 255
+    # vértices repetidos fuera: malla indexada
+    uniq, index = np.unique(verts, return_inverse=True)
+    head = np.array([len(uniq), len(index)], "<u4").tobytes()
+    itype = "<u2" if len(uniq) < 65536 else "<u4"
+    save(f"g_{ix}_{iy}.bin", head + uniq.tobytes() + index.astype(itype).tobytes())
+    save(f"b_{ix}_{iy}.bin", s["by_sector"].get(key, []))
+    return ix, iy, len(index) // 3
+
+
+def signs(osm, places, items, playable):
+    """Rótulos con nombre real, apoyados en la fachada más próxima."""
+    found = []
+    for ref, t in osm.node_tags.items():
+        if t.get("name") and ("shop" in t or t.get("amenity") in ("bar", "cafe", "restaurant", "pub", "fast_food", "pharmacy", "bank", "clinic", "dentist", "fuel") or t.get("leisure") == "fitness_centre"):
+            found.append((t["name"], *osm.nodes[ref], t.get("shop") or t.get("amenity") or "", 1))
+    for b in items:
+        if b["name"] and b["geom"].area > 60:
+            c = b["geom"].representative_point()
+            found.append((b["name"], c.x, c.y, "edificio", 2))
+    for p in places:
+        if p["name"] and p["conf"] > 0.9:
+            found.append((p["name"], p["x"], p["y"], p["cat"], 0))
+    tree = shapely.STRtree([b["geom"].exterior for b in items])
+    out, seen = [], []
+    for name, e, n, cat, rank in sorted(found, key=lambda f: -f[4]):
+        p = Point(e, n)
+        if not playable.contains(p) or any(s[0] == name.lower() or p.distance(s[1]) < 4 for s in seen):
+            continue
+        i = tree.query_nearest(p, max_distance=60 if rank == 2 else 15)
+        if not len(i):
+            continue
+        ring = items[int(i[0])]["geom"].exterior
+        street = STATE["road_tree"].geometries[STATE["road_tree"].nearest(p)]
+        # el tramo de fachada que mira a la calle más próxima
+        best = None
+        c = np.array(ring.coords)
+        for a, b in zip(c, c[1:]):
+            length = np.hypot(*(b - a))
+            if length < 3:
+                continue
+            m = (a + b) / 2
+            score = Point(m).distance(street) + 0.7 * Point(m).distance(p)
+            if best is None or score < best[0]:
+                best = (score, a, b, m, length)
+        if best is None:
+            continue
+        _, a, b, m, length = best
+        s = np.clip((np.array([e, n]) - a) @ (b - a) / length, 1.6, length - 1.4) if length > 3.2 else length / 2
+        q = a + (b - a) * s / length
+        normal = np.array([(b - a)[1], -(b - a)[0]]) / length
+        if not ring.is_ccw:
+            normal = -normal
+        seen.append((name.lower(), p))
+        x, z = local(*q)
+        out.append({"n": name, "x": x, "z": z, "a": round(float(np.arctan2(normal[0], -normal[1])), 3), "w": round(float(min(length - 0.4, 9)), 1), "c": cat, "r": rank})
+    return out
+
+
+def main():
+    shutil.rmtree(OUT, ignore_errors=True)
+    OUT.mkdir(parents=True)
+    playable = Polygon(PLAYABLE)
+    shapely.prepare(playable)
+    osm, terrain, image = Osm(), Mesh10(Terrain()), ortho.load()
+    items = overture_buildings()
+    school = shapely.unary_union([g for g, _ in osm.areas(lambda t: t.get("amenity") == "school")])
+    bd.classify(items, school)
+    road, paths, rails, passages = rd.collect(osm, [b["geom"] for b in items])
+    classes = gd.surfaces(osm, road, paths, rails)
+    raster = gd.class_raster(classes)
+    roof = Image.new("1", (E1 - E0, N1 - N0))
+    d = ImageDraw.Draw(roof)
+    for b in items:
+        d.polygon([(e - E0, N1 - n) for e, n in b["geom"].exterior.coords], fill=1)
+    pieces = bd.build(items, passages, terrain, image, playable, overrides())
+    te, tn, tr = nature.trees(image, raster, np.asarray(roof))
+
+    by_sector = {}
+    for p in pieces:
+        x, z = p["r"][0][0] / 10 + OX - E0, p["r"][0][1] / 10 + N1 - OZ
+        by_sector.setdefault((int(x // gd.SECTOR), int(z // gd.SECTOR)), []).append(p)
+    STATE.update(classes=classes, terrain=terrain, tint=nature.ground_tint(image), by_sector=by_sector,
+                 paint=rd.markings(road, osm, classes[gd.ASPHALT]), road_tree=shapely.STRtree([r["line"] for r in road]))
+    keys = [(i, j) for i in range((E1 - E0) // gd.SECTOR) for j in range((N1 - N0) // gd.SECTOR)]
+    with ProcessPoolExecutor() as pool:  # fork: los procesos heredan STATE
+        sectors = list(pool.map(sector_job, keys, chunksize=4))
+
+    nodes, edges = rd.graph(road, osm)
+    props = []
+    for ref, t in osm.node_tags.items():
+        kind = {"bus_stop": "bus", "traffic_signals": "semaforo", "stop": "stop", "give_way": "ceda"}.get(t.get("highway"))
+        if kind and playable.contains(Point(osm.nodes[ref])):
+            props.append([kind, *local(*osm.nodes[ref]), t.get("name", "")])
+    metro = []
+    for ref, t in osm.node_tags.items():
+        if t.get("railway") == "station" or (t.get("railway") == "subway_entrance"):
+            metro.append([t.get("railway"), *local(*osm.nodes[ref]), t.get("name", "")])
+    save("terrain.bin", np.round(terrain.h * 100).astype("<u2").tobytes())
+    save("classes.bin", raster.tobytes())
+    save("trees.bin", np.column_stack([np.round((te - OX) * 10), np.round((OZ - tn) * 10), np.round(tr * 10)]).astype("<i2").tobytes())
+    save("world.bin", {
+        "origin": [OX, OZ], "west": E0 - OX, "north": OZ - N1, "size": [E1 - E0, N1 - N0], "cell": terrain.CELL, "sector": gd.SECTOR,
+        "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
+        "signs": signs(osm, overture_places(), items, playable), "sectors": sectors,
+        "parks": [[t["name"], *local(*g.centroid.coords[0])] for g, t in osm.areas(lambda t: "name" in t and (t.get("leisure") == "park" or t.get("place") == "square"))],
+    })
+    inside = [b for b in items if playable.contains(b["geom"].representative_point())]
+    area = sum(b["geom"].area for b in inside)
+    est = sum(b["geom"].area for b in inside if b["est"])
+    report = {
+        "edificios_fuente": len(items), "edificios_en_limite": len(inside), "piezas": len(pieces),
+        "alturas_estimadas": sum(b["est"] for b in inside), "superficie_con_altura_estimada_pct": round(100 * est / area, 1),
+        "vias": len(road), "km_vias": round(sum(r["line"].length for r in road) / 1000, 1), "tramos_grafo": len(edges),
+        "arboles": len(te), "triangulos_suelo": sum(s[2] for s in sectors),
+        "relieve_m": [float(terrain.h.min()), float(terrain.h.max())], "pasajes": len(passages),
+        "MB": round(sum(f.stat().st_size for f in OUT.iterdir()) / 1e6, 2),
+    }
+    print(json.dumps({k: v for k, v in report.items() if v is not None}, indent=1, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,76 @@
+"""Comprueba la fidelidad del mapa generado frente a las fuentes. Falla si algo se ha perdido."""
+import gzip
+import json
+import sys
+
+import numpy as np
+import shapely
+from scipy.ndimage import gaussian_filter, sobel
+from shapely.geometry import Point, Polygon
+
+import ortho
+from config import E0, E1, N0, N1, OUT, OX, OZ, PLAYABLE
+from sources import Mesh10, Osm, Terrain, overture_buildings
+from roads import DRIVE
+
+
+def load(name):
+    return json.loads(gzip.decompress((OUT / name).read_bytes()))
+
+
+def edge_offset(items, image):
+    """Desplazamiento que mejor alinea las huellas con los bordes de la ortofoto (metros este, norte)."""
+    grey = gaussian_filter(image.mean(2), 1)
+    grad = np.hypot(sobel(grey, 0), sobel(grey, 1))
+    pts = np.concatenate([shapely.get_coordinates(shapely.segmentize(b["geom"].exterior, 1)) for b in items])
+    best, scores = None, {}
+    for de in np.arange(-3, 3.1, 0.5):
+        for dn in np.arange(-3, 3.1, 0.5):
+            r, c = ortho.pixel(pts[:, 0] + de, pts[:, 1] + dn)
+            ok = (r >= 0) & (r < grad.shape[0]) & (c >= 0) & (c < grad.shape[1])
+            scores[(de, dn)] = grad[r[ok], c[ok]].mean()
+    best = max(scores, key=scores.get)
+    return [float(v) for v in best], round(float(scores[best] / np.mean(list(scores.values()))), 2)
+
+
+def main():
+    playable = Polygon(PLAYABLE)
+    items = overture_buildings()
+    pieces = []
+    for path in OUT.glob("b_*.bin"):
+        pieces += load(path.name)
+    geoms = []
+    for p in pieces:
+        rings = [np.array(r).reshape(-1, 2) / 10 for r in p["r"]]
+        rings = [np.column_stack([r[:, 0] + OX, OZ - r[:, 1]]) for r in rings]
+        geoms.append(shapely.make_valid(Polygon(rings[0], rings[1:])))
+    tree = shapely.STRtree(geoms)
+    lost, iou = [], []
+    for b in items:
+        near = shapely.unary_union([geoms[i] for i in tree.query(b["geom"], predicate="intersects")])
+        cover = near.intersection(b["geom"]).area / b["geom"].area
+        iou.append(cover)
+        if cover < 0.9:
+            lost.append((b["id"], round(cover, 2), round(b["geom"].area)))
+    world = load("world.bin")
+    osm = Osm()
+    names = {t["name"] for refs, t in osm.ways.values() if t.get("highway") in DRIVE and "name" in t
+             and any(playable.contains(Point(osm.nodes[r])) for r in refs)}
+    missing = names - {e["n"] for e in world["edges"]}
+    inside = [b for b in items if playable.contains(b["geom"].representative_point())]
+    offset, contrast = edge_offset(inside, ortho.load())
+    raw, mesh = Terrain(), Mesh10(Terrain())
+    rng = np.random.default_rng(0)
+    e, n = rng.uniform(E0, E1, 20000), rng.uniform(N0, N1, 20000)
+    dz = np.abs(raw.smooth(e, n) - mesh.height(e, n))
+    result = {"huellas": len(items), "huellas_cubiertas_menos_del_90pct": len(lost), "cobertura_media_pct": round(100 * float(np.mean(iou)), 2),
+              "calles_con_nombre": len(names), "calles_perdidas": sorted(missing),
+              "desfase_medio_con_ortofoto_m": offset, "contraste": contrast,
+              "error_malla_relieve_m_p95": round(float(np.percentile(dz, 95)), 2)}
+    print(json.dumps(result, indent=1, ensure_ascii=False))
+    print("sin cubrir:", lost[:10])
+    sys.exit(bool(missing) or len(lost) > 0.002 * len(items))
+
+
+if __name__ == "__main__":
+    main()

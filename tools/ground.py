@@ -1,0 +1,141 @@
+"""Suelo: clases de superficie sin solapes, malla por sectores y mapa de clases de 1 m."""
+import numpy as np
+import shapely
+from PIL import Image, ImageDraw
+from shapely.geometry import box
+
+from config import E0, E1, N0, N1, OX, OZ
+
+SECTOR = 200
+BASE, ASPHALT, SIDEWALK, GRASS, PLAZA, PITCH, WATER, TRACK, CYCLE, RAIL, PAINT, KERB = range(12)
+RAISE = 0.12  # todo lo que no es calzada queda un bordillo por encima
+
+
+def surfaces(osm, roads, paths, rails):
+    """Polígonos por clase, de mayor a menor prioridad y mutuamente excluyentes."""
+    u = shapely.unary_union
+    lane = [r["line"].buffer(r["w"] / 2, cap_style="round", quad_segs=4) for r in roads]
+    parking = [g for g, t in osm.areas(lambda t: t.get("amenity") == "parking" and t.get("parking") not in ("underground", "multi-storey") and "building" not in t)]
+    asphalt = u(lane + parking)
+    # se rellenan las rendijas entre calzadas casi pegadas
+    asphalt = asphalt.buffer(0.8, quad_segs=2).buffer(-0.8, quad_segs=2)
+    urban = [r["line"].buffer(r["w"] / 2 + (1.8 if r["w"] < 6 else 2.4), quad_segs=4) for r in roads
+             if r["cls"] not in ("motorway", "motorway_link", "trunk", "primary", "service")]
+
+    def ways(*cls):
+        return u([p["line"].buffer(p["w"] / 2, quad_segs=3) for p in paths if p["cls"] in cls and not p["area"]])
+
+    def area(test):
+        return u([g for g, _ in osm.areas(test)])
+
+    plaza = area(lambda t: t.get("highway") == "pedestrian" or t.get("place") == "square")
+    layers = [
+        (ASPHALT, asphalt),
+        (RAIL, u([r.buffer(1.7) for r in rails]) if rails else shapely.Polygon()),
+        (WATER, area(lambda t: t.get("leisure") == "swimming_pool" or t.get("natural") == "water")),
+        (CYCLE, ways("cycleway")),
+        (SIDEWALK, u(urban)),
+        (PITCH, area(lambda t: t.get("leisure") == "pitch")),
+        (PLAZA, u([plaza, ways("footway", "pedestrian", "steps")])),
+        (TRACK, ways("track", "path")),
+        (GRASS, area(lambda t: t.get("leisure") in ("park", "garden", "golf_course") or t.get("landuse") == "grass" or t.get("natural") in ("grassland", "scrub"))),
+    ]
+    used, out = shapely.Polygon(), {}
+    for cls, geom in layers:
+        out[cls] = shapely.make_valid(geom.difference(used)) if not used.is_empty else geom
+        used = used.union(geom)
+    return out
+
+
+def class_raster(classes):
+    """Una celda por metro, para saber en el juego qué se pisa."""
+    img = Image.new("L", (E1 - E0, N1 - N0), BASE)
+    draw = ImageDraw.Draw(img)
+    for cls in (GRASS, TRACK, PLAZA, PITCH, SIDEWALK, CYCLE, WATER, RAIL, ASPHALT):
+        layer = Image.new("1", img.size, 0)
+        d = ImageDraw.Draw(layer)
+        for g in shapely.get_parts(classes[cls]):
+            if g.geom_type != "Polygon" or g.is_empty:
+                continue
+            d.polygon([(e - E0, N1 - n) for e, n in g.exterior.coords], fill=1)
+            for hole in g.interiors:
+                d.polygon([(e - E0, N1 - n) for e, n in hole.coords], fill=0)
+        img.paste(cls, (0, 0), layer)
+    return np.asarray(img)
+
+
+def sector_mesh(ix, iy, classes, paint, terrain, tint):
+    """Vértices (x, y, z, clase) y color de un sector de 200 m. x, z relativos a su esquina noroeste."""
+    e0, n1 = E0 + ix * SECTOR, N1 - iy * SECTOR
+    zone = box(e0, n1 - SECTOR, e0 + SECTOR, n1)
+    c = terrain.CELL
+    tris = []
+    for i in range(SECTOR // c):
+        for j in range(SECTOR // c):
+            x, y = e0 + i * c, n1 - j * c
+            tris.append([(x, y), (x, y - c), (x + c, y)])
+            tris.append([(x + c, y), (x, y - c), (x + c, y - c)])
+    cells = shapely.polygons(np.array(tris, float))
+    xy, kind = [], []
+    left = cells
+    for cls, geom in classes.items():
+        local = shapely.make_valid(shapely.clip_by_rect(geom, *zone.bounds)) if geom.intersects(zone) else None
+        if local is None or local.is_empty:
+            continue
+        shapely.prepare(local)
+        hit = shapely.intersects(local, left)
+        parts = shapely.intersection(left[hit], local)
+        emit(parts, cls, xy, kind)
+        left = np.concatenate([left[~hit], shapely.difference(left[hit], local)])
+        left = left[~shapely.is_empty(left)]
+    emit(left, BASE, xy, kind)
+    pts = np.array(xy).reshape(-1, 2)
+    cls = np.repeat(np.array(kind, np.uint8), 3)
+    y = terrain.height(pts[:, 0], pts[:, 1]) + np.where((cls == ASPHALT) | (cls == RAIL), 0, RAISE)
+    y -= np.where(cls == WATER, 0.25, 0)
+
+    quads = [np.array(q) for q in paint if zone.contains(shapely.Point(q[0]))]
+    if quads:
+        q = np.array(quads)[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 2)
+        pts, cls = np.concatenate([pts, q]), np.concatenate([cls, np.full(len(q), PAINT, np.uint8)])
+        y = np.concatenate([y, terrain.height(q[:, 0], q[:, 1]) + 0.045])
+    kp, ky = kerbs(classes[ASPHALT], zone, terrain)
+    if len(kp):
+        pts, y = np.concatenate([pts, kp]), np.concatenate([y, ky])
+        cls = np.concatenate([cls, np.full(len(kp), KERB, np.uint8)])
+    return np.column_stack([pts[:, 0] - e0, y, n1 - pts[:, 1]]), cls, tint(pts[:, 0], pts[:, 1])
+
+
+def emit(geoms, cls, xy, kind):
+    flat = shapely.get_parts(shapely.get_parts(geoms))
+    flat = flat[(shapely.get_type_id(flat) == 3) & (shapely.area(flat) > 0.02)]
+    simple = (shapely.get_num_coordinates(flat) == 4)
+    for t in flat[simple]:
+        xy.append(ccw(shapely.get_coordinates(t)[:3]))
+        kind.append(cls)
+    for t in shapely.get_parts(shapely.constrained_delaunay_triangles(flat[~simple])):
+        xy.append(ccw(shapely.get_coordinates(t)[:3]))
+        kind.append(cls)
+
+
+def ccw(t):
+    """Orden que deja la cara hacia arriba una vez pasado a x = este, z = sur."""
+    a, b, c = t
+    return t if (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0 else t[::-1]
+
+
+def kerbs(asphalt, zone, terrain):
+    line = shapely.segmentize(shapely.clip_by_rect(asphalt.boundary, *zone.bounds), 5)
+    pts = []
+    for part in shapely.get_parts(line):
+        c = shapely.get_coordinates(part)
+        for a, b in zip(c, c[1:]):
+            pts.append((a, b))
+    if not pts:
+        return np.zeros((0, 2)), np.zeros(0)
+    p = np.array(pts)
+    a, b = p[:, 0], p[:, 1]
+    ya, yb = terrain.height(a[:, 0], a[:, 1]), terrain.height(b[:, 0], b[:, 1])
+    out = np.stack([a, b, b, a, b, a], 1).reshape(-1, 2)
+    y = np.stack([ya, yb, yb + RAISE, ya, yb + RAISE, ya + RAISE], 1).reshape(-1)
+    return out, y

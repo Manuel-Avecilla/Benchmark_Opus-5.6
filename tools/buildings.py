@@ -1,0 +1,148 @@
+"""Edificios: altura con procedencia, tipología, pasajes, división de hileras y colores."""
+import hashlib
+
+import numpy as np
+import shapely
+import shapely.ops
+from shapely.geometry import LineString, Polygon
+
+import ortho
+from config import OX, OZ
+
+FLOOR = 3.0
+HOUSE, BLOCK, SHOP, SCHOOL, HALL, ANNEX = range(6)  # tipologías que entiende el juego
+HOUSES = {"house", "terrace", "detached", "semidetached_house", "residential_house", "bungalow"}
+SCHOOLS = {"school", "college", "university", "kindergarten", "public", "civic", "library", "hospital", "government"}
+SHOPS = {"retail", "commercial", "supermarket", "office", "sports_centre", "sports_hall", "train_station"}
+HALLS = {"industrial", "warehouse", "hangar", "service", "parking"}
+
+
+def polys(geom):
+    return [g for g in getattr(geom, "geoms", [geom]) if isinstance(g, Polygon) and g.area > 3]
+
+
+def width(poly):
+    return 2 * poly.area / poly.length
+
+
+def classify(items, school_area):
+    """Asigna tipología y altura. `est` indica que la altura es estimada, no medida."""
+    known = [b for b in items if (b["floors"] or 0) >= 4 and b["geom"].area > 300]
+    kx = np.array([b["geom"].centroid.coords[0] for b in known])
+    ka = np.array([b["geom"].area for b in known])
+    kf = np.array([b["floors"] for b in known])
+
+    def similar(poly):
+        """Plantas del bloque conocido de tamaño parecido más cercano (a menos de 400 m)."""
+        dist = np.hypot(*(kx - poly.centroid.coords[0]).T)
+        ratio = np.maximum(ka / poly.area, poly.area / ka)
+        ok = (dist < 400) & (ratio < 2)
+        return int(kf[ok][np.argmin(dist[ok])]) if ok.any() else None
+
+    for b in items:
+        g, cls, floors = b["geom"], b["cls"], b["floors"]
+        b["est"] = floors is None and b["height"] is None
+        in_school = school_area.contains(g.centroid)
+        if cls in SCHOOLS or in_school:
+            kind = SCHOOL
+        elif cls in SHOPS:
+            kind = SHOP
+        elif cls in HALLS or cls == "roof":
+            kind = HALL
+        elif cls == "apartments" or (floors or 0) >= 4:
+            kind = BLOCK
+        elif cls in HOUSES or (floors or 9) <= 3:
+            kind = ANNEX if g.area < 35 and (floors or 1) == 1 else HOUSE
+        elif g.area < 35:
+            kind = ANNEX
+        # sin clase ni plantas: una pieza ancha y grande es un bloque; el resto, viviendas en hilera
+        elif g.area > 900 and width(g) > 11 and shapely.minimum_rotated_rectangle(g).area > 1.5 * g.area:
+            kind = BLOCK
+        else:
+            kind = HOUSE
+        if floors is None:
+            floors = {HOUSE: 2, SCHOOL: 2, SHOP: 2, HALL: 1, ANNEX: 1}.get(kind) or similar(g) or 4
+        b["kind"], b["floors"] = kind, floors
+        b["h"] = b["height"] or floors * FLOOR + {HOUSE: 0.3, BLOCK: 1.0, SHOP: 1.5, SCHOOL: 1.0, HALL: 4.0, ANNEX: -0.4}[kind]
+
+
+def split(poly, step):
+    """Corta una hilera en tramos perpendiculares a su eje. Devuelve piezas y las líneas de corte."""
+    box = np.array(shapely.minimum_rotated_rectangle(poly).exterior.coords)[:4]
+    u, v = box[1] - box[0], box[3] - box[0]
+    if np.hypot(*u) < np.hypot(*v):
+        u, v = v, u
+    length = np.hypot(*u)
+    n = int(round(length / step))
+    if n < 2:
+        return [poly], []
+    cuts = []
+    for k in range(1, n):
+        a = box[0] + u * k / n
+        cuts.append(LineString([a - v * 0.1, a + v * 1.1]))
+    return polys(shapely.ops.split(poly, shapely.geometry.MultiLineString(cuts))), cuts
+
+
+def seed(text):
+    return int(hashlib.md5(text.encode()).hexdigest()[:8], 16)
+
+
+def roof_color(image, poly):
+    inner = poly.buffer(-0.8)
+    poly = inner if inner.area > 4 else poly
+    x0, y0, x1, y1 = poly.bounds
+    e, n = np.meshgrid(np.arange(x0, x1, 0.7), np.arange(y0, y1, 0.7))
+    ok = shapely.contains_xy(poly, e.ravel(), n.ravel())
+    if not ok.any():
+        return [170, 150, 135]
+    r, c = ortho.pixel(e.ravel()[ok], n.ravel()[ok])
+    r, c = np.clip(r, 0, image.shape[0] - 1), np.clip(c, 0, image.shape[1] - 1)
+    return [int(v) for v in np.median(image[r, c], axis=0)]
+
+
+def build(items, passages, terrain, image, playable, fixes):
+    """Piezas finales en coordenadas locales (decímetros)."""
+    out = []
+    tunnel = shapely.unary_union([p.buffer(2.6, cap_style="square") for p in passages]) if passages else Polygon()
+    for b in items:
+        fix = fixes.get(b["id"], {})
+        if "floors" in fix:
+            b["floors"], b["est"] = fix["floors"], False
+            b["h"] = b["floors"] * FLOOR + 1
+        g = shapely.make_valid(b["geom"].simplify(0.25))
+        inside = playable.intersects(g)
+        for part in polys(g):
+            step = {HOUSE: 7.5, BLOCK: 21, SCHOOL: 24}.get(b["kind"])
+            pieces, cuts = split(part, step) if step and part.area > 160 and inside else ([part], [])
+            line = shapely.unary_union(cuts).buffer(0.05) if cuts else None
+            for piece in pieces:
+                # los pasajes bajo edificio dejan hueco en planta baja y edificio por encima
+                through = piece.intersects(tunnel)
+                sections = [(q, 0) for q in polys(piece.difference(tunnel))] if through else [(piece, 0)]
+                if through:
+                    sections += [(q, 4.8) for q in polys(piece.intersection(tunnel))]
+                for sec, base in sections:
+                    out.append(record(b, sec, base, line, tunnel if through else None, terrain, image))
+    return out
+
+
+def record(b, poly, base, cuts, tunnel, terrain, image):
+    poly = shapely.geometry.polygon.orient(poly, 1.0)
+    rings, party = [], []
+    for ring in (poly.exterior, *poly.interiors):
+        c = np.array(ring.coords)[:-1, :2]
+        rings.append([v for e, n in c for v in (round((e - OX) * 10), round((OZ - n) * 10))])
+        mids = (c + np.roll(c, -1, axis=0)) / 2
+        party += [int(cuts is not None and cuts.contains(shapely.Point(m))) for m in mids]
+    c = np.array(poly.exterior.coords)[:, :2]
+    h = terrain.height(c[:, 0], c[:, 1])
+    ref = float(np.mean(h[:-1]))
+    rec = {"r": rings, "g": round(float(h.min()) - 0.6, 2), "t": round(ref + b["h"], 2), "f": b["floors"],
+           "k": b["kind"], "c": roof_color(image, poly), "s": seed(b["id"]) % 100000, "e": int(b["est"])}
+    if base:
+        rec["b"] = round(ref + base, 2)
+    if any(party):
+        rec["p"] = party
+    if b["name"]:
+        rec["n"] = b["name"]
+    return rec
