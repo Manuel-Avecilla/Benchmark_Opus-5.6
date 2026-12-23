@@ -1,5 +1,9 @@
 # Dirección artística
 
-**Fijado por el encargo:** GTA III como referencia; low poly, texturas estilizadas, luz ambiental, sombras, vehículos y personajes retro. Coherencia antes que realismo.
+Aprobada en el bloque 3 (D-015).
 
-**Abierto (bloque 3):** grado de fidelidad a 2001 frente a un «retro mejorado», paleta (el tono gris de Liberty City frente a la luz de Sevilla), ciclo día/noche, clima y origen de las texturas.
+- **Estilo:** GTA III en PS2: low poly, texturas de baja resolución, niebla de distancia y sombras simples.
+- **Paleta:** luz de Sevilla, no el gris de Liberty City. Sol fuerte, cielo azul, fachadas claras.
+- **Momento:** siempre de día y despejado. La luz fija permite precalcular parte de la iluminación.
+- **Origen de assets:** edificios y viario generados desde datos; vehículos, personajes y mobiliario de bibliotecas libres, con paleta y resolución de textura unificadas para que no parezcan de juegos distintos.
+- **Orden de sacrificio:** se conserva antes el detalle de edificios; ceden primero sombras y distancia de visión.

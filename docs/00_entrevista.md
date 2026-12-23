@@ -4,8 +4,8 @@
 |---|---|---|
 | 1 | Mapa: extensión, prioridades y fidelidad | Completado |
 | 2 | Jugabilidad | Completado |
-| 3 | Gráficos y dirección artística | En curso |
-| 4 | Rendimiento y plataforma | Pendiente |
+| 3 | Gráficos y dirección artística | Completado |
+| 4 | Rendimiento y plataforma | En curso |
 | 5 | Experiencia de usuario y sonido | Pendiente |
 | 6 | Alcance, publicación y prioridades finales | Pendiente |
 
@@ -57,3 +57,15 @@
 | Interiores | Ninguno |
 | Protagonista | Uno fijo y original |
 | Guardado | Nada: cada partida empieza de cero, ajustes incluidos |
+
+**Aclaración:** los coches se hacen primero; motos y bicicleta después, con el mapa sólido y dentro de la misma versión.
+
+## Bloque 3 — Gráficos
+| Tema | Respuesta |
+|---|---|
+| Estética | GTA III puro: texturas de baja resolución, niebla y sombras simples |
+| Color | Luz de Sevilla: sol fuerte, cielo azul, tonos cálidos |
+| Día y noche | Siempre de día |
+| Clima | Siempre despejado |
+| Assets | Mixto: edificios y calles generados; vehículos, personajes y mobiliario de bibliotecas libres adaptados |
+| Qué se conserva antes | Detalle de edificios |

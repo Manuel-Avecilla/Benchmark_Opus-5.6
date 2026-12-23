@@ -15,3 +15,5 @@
 | D-011 | Metro solo exterior | Usuario, pregunta 8 | Aprobada |
 | D-012 | Nombres reales, sin logotipos | Usuario, pregunta 10 | Aprobada |
 | D-013 | Exploración pura con gamberrismo, sin policía, armas, interiores ni guardado | Usuario, bloque 2 | Aprobada |
+| D-014 | Coches primero; motos y bicicleta después, en la misma versión | Usuario | Aprobada |
+| D-015 | GTA III puro con luz de Sevilla, siempre de día y despejado; assets mixtos | Usuario, bloque 3 | Aprobada |
