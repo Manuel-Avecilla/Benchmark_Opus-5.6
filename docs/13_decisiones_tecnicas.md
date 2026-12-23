@@ -32,3 +32,5 @@
 | D-028 | Vehículos y personajes modelados por código en lugar de bibliotecas libres | Las webs de assets no son accesibles desde el entorno. **Se aparta de D-015** | Provisional, a validar por el usuario |
 | D-029 | «Quinto City» como nombre provisional | El usuario no ha elegido aún | Provisional |
 | D-030 | Farolas y coches aparcados inventados | No constan en los datos y sin ellos la calle queda vacía | Tomada |
+| D-031 | El Hielotrón queda fuera del mapa | Está fuera del límite acordado | Decisión del usuario |
+| D-032 | Emblemáticos: se modela solo lo que se ve en la ortofoto (`tools/landmarks.json`) | No hay imágenes abiertas accesibles de las fachadas y no se inventan | Tomada |

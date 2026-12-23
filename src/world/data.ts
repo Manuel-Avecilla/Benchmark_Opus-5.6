@@ -6,7 +6,10 @@ export interface Building {
 export interface Sign { n: string; x: number; z: number; a: number; w: number; c: string; r: number }
 /** Tablero elevado: eje, altura por punto, ancho y tramo de vano abierto (índices). */
 export interface Deck { p: number[]; y: number[]; w: number; o: [number, number] }
+/** Volumen de cubierta de un edificio emblemático: planta en metros, base y alto (0 = solo color). */
+export interface Solid { r: number[]; y: number; h: number; c: [number, number, number]; m: string }
 export interface WorldInfo {
+  landmarks: { solids: Solid[]; basins: { x: number; z: number; r: number; y: number }[] };
   decks: Deck[];
   west: number; north: number; size: [number, number]; cell: number; sector: number; playable: [number, number][];
   nodes: [number, number][]; edges: Edge[]; props: [string, number, number, string][]; metro: [string, number, number, string][];

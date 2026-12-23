@@ -29,7 +29,7 @@
 | 1b | Residencial Sevilla-Golf, **dentro** |
 | 2 | **Barrera invisible** (se descartan los cortes con obras o vallas) |
 | 3 | Prioridad única: **Centro de Montequinto** |
-| 4 | Modelo propio para **comercio y ocio**: Edificio España, C.C. Cinequinto, Mercado de Abastos y Hielotrón |
+| 4 | Modelo propio para **comercio y ocio**: Edificio España, C.C. Cinequinto, Mercado de Abastos y Hielotrón. **Actualización:** el Hielotrón queda fuera por estar fuera del límite |
 | 5 | Posición, forma y altura reales con fachada por tipo; Centro de Montequinto revisado a mano |
 | 6 | Época actual |
 | 7 | Cuestas reales |

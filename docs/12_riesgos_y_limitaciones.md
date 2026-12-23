@@ -12,6 +12,6 @@
 | R8 | Nadie con conocimiento local revisará el mapa | Alto: el parecido es el objetivo principal | Comprobación automática y comparación con imágenes abiertas |
 | R9 | Tres familias de vehículo multiplican física, animación y pruebas | Medio: puede restar tiempo al mapa | Coches primero (D-014) |
 | R10 | El entorno de desarrollo solo renderiza por software y no mide FPS reales | Medio | Contador de FPS integrado y prueba en el equipo del usuario |
-| R11 | Pasos a distinto nivel (A-376, metro) que el relieve de 5 m no refleja | Medio: calles hundidas o puentes imposibles | **Sigue abierto:** hoy se cruzan a ras de suelo; se harán a mano |
+| R11 | Pasos a distinto nivel (A-376, metro) que el relieve de 5 m no refleja | Medio: calles hundidas o puentes imposibles | Resuelto con tableros en `tools/decks.py`. El MDT no los recoge: gálibo y rampas son aproximados, y en el paso inferior se eleva la autovía en vez de excavar |
 | R12 | Licencias de Catastro y LiDAR sin leer | Medio | Leerlas antes de incorporar datos |
 | R13 | Assets libres de estilos distintos | Bajo | De momento no se usa ninguno (D-028) |

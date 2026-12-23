@@ -29,11 +29,11 @@ Las fases 3 y 4 son independientes entre sí. Recortables, en orden: bicicleta, 
 | Fase | Estado | Qué falta |
 |---|---|---|
 | 1. Datos | Hecha con alturas estimadas en parte | Sustituir 371 alturas estimadas (34,6 % de la superficie) |
-| 2. Mapa básico | Hecha | Cruces a distinto nivel con la A-376: hoy están a ras de suelo |
+| 2. Mapa básico | Hecha, con puente y paso inferior de la A-376 | — |
 | 3. Jugar | Hecha | Ajustar el tacto con pruebas del usuario |
 | 4. Aspecto | Primera versión | Vallas y muros de parcelas, más variedad de fachadas y de árboles, revisión por zonas |
-| 5. Centro y emblemáticos | **Sin empezar** | Tienen volumen, posición y rótulo, no modelo propio |
+| 5. Centro y emblemáticos | En curso | Cubiertas y plaza hechas desde la ortofoto; fachadas genéricas por falta de imágenes |
 | 6. Vida | Primera versión de tráfico, peatones, motos y sonido | Daño: solo se oscurece la chapa y baja la velocidad; faltan abolladuras y humo |
 | 7. Cierre | **Sin empezar** | Bicicleta y FPS en equipo real |
 
-Comprobado con `tools/verify.py` y `npm test` (13 comprobaciones).
+Comprobado con `tools/verify.py` y `npm test` (15 comprobaciones).

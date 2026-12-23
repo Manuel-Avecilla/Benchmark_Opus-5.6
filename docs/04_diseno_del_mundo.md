@@ -7,12 +7,12 @@ Aprobado en el bloque 1 (decisiones D-005 a D-012).
 - **Fuera:** Universidad Pablo de Olavide, campo de golf y polígono Fuentequintillo.
 - **Borde:** barrera invisible con paisaje visible detrás.
 - **Trazado:** `PLAYABLE` en `tools/config.py`, 6,0 km², dibujado sobre la ortofoto.
-- **Conflicto abierto:** el Hielotrón, elegido como emblemático, está en el polígono Fuentequintillo, unos 230 m fuera del límite.
+- **Hielotrón:** está en el polígono Fuentequintillo, unos 230 m fuera del límite. El usuario decidió dejarlo fuera (D-031).
 
 ## Niveles de fidelidad
 | Nivel | Se aplica a | Tratamiento |
 |---|---|---|
-| A | Edificio España, C.C. Cinequinto, Mercado de Abastos, Hielotrón | Modelo específico, sujeto a encontrar referencias |
+| A | Edificio España, C.C. Cinequinto, Mercado de Abastos | Modelo específico, sujeto a encontrar referencias |
 | B | Centro de Montequinto (Avenida de Europa, Avenida Montequinto y entorno; límite por trazar) | Volumen real; fachada, color y bajos revisados donde haya imagen abierta |
 | C | Resto | Volumen real y fachada procedural según tipología |
 

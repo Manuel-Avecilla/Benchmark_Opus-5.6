@@ -4,6 +4,7 @@ import shapely
 from PIL import Image, ImageDraw
 from shapely.geometry import box
 
+import landmarks
 from config import E0, E1, N0, N1, OX, OZ
 
 SECTOR = 200
@@ -29,6 +30,8 @@ def surfaces(osm, roads, paths, rails):
         return u([g for g, _ in osm.areas(test)])
 
     plaza = area(lambda t: t.get("highway") == "pedestrian" or t.get("place") == "square")
+    lawn, dirt = landmarks.ground("grass"), landmarks.ground("dirt")
+    plaza = plaza.difference(lawn.union(dirt))
     layers = [
         (ASPHALT, asphalt),
         (RAIL, u([r.buffer(1.7) for r in rails]) if rails else shapely.Polygon()),
@@ -37,8 +40,8 @@ def surfaces(osm, roads, paths, rails):
         (SIDEWALK, u(urban)),
         (PITCH, area(lambda t: t.get("leisure") == "pitch")),
         (PLAZA, u([plaza, ways("footway", "pedestrian", "steps")])),
-        (TRACK, ways("track", "path")),
-        (GRASS, area(lambda t: t.get("leisure") in ("park", "garden", "golf_course") or t.get("landuse") == "grass" or t.get("natural") in ("grassland", "scrub"))),
+        (TRACK, u([ways("track", "path"), dirt])),
+        (GRASS, area(lambda t: t.get("leisure") in ("park", "garden", "golf_course") or t.get("landuse") == "grass" or t.get("natural") in ("grassland", "scrub")).union(lawn)),
     ]
     used, out = shapely.Polygon(), {}
     for cls, geom in layers:

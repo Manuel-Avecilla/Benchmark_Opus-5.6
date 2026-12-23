@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { random } from "../core/math";
-import type { Building, Deck, Terrain } from "./data";
+import type { Building, Deck, Terrain, WorldInfo } from "./data";
 import { Tex } from "./textures";
 import type { Walls } from "./collision";
 
@@ -47,7 +47,7 @@ class Batch {
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute("wuv", new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute("layer", new THREE.BufferAttribute(new Uint8Array(this.layer), 1));
-    g.setAttribute("tint", new THREE.BufferAttribute(new Uint8Array(this.tint.map((v) => Math.round(v * 255))), 3, true));
+    g.setAttribute("tint", new THREE.BufferAttribute(new Uint8Array(this.tint.map((v) => Math.min(255, Math.round(v * 255)))), 3, true));
     g.setIndex(this.idx);
     return g;
   }
@@ -58,6 +58,31 @@ export function buildingsGeometry(list: Building[], walls: Walls): THREE.BufferG
   if (!list.length) return null;
   const batch = new Batch();
   for (const b of list) addBuilding(batch, b, walls);
+  return batch.geometry();
+}
+
+/** Cubiertas y fuentes de los edificios emblemáticos. */
+export function landmarksGeometry({ solids, basins }: WorldInfo["landmarks"], walls: Walls) {
+  const batch = new Batch();
+  const prism = (ring: number[][], y: number, h: number, side: THREE.Color, top: THREE.Color, tex: Tex) => {
+    let area = 0;
+    ring.forEach(([x, z], i) => { const q = ring[(i + 1) % ring.length]; area += x * q[1] - q[0] * z; });
+    const out = area < 0 ? ring : [...ring].reverse();
+    if (h) out.forEach((p, i) => { const q = out[(i + 1) % out.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]); batch.paint(side, Tex.Plain).wall(p[0], p[1], q[0], q[1], y, y + h, len / 3, h / 3); });
+    flatRoof(batch.paint(top, tex), [out], y + h + (h ? 0 : 0.04), false);
+  };
+  for (const s of solids) {
+    const c = new THREE.Color(s.c[0] / 255, s.c[1] / 255, s.c[2] / 255), ring = Array.from({ length: s.r.length / 2 }, (_, i) => [s.r[2 * i], s.r[2 * i + 1]]);
+    prism(ring, s.y, s.h, c.clone().multiplyScalar(1.12), c.clone().multiplyScalar(1.12), s.m === "metal" ? Tex.RoofMetal : Tex.RoofFlat);
+  }
+  const stone = srgb("#d8d0c0"), water = srgb("#ffffff"), circle = (x: number, z: number, r: number) => Array.from({ length: 16 }, (_, i) => [x + Math.cos(i * Math.PI / 8) * r, z + Math.sin(i * Math.PI / 8) * r]);
+  for (const b of basins) {
+    const edge = circle(b.x, b.z, b.r);
+    prism(edge, b.y - 0.3, 0.8, stone, stone, Tex.Plain);
+    prism(circle(b.x, b.z, b.r - 0.45), b.y + 0.5, 0, stone, water, Tex.Water);
+    prism(circle(b.x, b.z, 0.7), b.y + 0.4, 0.9, stone, stone, Tex.Plain);
+    edge.forEach((p, i) => { const q = edge[(i + 1) % edge.length]; walls.add(p[0], p[1], q[0], q[1]); });
+  }
   return batch.geometry();
 }
 

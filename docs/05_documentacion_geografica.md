@@ -78,6 +78,11 @@ El mismo recorte de 700 × 700 m: ortofoto PNOA (CC BY 4.0 scne.es) a la izquier
 **Qué es aproximado:** altura de 371 edificios, fachadas y su color, ancho de calle (por tipo de vía, recortado con el hueco entre fachadas).
 **Qué es inventado:** farolas, coches aparcados y especie de los árboles.
 
+### Edificios emblemáticos
+![Edificio España y Mercado de Abastos](img/emblematicos.jpg)
+
+Trazados a mano sobre la ortofoto: casetones, terrazas de dos colores, fuente y jardines del Edificio España; nave acristalada, terraza y conductos de Cinequinto; dos pabellones blancos con lucernario del Mercado. **Sus fachadas y la altura de esos volúmenes son aproximadas**: no se han encontrado imágenes ni descripciones abiertas.
+
 ### Método descartado
 Se probó a medir alturas por la longitud de las sombras en la ortofoto. Solo distinguía torres de 9 plantas o más; entre 2 y 7 plantas el ruido superaba a la señal.
 
