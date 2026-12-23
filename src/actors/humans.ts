@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { random } from "../core/math";
 
 export interface Look { skin: number; hair: number; top: number; legs: number; tall: number }
-export type Pose = "walk" | "drive" | "ride" | "fall";
+export type Pose = "walk" | "drive" | "ride" | "pedal" | "fall";
 const MAX = 40, PARTS = 9;
 
 export function randomLook(seed: number): Look {
@@ -46,17 +46,18 @@ export class Humans {
     const fall = pose === "fall";
     this.root.compose(this.p.set(x, y + (fall ? 0.18 : 0), z), this.q.setFromEuler(this.e.set(fall ? Math.PI / 2 : 0, heading, lean, "YXZ")), this.s.setScalar(look.tall));
     this.e.order = "XYZ";
-    const sit = pose === "drive" || pose === "ride", hip = pose === "drive" ? 0.42 : pose === "ride" ? 0.78 : 0.9 + Math.abs(Math.cos(phase)) * 0.03 * stride;
-    const swing = Math.sin(phase) * (0.25 + 0.65 * stride) * (stride > 0.01 ? 1 : 0), tilt = pose === "ride" ? -0.25 : -0.12 * stride;
+    const pedal = pose === "pedal", astride = pose === "ride" || pedal, sit = pose === "drive" || astride, hip = pose === "drive" ? 0.42 : astride ? 0.78 : 0.9 + Math.abs(Math.cos(phase)) * 0.03 * stride;
+    const swing = Math.sin(phase) * (0.25 + 0.65 * stride) * (stride > 0.01 ? 1 : 0), tilt = pedal ? -0.45 : astride ? -0.25 : -0.12 * stride;
     const L = (rx: number, rz: number, px: number, py: number, pz: number, w: number, h: number, d: number, c: number) => this.part(this.limbs, this.nl++, px, py, pz, rx, rz, w, h, d, c);
     const top = hip + 0.58, fz = Math.sin(tilt) * 0.58;
     L(tilt, 0, 0, top, fz, 0.44, 0.6, 0.27, look.top);
     for (const s of [-1, 1]) {
-      const a = sit ? 1.35 : swing * s, knee = sit ? (pose === "ride" ? -0.5 : -0.2) : a - Math.max(0, -Math.cos(phase + (s > 0 ? 0 : Math.PI))) * (0.3 + stride) * (stride > 0.01 ? 1 : 0);
-      const spread = pose === "ride" ? 0.2 : 0.1;
+      const turn = Math.sin(phase + (s > 0 ? 0 : Math.PI));
+      const a = pedal ? 0.95 + turn * 0.38 : sit ? 1.35 : swing * s, knee = pedal ? -0.28 + turn * 0.2 : sit ? (pose === "ride" ? -0.5 : -0.2) : a - Math.max(0, -Math.cos(phase + (s > 0 ? 0 : Math.PI))) * (0.3 + stride) * (stride > 0.01 ? 1 : 0);
+      const spread = pedal ? 0.11 : astride ? 0.2 : 0.1;
       L(a, 0, s * spread, hip, 0, 0.19, 0.46, 0.19, look.legs);
       L(knee, 0, s * spread, hip - Math.cos(a) * 0.44, -Math.sin(a) * 0.44, 0.15, 0.44, 0.16, look.legs);
-      const arm = sit ? 1.2 : fall ? 2.4 : -swing * s;
+      const arm = pedal ? 0.88 : sit ? 1.2 : fall ? 2.4 : -swing * s;
       L(arm, s * (sit ? 0 : 0.1), s * 0.27, top - 0.04, fz, 0.13, 0.58, 0.13, look.top);
       L(arm, 0, s * (sit ? 0.27 : 0.32), top - 0.04 - Math.cos(arm) * 0.54, fz - Math.sin(arm) * 0.54, 0.1, 0.12, 0.1, look.skin);
     }

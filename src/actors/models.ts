@@ -1,8 +1,9 @@
 import * as THREE from "three";
+import { TessellateModifier } from "three/examples/jsm/modifiers/TessellateModifier.js";
 import { merge } from "../world/props";
 
 export interface Spec {
-  name: string; bike?: boolean; length: number; width: number; wheel: number; axle: number; track: number;
+  name: string; bike?: boolean; /** Se mueve a pedales: sin motor, humo ni abolladuras. */ pedal?: boolean; length: number; width: number; wheel: number; axle: number; track: number;
   power: number; top: number; grip: number; turn: number; mass: number; seat: [number, number, number];
 }
 export const SPECS: Record<string, Spec> = {
@@ -12,6 +13,7 @@ export const SPECS: Record<string, Spec> = {
   furgoneta: { name: "Reparto", length: 4.7, width: 1.85, wheel: 0.33, axle: 1.5, track: 0.8, power: 6, top: 35, grip: 5.5, turn: 0.52, mass: 1.8, seat: [-0.42, 0.42, -0.75] },
   ciclomotor: { name: "Chicharra 49", bike: true, length: 1.75, width: 0.6, wheel: 0.27, axle: 0.6, track: 0, power: 5, top: 17, grip: 9, turn: 0.75, mass: 0.35, seat: [0, 0, 0.2] },
   moto: { name: "Azahar 600", bike: true, length: 2.05, width: 0.65, wheel: 0.32, axle: 0.7, track: 0, power: 14, top: 58, grip: 9, turn: 0.55, mass: 0.45, seat: [0, 0.05, 0.2] },
+  bicicleta: { name: "Bicicleta", bike: true, pedal: true, length: 1.7, width: 0.55, wheel: 0.34, axle: 0.53, track: 0, power: 3.4, top: 10.5, grip: 10, turn: 0.8, mass: 0.12, seat: [0, 0.17, 0.2] },
 };
 export const PAINTS = [0xe9e7e0, 0x9aa0a3, 0x2a2c30, 0xa8261f, 0x24477a, 0x3c6b4a, 0xc9a24b, 0x7c8f9b];
 
@@ -28,6 +30,11 @@ function frustum(lo: number[], hi: number[]) {
   return g;
 }
 const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+/** Tubo entre dos puntos del plano central, con desplazamiento lateral opcional. */
+function tube(z0: number, y0: number, z1: number, y1: number, r = 0.022, x = 0) {
+  const len = Math.hypot(z1 - z0, y1 - y0);
+  return new THREE.CylinderGeometry(r, r, len, 5).rotateX(Math.atan2(z1 - z0, y1 - y0)).translate(x, (y0 + y1) / 2, (z0 + z1) / 2);
+}
 function tone(g: THREE.BufferGeometry, hex: number) {
   const flat = g.index ? g.toNonIndexed() : g, c = new THREE.Color(hex), n = flat.attributes.position.count, a = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
@@ -38,6 +45,13 @@ function tone(g: THREE.BufferGeometry, hex: number) {
 /** Devuelve la chapa (se tiñe por vehículo) y el resto de piezas (color propio). */
 export function vehicleGeometry(kind: string): { paint: THREE.BufferGeometry; trim: THREE.BufferGeometry } {
   const s = SPECS[kind], L = s.length / 2, W = s.width;
+  if (s.pedal) {
+    const f = -s.axle, r = s.axle, w = s.wheel;
+    return {
+      paint: merge([tube(-0.36, 0.82, 0.02, 0.3), tube(-0.38, 0.9, 0.2, 0.86), tube(0.02, 0.3, 0.22, 0.92), ...[-0.05, 0.05].flatMap((x) => [tube(0.02, 0.3, r, w, 0.014, x), tube(0.2, 0.84, r, w, 0.014, x), tube(f, w, -0.4, 0.86, 0.018, x)])]),
+      trim: merge([tone(box(0.16, 0.05, 0.26, 0, 0.95, 0.25), 0x1b1b1b), tone(tube(-0.38, 0.86, -0.43, 1.05), 0x888888), tone(box(0.54, 0.035, 0.035, 0, 1.05, -0.44), 0x222222), tone(new THREE.CylinderGeometry(0.09, 0.09, 0.02, 10).rotateZ(Math.PI / 2).translate(0.07, 0.3, 0.02), 0x777777), tone(box(0.09, 0.02, 0.09, 0.12, 0.16, 0.02), 0x222222), tone(box(0.09, 0.02, 0.09, -0.12, 0.44, 0.02), 0x222222), tone(box(0.05, 0.05, 0.03, 0, 0.78, 0.29), 0xc02018)]),
+    };
+  }
   if (s.bike) {
     const big = kind === "moto";
     return {
@@ -75,9 +89,16 @@ export function vehicleGeometry(kind: string): { paint: THREE.BufferGeometry; tr
     trim.push(tone(box(0.14, 0.1, 0.08, x * (W / 2 + 0.05), belt + 0.06, front + 0.3), 0x222222));
     for (const z of [-s.axle, s.axle]) trim.push(tone(new THREE.CylinderGeometry(s.wheel + 0.07, s.wheel + 0.07, 0.06, 10).rotateZ(Math.PI / 2).translate(x * (W / 2 - 0.02), s.wheel, z), 0x141414));
   }
-  return { paint: merge(paint), trim: merge(trim) };
+  // la chapa se subdivide para que se pueda abollar
+  return { paint: new TessellateModifier(0.75, 3).modify(merge(paint)), trim: merge(trim) };
 }
 
 export function wheelGeometry() {
   return merge([tone(new THREE.CylinderGeometry(1, 1, 1, 12).rotateZ(Math.PI / 2), 0x1b1b1b), tone(new THREE.CylinderGeometry(0.6, 0.6, 1.06, 6).rotateZ(Math.PI / 2), 0xb9bcbd)]);
+}
+
+/** Rueda de bicicleta: aro fino y radios, con el mismo tamaño unidad que wheelGeometry. */
+export function spokedWheelGeometry() {
+  const spokes = Array.from({ length: 5 }, (_, i) => tone(new THREE.BoxGeometry(0.12, 1.86, 0.03).rotateX((i * Math.PI) / 5), 0xaab0b3));
+  return merge([tone(new THREE.TorusGeometry(0.94, 0.07, 5, 18).rotateY(Math.PI / 2).scale(4, 1, 1), 0x1b1b1b), tone(new THREE.CylinderGeometry(0.1, 0.1, 0.8, 6).rotateZ(Math.PI / 2), 0x888888), ...spokes]);
 }

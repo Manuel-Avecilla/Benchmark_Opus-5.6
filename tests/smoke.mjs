@@ -51,6 +51,28 @@ const result = await page.evaluate(() => {
   }
   key("KeyW", 0); out.escaped = escaped;
   car.vf = car.vl = 0; g.useDoor(); out.exited = g.car === null;
+  // bicicleta: tranquila, a tope, sin daños al chocar
+  const ride = (kind, keys, seconds, speed) => {
+    const v = g.traffic.cars.find((c) => c.kind === kind && !c.driver);
+    if (!v) return null;
+    const e = streets.edges.filter((e) => e.c === "tertiary" && e.len > 110 && streets.inside(streets.at(e, e.len / 2).x, streets.at(e, e.len / 2).z))[2], p = streets.at(e, 5);
+    v.x = p.x; v.z = p.z; v.heading = p.a; v.vf = speed || 0; v.vl = 0;
+    keys.forEach((k) => key(k, 1)); let top = 0;
+    for (let t = 0; t < seconds; t += 1 / 60) { v.step(1 / 60, { gas: keys.includes("ShiftLeft") ? 1 : 0.65, steer: 0, brake: false }, g.world); top = Math.max(top, v.vf); }
+    keys.forEach((k) => key(k, 0));
+    return top;
+  };
+  for (let i = 0, spots = [[-193, 18], [60, 140], [240, 320], [-401, -956], [-300, -400]]; i < spots.length && !g.traffic.cars.some((c) => c.kind === "bicicleta"); i++) { start(...spots[i]); g.simulate(1); }
+  out.bikes = g.traffic.cars.filter((c) => c.kind === "bicicleta").length;
+  out.easy = ride("bicicleta", [], 8); out.hard = ride("bicicleta", ["ShiftLeft"], 8);
+  // golpes por cada lado: abolladura donde toca, humo y pérdida de velocidad punta
+  const probe = g.traffic.cars.find((c) => c.kind === "berlina" && !c.driver) ?? car;
+  probe.damage = 0; probe.dents.fill(0);
+  const blow = (nx, nz, vf, vl) => { probe.vf = vf; probe.vl = vl; probe.bounce(nx, nz, 0, 0.2); };
+  blow(-probe.fx, -probe.fz, 16, 0); blow(probe.fx, probe.fz, -9, 0);
+  blow(-probe.fz * -1, probe.fx * -1, 0, 12); blow(-probe.fz, probe.fx, 0, -12);
+  out.dents = [...probe.dents];
+  probe.damage = 0.9; probe.vf = probe.vl = 0; g.simulate(1); out.puffs = g.smoke.puffs.length;
   // cruces a dos niveles: se pasa por encima y por debajo sin saltar de nivel ni chocar
   out.levels = g.world.info.decks.map((d) => {
     const i = d.o[0] >> 1, m = (d.o[0] + d.o[1]) >> 1, at = (k) => [d.p[2 * k], d.p[2 * k + 1]];
@@ -88,6 +110,8 @@ console.log(JSON.stringify(result, null, 1), errors);
 const checks = {
   "sin errores": !errors.length, "camina": result.walked > 5, "no atraviesa muros": result.crossed === 0, "pisa el suelo": result.onGround < 0.3,
   "sube al coche": result.entered, "acelera": result.topSpeed > 8, "no sale del mapa": result.escaped === 0, "baja del coche": result.exited,
+  "hay bicicletas": result.bikes > 0, "la bicicleta pedalea": result.easy > 4 && result.hard > result.easy + 1 && result.hard < 11,
+  "abolla el lado golpeado": result.dents.every((d) => d > 0.2), "sale humo": result.puffs > 2,
   "se cruza por encima": result.levels.length === 3 && result.levels.every((l) => l.over > 0.95 && l.gap > 2.5),
   "se cruza por debajo": result.tunnel.length > 0 && result.tunnel.every((t) => t.passed && t.level < 0.6),
   "hay tráfico": result.drivers >= 5, "hay peatones": result.people >= 4, "el tráfico circula": result.moving >= result.drivers * 0.7,

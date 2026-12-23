@@ -13,7 +13,7 @@ Todo el mapa en básico y luego detalle (D-021). La incertidumbre está en los d
 | 4. Aspecto | Fachadas por tipo, aceras, árboles, mobiliario, luz de Sevilla | 2 | Alta | Comparación con ortofoto e imágenes abiertas |
 | 5. Centro y emblemáticos | Zona prioritaria revisada y cuatro edificios propios | 4 e imágenes | Alta | Cada edificio con su referencia citada o marcado como aproximado |
 | 6. Vida | Tráfico, motos, sonido; después peatones y daño | 3 | Media | Presupuestos respetados |
-| 7. Cierre | Bicicleta, rendimiento, créditos, instrucciones | Todas | Media | FPS comprobados en el equipo del usuario |
+| 7. Cierre | **Sin empezar** | FPS en equipo real, sonido y Firefox |
 
 Las fases 3 y 4 son independientes entre sí. Recortables, en orden: bicicleta, peatones, daño visual.
 
@@ -33,7 +33,7 @@ Las fases 3 y 4 son independientes entre sí. Recortables, en orden: bicicleta, 
 | 3. Jugar | Hecha | Ajustar el tacto con pruebas del usuario |
 | 4. Aspecto | Primera versión | Vallas y muros de parcelas, más variedad de fachadas y de árboles, revisión por zonas |
 | 5. Centro y emblemáticos | En curso | Cubiertas y plaza hechas desde la ortofoto; fachadas genéricas por falta de imágenes |
-| 6. Vida | Primera versión de tráfico, peatones, motos y sonido | Daño: solo se oscurece la chapa y baja la velocidad; faltan abolladuras y humo |
-| 7. Cierre | **Sin empezar** | Bicicleta y FPS en equipo real |
+| 6. Vida | Hecha: tráfico, peatones, motos, bicicleta, abolladuras, humo y sonido | Ajustes tras la prueba del usuario |
+| 7. Cierre | **Sin empezar** | FPS en equipo real, sonido y Firefox |
 
-Comprobado con `tools/verify.py` y `npm test` (15 comprobaciones).
+Comprobado con `tools/verify.py` y `npm test` (19 comprobaciones).

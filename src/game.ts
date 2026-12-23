@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { HERO, Player } from "./actors/player";
 import { Humans } from "./actors/humans";
+import { Smoke } from "./actors/smoke";
 import { Traffic } from "./actors/traffic";
 import { type Vehicle, VehicleRenderer } from "./actors/vehicle";
 import { Sound } from "./core/audio";
@@ -32,6 +33,7 @@ export class Game {
   private sun = new THREE.DirectionalLight(0xfff0d2, 2.5);
   private humans = new Humans();
   private vehicles = new VehicleRenderer();
+  private smoke = new Smoke();
   private sound = new Sound();
   private focus = new THREE.Vector3();
   private sky: THREE.Mesh;
@@ -47,7 +49,7 @@ export class Game {
     this.sun.castShadow = true;
     // terreno que prolonga el paisaje más allá de los datos
     const far = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000).rotateX(-Math.PI / 2).translate(0, 8, 0), new THREE.MeshLambertMaterial({ color: 0xb59f74 }));
-    this.scene.add(world.group, this.humans.group, this.vehicles.group, this.sun, this.sun.target, new THREE.HemisphereLight(0xd6e6f5, 0xcdb995, 2.1), this.sky, far);
+    this.scene.add(world.group, this.humans.group, this.vehicles.group, this.smoke.mesh, this.sun, this.sun.target, new THREE.HemisphereLight(0xd6e6f5, 0xcdb995, 2.1), this.sky, far);
     this.map = new MapView(world, $("radar"), $("map"));
     world.onBuildings = (r) => this.map.addBuildings(r);
     this.traffic = new Traffic(world);
@@ -115,7 +117,7 @@ export class Game {
     const i = this.input, p = this.player, fwd = i.axis(["KeyS", "ArrowDown"], ["KeyW", "ArrowUp"]), side = i.axis(["KeyA", "ArrowLeft"], ["KeyD", "ArrowRight"]);
     if (this.car) {
       const c = this.car;
-      c.step(dt, { gas: fwd, steer: side, brake: i.held("Space") }, this.world);
+      c.step(dt, { gas: c.spec.pedal && fwd > 0 && !i.held("ShiftLeft", "ShiftRight") ? 0.65 : fwd, steer: side, brake: i.held("Space") }, this.world);
       p.x = c.x; p.z = c.z; p.y = c.y;
     } else {
       const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
@@ -133,6 +135,7 @@ export class Game {
     }
     this.traffic.playerY = p.y;
     this.traffic.update(dt, p.x, p.z, this.car, { x: -Math.sin(this.yaw), z: -Math.cos(this.yaw) });
+    this.smoke.update(dt, this.traffic.cars);
     if (this.car && this.car.impact > 1.5) this.sound.crash(this.car.impact);
   }
 
@@ -188,8 +191,9 @@ export class Game {
     this.camera.lookAt(this.focus.x, this.focus.y + 0.25, this.focus.z);
     const fov = 62 + (c ? clamp(Math.abs(c.vf) * 0.3, 0, 14) : 0);
     if (Math.abs(fov - this.camera.fov) > 0.05) { this.camera.fov = damp(this.camera.fov, fov, 4, dt); this.camera.updateProjectionMatrix(); }
-    if (c) this.sound.drive(true, clamp((Math.abs(c.vf) % 13) / 13 * 0.6 + Math.abs(c.vf) / c.spec.top * 0.4, 0.05, 1), Number(this.input.held("KeyW", "ArrowUp")), Math.abs(c.vl), !!c.spec.bike);
-    this.sound.setHorn(!!c && this.input.held("KeyH"));
+    if (c) this.sound.drive(!c.spec.pedal, clamp((Math.abs(c.vf) % 13) / 13 * 0.6 + Math.abs(c.vf) / c.spec.top * 0.4, 0.05, 1), Number(this.input.held("KeyW", "ArrowUp")), Math.abs(c.vl), !!c.spec.bike);
+    this.sound.setHorn(!!c && !c.spec.pedal && this.input.held("KeyH"));
+    if (this.input.tapped("KeyH") && c?.spec.pedal) this.sound.bell();
   }
 
   say(text: string) { $("hint").textContent = text; this.hintTimer = 2.5; }
@@ -226,6 +230,7 @@ export class Game {
     this.traffic.drawPeople(this.humans);
     this.vehicles.draw(this.traffic.cars, this.humans);
     this.humans.end();
+    this.smoke.draw();
     this.renderer.render(this.scene, this.camera);
   }
 

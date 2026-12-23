@@ -34,3 +34,5 @@
 | D-030 | Farolas y coches aparcados inventados | No constan en los datos y sin ellos la calle queda vacía | Tomada |
 | D-031 | El Hielotrón queda fuera del mapa | Está fuera del límite acordado | Decisión del usuario |
 | D-032 | Emblemáticos: se modela solo lo que se ve en la ortofoto (`tools/landmarks.json`) | No hay imágenes abiertas accesibles de las fachadas y no se inventan | Tomada |
+| D-033 | Abolladuras en el vertex shader, por lado golpeado; humo desde el 50 % de daño | Sin geometría propia por coche ni draw calls extra salvo el humo | Tomada |
+| D-034 | Bicicleta a 25 km/h, 38 con Mayús; sin daños. Aparcadas en la acera en posiciones inventadas | No hay datos de aparcabicis | Tomada |

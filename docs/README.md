@@ -1,6 +1,6 @@
 # Documentación — GTA Montequinto
 
-**Fase actual:** desarrollo. Fases 1 a 3 hechas; 4 y 6 en primera versión. Detalle en el [plan](11_plan_de_desarrollo.md).
+**Fase actual:** desarrollo. Fases 1 a 3 y 6 hechas; 4 en primera versión y 5 en curso. Detalle en el [plan](11_plan_de_desarrollo.md).
 
 | Documento | Contenido | Estado |
 |---|---|---|

@@ -41,7 +41,7 @@ Sectores de 200 m con geometría fusionada, volumen base lejano y detalle cercan
 |---|---|
 | Datos del mapa completo | 10 MB |
 | Código | 0,6 MB (0,16 MB comprimido) |
-| Triángulos por fotograma a pie de calle, sombras incluidas | 240.000-455.000 |
+| Triángulos por fotograma a pie de calle, sombras incluidas | 240.000-470.000 |
 | Draw calls | 100-150 |
 | Simulación (14 coches y 14 peatones) | 0,1 ms por paso |
 

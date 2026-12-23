@@ -108,17 +108,23 @@ export class Traffic {
   private park(e: Street, px: number, pz: number) {
     const list: Vehicle[] = [];
     this.parkedEdges.set(e.id, list);
-    if (NO_PARKING.test(e.c) || e.c === "service" || e.w < 5.6 || e.len < 20) return;
+    if (/motorway|trunk|_link/.test(e.c) || e.len < 20) return;
     const rnd = random(e.id * 31 + 7), { streets } = this.world;
+    const put = (kind: string, seed: number, x: number, z: number, a: number, room: number, wall: number) => {
+      if (!streets.inside(x, z) || Math.hypot(x - px, z - pz) < 3 || this.cars.length > 80) return;
+      // si al salir de un cruce no cabe, se deja libre el hueco
+      if (this.world.walls.push({ x, z }, wall) || this.cars.some((c) => Math.hypot(c.x - x, c.z - z) < room)) return;
+      const v = new Car(kind, seed, x, z, a);
+      v.settle(this.world, 0);
+      list.push(v); this.cars.push(v);
+    };
+    // alguna bicicleta en la acera
+    if (rnd() < 0.45) { const p = streets.at(e, e.len * (0.25 + rnd() * 0.5), e.w / 2 + 1.05); put("bicicleta", Math.floor(rnd() * 1e6), p.x, p.z, p.a + 0.12, 1.6, 0.4); }
+    if (NO_PARKING.test(e.c) || e.c === "service" || e.w < 5.6) return;
     for (let s = 9; s < e.len - 9; s += 5.6) {
       if (rnd() > 0.42) continue;
       const seed = Math.floor(rnd() * 1e6), kind = this.model(seed), p = streets.at(e, s, e.w / 2 - 1);
-      if (!streets.inside(p.x, p.z) || Math.hypot(p.x - px, p.z - pz) < 3 || this.cars.length > 80) continue;
-      const v = new Car(kind, seed, p.x, p.z, p.a + (rnd() - 0.5) * 0.05);
-      // si al salir de un cruce no cabe, se deja libre el hueco
-      if (this.world.walls.push({ x: v.x, z: v.z }, 1) || this.cars.some((c) => Math.hypot(c.x - v.x, c.z - v.z) < 4.6)) continue;
-      v.settle(this.world, 0);
-      list.push(v); this.cars.push(v);
+      put(kind, seed, p.x, p.z, p.a + (rnd() - 0.5) * 0.05, 4.6, 1);
     }
   }
 

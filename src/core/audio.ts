@@ -53,6 +53,15 @@ export class Sound {
     s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random() * 0.5, length);
   }
   crash(force: number) { this.burst(clamp(force / 14, 0.08, 0.9), 500 + force * 90, 0.35); }
+  bell() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    for (const [hz, at] of [[2100, 0], [2650, 0.01], [2100, 0.16], [2650, 0.17]]) {
+      const o = c.createOscillator(), g = c.createGain();
+      o.frequency.value = hz; g.gain.setValueAtTime(0.09, t + at); g.gain.exponentialRampToValueAtTime(0.001, t + at + 0.5);
+      o.connect(g); g.connect(this.master); o.start(t + at); o.stop(t + at + 0.5);
+    }
+  }
   door() { this.burst(0.3, 420, 0.12); }
   step() { this.burst(0.07, 700, 0.06); }
   silence() { this.drive(false, 0, 0, 0, false); this.setHorn(false); }
