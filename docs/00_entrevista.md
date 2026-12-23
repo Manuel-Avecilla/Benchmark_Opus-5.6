@@ -6,8 +6,8 @@
 | 2 | Jugabilidad | Completado |
 | 3 | Gráficos y dirección artística | Completado |
 | 4 | Rendimiento y plataforma | Completado |
-| 5 | Experiencia de usuario y sonido | En curso |
-| 6 | Alcance, publicación y prioridades finales | Pendiente |
+| 5 | Experiencia de usuario y sonido | Completado |
+| 6 | Alcance, publicación y prioridades finales | Completado |
 
 ## Bloque 1 — Mapa
 
@@ -80,3 +80,23 @@
 | Fluidez a 1080p | Objetivo 60 FPS, mínimo 30 en zonas densas; resolución interna adaptable |
 | Navegadores | Chrome, Edge y Firefox recientes; Safari sin garantía |
 | Descarga inicial | Hasta 30 MB; el resto, al moverse |
+
+## Bloque 5 — Experiencia de usuario y sonido
+| Tema | Respuesta |
+|---|---|
+| Cámara | Ratón libre; al conducir vuelve sola detrás del coche |
+| Teclas | Esquema GTA de PC, no reasignable |
+| Minimapa | Radar circular giratorio y mapa grande con calles al pausar |
+| Ubicación | Calle y zona al cambiar, y se desvanecen |
+| Sonido | Solo efectos, sin música ni radio |
+| Inicio | Elegir entre tres o cuatro puntos en el menú |
+| Idioma | Solo español |
+
+## Bloque 6 — Alcance y publicación
+| Tema | Respuesta |
+|---|---|
+| Publicación | Solo en local; publicar se decidirá más adelante |
+| Nombre visible | Propio, sin «GTA»; pendiente de elegir |
+| Avance | Primero todo el mapa en básico, después el detalle |
+| Prescindible si hay que recortar | Bicicleta o patinete, peatones, daño visual. **Las motos se conservan** |
+| Datos del mapa | Licencia abierta ODbL |

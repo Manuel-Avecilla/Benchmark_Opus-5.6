@@ -31,4 +31,4 @@ Ante un conflicto gana la prioridad superior.
 - FPS objetivo sostenidos en el equipo mínimo (bloque 4).
 
 ## Propiedad intelectual
-GTA es referencia estética. No se usarán assets, logotipos, música ni código de Rockstar. «GTA Montequinto» se trata como nombre de trabajo; el nombre público se decidirá en el bloque 6.
+GTA es referencia estética. No se usarán assets, logotipos, música ni código de Rockstar. «GTA Montequinto» se trata como nombre de trabajo; el nombre visible será propio (D-020).

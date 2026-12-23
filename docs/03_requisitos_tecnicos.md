@@ -14,5 +14,5 @@
 - **Fluidez a 1080p:** objetivo 60 FPS, nunca por debajo de 30 en zonas densas. Se permite bajar la resolución interna.
 - **Descarga inicial:** máximo 30 MB; el resto del mapa se carga al moverse.
 
-## Abierto
-Alojamiento (bloque 6).
+## Distribución (D-020)
+Solo en local por ahora. Se entrega como ficheros estáticos, así que publicarlo después no exige cambios. Un navegador no carga módulos desde `file://`: hará falta un servidor local de un solo comando.

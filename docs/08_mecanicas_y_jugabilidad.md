@@ -1,6 +1,6 @@
 # Mecánicas y jugabilidad
 
-Aprobado en el bloque 2 (D-013).
+Aprobado en el bloque 2 (D-013) y priorizado en el bloque 6 (D-019).
 
 - **Bucle de juego:** explorar a pie o en vehículo. Sin misiones, actividades ni progreso.
 - **A pie:** caminar, correr, saltar. Colisión con el entorno. Sin salud ni muerte.
@@ -11,3 +11,8 @@ Aprobado en el bloque 2 (D-013).
 - **Persistencia:** ninguna.
 
 **Fuera de esta versión:** policía, armas, combate, misiones, interiores, autobús y taxi conducibles.
+
+**Recortable si hace falta:** bicicleta o patinete, peatones y daño visual, en ese orden propuesto. Las motos no se recortan.
+
+## Controles
+WASD mover y conducir; ratón, cámara; F entrar y salir; Mayús correr; Espacio saltar o freno de mano; Esc pausa.

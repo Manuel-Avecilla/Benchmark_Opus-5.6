@@ -1,19 +1,23 @@
 # Requisitos funcionales
 
-Extraídos del encargo. La prioridad (imprescindible / opcional / futuro) se asigna en el bloque 6.
+Prioridad: **I** imprescindible; **R** recortable si peligra el mapa o el rendimiento.
 
-| ID | Requisito | Origen |
+| ID | Requisito | Prioridad |
 |---|---|---|
-| RF-01 | Mapa explorable y exclusivo de Montequinto | Innegociable |
-| RF-02 | Tercera persona: caminar, correr, saltar, cámara de seguimiento | Referencia inicial |
-| RF-03 | Colisión con edificios y elementos urbanos | Referencia inicial |
-| RF-04 | Vehículos repartidos por el mapa; entrar y salir | Referencia inicial |
-| RF-05 | Conducción arcade con cámara propia | Referencia inicial |
-| RF-06 | Tráfico ligero cerca del jugador | Bloque 2 |
-| RF-07 | Peatones ligeros que se apartan o caen | Bloque 2 |
-| RF-08 | Menú inicial y pausa | Referencia inicial |
-| RF-09 | HUD, velocímetro, minimapa, nombre de la ubicación | Referencia inicial |
-| RF-10 | Teclado y ratón | Referencia inicial |
-| RF-11 | Tres familias de vehículo: coches, motos, bicicleta o patinete | Bloque 2 |
-| RF-12 | Daño visual en coches; jugador sin muerte | Bloque 2 |
-| RF-13 | Sin guardado: cada partida empieza de cero | Bloque 2 |
+| RF-01 | Mapa explorable y exclusivo de Montequinto (límites en el documento 04) | I |
+| RF-02 | Tercera persona: caminar, correr, saltar; cámara con ratón libre | I |
+| RF-03 | Colisión con edificios y elementos urbanos | I |
+| RF-04 | Vehículos repartidos por el mapa; entrar y salir | I |
+| RF-05 | Coches con conducción arcade y cámara que se recoloca detrás | I |
+| RF-06 | Motos y ciclomotores (después de los coches) | I |
+| RF-07 | Bicicleta o patinete | R |
+| RF-08 | Tráfico ligero cerca del jugador | I |
+| RF-09 | Peatones ligeros que se apartan o caen | R |
+| RF-10 | Daño visual en coches; jugador sin muerte | R |
+| RF-11 | Menú inicial con tres o cuatro puntos de partida | I |
+| RF-12 | Pausa con mapa grande y nombres de calles | I |
+| RF-13 | HUD: velocímetro, radar circular giratorio, calle y zona al cambiar | I |
+| RF-14 | Teclado y ratón, esquema GTA de PC, fijo | I |
+| RF-15 | Efectos de sonido; sin música | I |
+| RF-16 | Interfaz solo en español | I |
+| RF-17 | Sin guardado: cada partida empieza de cero | I |

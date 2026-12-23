@@ -19,3 +19,8 @@
 | D-015 | GTA III puro con luz de Sevilla, siempre de día y despejado; assets mixtos | Usuario, bloque 3 | Aprobada |
 | D-016 | Objetivos de plataforma y rendimiento del bloque 4 | Usuario, bloque 4 | Aprobada |
 | D-017 | Bruma ligera lejana en vez de niebla cercana | Usuario | Aprobada |
+| D-018 | Cámara, controles, radar, ubicación, sonido, inicio e idioma del bloque 5 | Usuario, bloque 5 | Aprobada |
+| D-019 | Recortables: bicicleta, peatones y daño visual; las motos se conservan | Usuario, bloque 6 | Aprobada |
+| D-020 | Ejecución en local; nombre público propio, sin «GTA» | Usuario, bloque 6 | Aprobada; nombre pendiente |
+| D-021 | Primero todo el mapa en básico y después el detalle | Usuario, bloque 6 | Aprobada |
+| D-022 | Datos del mapa bajo ODbL; código con la licencia del repositorio | Usuario, bloque 6 | Aprobada |

@@ -1,13 +1,13 @@
 # Documentación — GTA Montequinto
 
-**Fase actual:** entrevista (bloque 5 de 6). No hay código de juego y no lo habrá hasta la aprobación del plan.
+**Fase actual:** investigación técnica (entrevista completada). No hay código de juego y no lo habrá hasta la aprobación del plan.
 
 | Documento | Contenido | Estado |
 |---|---|---|
-| [00_entrevista](00_entrevista.md) | Preguntas, respuestas y bloques | Bloques 1 a 4 completados |
+| [00_entrevista](00_entrevista.md) | Preguntas, respuestas y bloques | Completada |
 | [01_vision_del_proyecto](01_vision_del_proyecto.md) | Qué es, qué no es, criterio de éxito | Borrador |
-| [02_requisitos_funcionales](02_requisitos_funcionales.md) | Qué debe hacer el juego | Solo requisitos del encargo |
-| [03_requisitos_tecnicos](03_requisitos_tecnicos.md) | Plataforma y restricciones | Aprobado; falta alojamiento |
+| [02_requisitos_funcionales](02_requisitos_funcionales.md) | Qué debe hacer el juego | Aprobado y priorizado |
+| [03_requisitos_tecnicos](03_requisitos_tecnicos.md) | Plataforma y restricciones | Aprobado |
 | [04_diseno_del_mundo](04_diseno_del_mundo.md) | Límites, zonas, niveles de fidelidad | Aprobado; falta trazar límites |
 | [05_documentacion_geografica](05_documentacion_geografica.md) | Qué sabemos de Montequinto, con datos | Primer sondeo |
 | [06_fuentes_de_datos_y_assets](06_fuentes_de_datos_y_assets.md) | Fuentes, licencias, accesibilidad | Primer sondeo |
