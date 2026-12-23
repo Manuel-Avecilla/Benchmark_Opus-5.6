@@ -2,7 +2,7 @@
 
 | Bloque | Tema | Estado |
 |---|---|---|
-| 1 | Mapa: extensión, prioridades y fidelidad | Enviado |
+| 1 | Mapa: extensión, prioridades y fidelidad | En curso: respondida 1 de 10 |
 | 2 | Jugabilidad | Pendiente |
 | 3 | Gráficos y dirección artística | Pendiente |
 | 4 | Rendimiento y plataforma | Pendiente |
@@ -23,4 +23,9 @@
 10. **Nombres reales.** ¿Comercios y colegios con nombre real, parodiados al estilo GTA, o mixto?
 
 ### Respuestas
-_A la espera._
+1. **Extensión: A, núcleo urbano completo** (Montequinto, Condequinto y Olivar de Quintos).
+
+Preguntas 2 a 10: a la espera.
+
+### Aclaración derivada
+- 1b. ¿Residencial Sevilla-Golf (noreste, junto al campo de golf) queda dentro o fuera?

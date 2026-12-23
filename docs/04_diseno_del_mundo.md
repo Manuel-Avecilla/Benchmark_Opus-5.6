@@ -1,6 +1,7 @@
 # Diseño del mundo
 
-Pendiente del bloque 1. Propuesta de partida, **no aprobada**:
+## Niveles de fidelidad
+Propuesta, **no aprobada** (preguntas 3 a 5):
 
 | Nivel | Se aplica a | Tratamiento |
 |---|---|---|
@@ -10,4 +11,9 @@ Pendiente del bloque 1. Propuesta de partida, **no aprobada**:
 
 En los tres niveles la posición y la forma en planta son reales. Lo que varía es el detalle, nunca la geografía.
 
-Abierto: límites, cierre del mundo, relieve, época, metro.
+## Extensión (aprobada, D-005)
+- **Dentro:** Montequinto, Condequinto y Olivar de Quintos.
+- **Fuera como zona jugable:** Universidad Pablo de Olavide, campo de golf y polígono Fuentequintillo. Que se vean o no como fondo depende de la pregunta 2.
+- **Por aclarar:** Residencial Sevilla-Golf y el trazado exacto del límite, que se dibujará sobre cartografía y se someterá a validación.
+
+Abierto: cierre del mundo, relieve, época, metro.
