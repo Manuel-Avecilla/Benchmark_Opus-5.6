@@ -5,8 +5,8 @@
 | 1 | Mapa: extensión, prioridades y fidelidad | Completado |
 | 2 | Jugabilidad | Completado |
 | 3 | Gráficos y dirección artística | Completado |
-| 4 | Rendimiento y plataforma | En curso |
-| 5 | Experiencia de usuario y sonido | Pendiente |
+| 4 | Rendimiento y plataforma | Completado |
+| 5 | Experiencia de usuario y sonido | En curso |
 | 6 | Alcance, publicación y prioridades finales | Pendiente |
 
 ## Bloque 1 — Mapa
@@ -69,3 +69,14 @@
 | Clima | Siempre despejado |
 | Assets | Mixto: edificios y calles generados; vehículos, personajes y mobiliario de bibliotecas libres adaptados |
 | Qué se conserva antes | Detalle de edificios |
+
+**Aclaración:** bruma ligera lejana en lugar de niebla cercana, para ver varias manzanas y los bloques altos.
+
+## Bloque 4 — Rendimiento y plataforma
+| Tema | Respuesta |
+|---|---|
+| Dispositivos | Solo ordenador |
+| Equipo mínimo | Portátil con gráfica integrada de los últimos 5 años y 8 GB de RAM |
+| Fluidez a 1080p | Objetivo 60 FPS, mínimo 30 en zonas densas; resolución interna adaptable |
+| Navegadores | Chrome, Edge y Firefox recientes; Safari sin garantía |
+| Descarga inicial | Hasta 30 MB; el resto, al moverse |

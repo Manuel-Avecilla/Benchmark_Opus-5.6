@@ -17,3 +17,5 @@
 | D-013 | Exploración pura con gamberrismo, sin policía, armas, interiores ni guardado | Usuario, bloque 2 | Aprobada |
 | D-014 | Coches primero; motos y bicicleta después, en la misma versión | Usuario | Aprobada |
 | D-015 | GTA III puro con luz de Sevilla, siempre de día y despejado; assets mixtos | Usuario, bloque 3 | Aprobada |
+| D-016 | Objetivos de plataforma y rendimiento del bloque 4 | Usuario, bloque 4 | Aprobada |
+| D-017 | Bruma ligera lejana en vez de niebla cercana | Usuario | Aprobada |

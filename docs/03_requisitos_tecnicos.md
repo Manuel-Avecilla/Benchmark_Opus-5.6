@@ -7,5 +7,12 @@
 - Herramientas gratuitas y abiertas cuando sean viables; licencias comprobadas.
 - El mapa no se carga completo de forma ineficiente.
 
-## Abiertos (bloque 4)
-Navegadores, resolución, FPS, equipo mínimo, móvil sí/no, peso máximo de descarga, alojamiento.
+## Aprobados en el bloque 4 (D-016)
+- **Dispositivos:** ordenador con teclado y ratón. Sin móvil.
+- **Navegadores:** Chrome, Edge y Firefox recientes. Safari, sin garantía.
+- **Equipo mínimo:** gráfica integrada de los últimos 5 años, 8 GB de RAM.
+- **Fluidez a 1080p:** objetivo 60 FPS, nunca por debajo de 30 en zonas densas. Se permite bajar la resolución interna.
+- **Descarga inicial:** máximo 30 MB; el resto del mapa se carga al moverse.
+
+## Abierto
+Alojamiento (bloque 6).

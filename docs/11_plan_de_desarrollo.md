@@ -3,7 +3,7 @@
 | Etapa | Estado |
 |---|---|
 | Estructura de documentación y visión | Hecho |
-| Entrevista (6 bloques) | En curso: bloques 1 a 3 completados |
+| Entrevista (6 bloques) | En curso: bloques 1 a 4 completados |
 | Investigación técnica y geográfica | Solo sondeo inicial |
 | Propuesta y plan detallado | Pendiente |
 | **Aprobación del usuario** | **Puerta obligatoria** |

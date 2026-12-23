@@ -11,3 +11,4 @@
 | R7 | Datos desactualizados | Medio | Contrastar fuentes y fechas entre sí |
 | R8 | Nadie con conocimiento local revisará el mapa | Alto: el parecido es el objetivo principal | Comprobación automática y comparación con imágenes abiertas |
 | R9 | Tres familias de vehículo multiplican física, animación y pruebas | Medio: puede restar tiempo al mapa | Coches primero (D-014) |
+| R10 | El entorno de desarrollo no permite medir FPS en el equipo de referencia | Medio | Contador de FPS integrado y prueba en el equipo del usuario |
