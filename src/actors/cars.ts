@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { clamp, lerp } from "../core/math";
 import { type Finish, Shape, type V3 } from "./shape";
+import { livery } from "./livery";
 import { SPECS } from "./specs";
 
 const PAINT: Finish = [0xffffff, 1, 1], PLASTIC: Finish = [0x25272a, 0, 0.12], BLACK: Finish = [0x0d0e10, 0, 0], RUBBER: Finish = [0x17181a, 0, 0], CHROME: Finish = [0xc6cacc, 0, 1], METAL: Finish = [0x8d9193, 0, 0.5];
@@ -13,8 +14,9 @@ interface Body {
   /** Extremos, si no son los del vehículo: la cabina de un camión acaba antes que él. */ from?: number; to?: number;
   sill: number; /** Altura de la chapa bajo las ventanillas, de delante a atrás. */ line: [number, number][];
   cabin: Cabin; /** Curva en planta y caída del morro y de la zaga. */ bow: number; rake: [number, number]; round?: number;
-  doors: number[]; bumper: Finish; front: "parrilla" | "redondos" | "finos" | "chata" | "autobus"; tail: "vertical" | "ancho" | "redondo" | "bajo";
+  doors: number[]; bumper: Finish; front: "parrilla" | "redondos" | "finos" | "chata" | "autobus" | "doble"; tail: "vertical" | "ancho" | "redondo" | "bajo";
   strip?: boolean; cladding?: boolean; rails?: boolean; spoiler?: boolean; bed?: [number, number]; exhaust?: number;
+  /** Color del techo y del marco del parabrisas, si no es el del vehículo; y rotulación policial. */ crown?: Finish; rotulo?: Parameters<typeof livery>[2];
   extra?: (s: Shape, g: Shape, fine: boolean, L: number, W: number) => void;
 }
 
@@ -29,12 +31,12 @@ const VAN: Body = {
   doors: [-1.62, -0.6, 0.62], bumper: PLASTIC, front: "chata", tail: "vertical", strip: true, exhaust: 0.6,
   extra: (s, _g, fine, _L, W) => { if (fine) { const n = s.size; s.box(0.03, 0.035, 1.75, W / 2 - 0.01, 1.1, 1.3, PLASTIC); s.mirror(n); s.box(0.015, 1.5, 0.02, 0, 1.1, 2.4, BLACK); } },
 };
-const BLUE: Finish = [0x1d4fa3, 0, 0.7];
-/** Rotulación propia y neutra: damero azul en los costados y puente de luces. Los destellos los pone `police.ts`. */
-function livery(s: Shape, fine: boolean, L: number, W: number, roof: number, z: number, y: number, h: number, color: Finish) {
-  s.box(1.12, 0.05, 0.24, 0, roof + 0.02, z, PLASTIC); s.box(0.3, 0.09, 0.2, 0, roof + 0.08, z, PLASTIC); for (const x of [-0.36, 0.36]) s.box(0.4, 0.1, 0.22, x, roof + 0.085, z, [0x2a62c8, 0, 1]);
-  const n = fine ? 16 : 5, d = (2 * L - 0.9) / n;
-  for (const side of [-1, 1]) for (let i = 0; i < n; i++) for (const row of fine ? [0, 1] : [0]) if ((i + row) % 2 === 0) s.box(0.012, fine ? h / 2 : h, d, side * (W / 2 + 0.006), y + (fine ? row * h / 2 : h / 4), -L + 0.45 + d * (i + 0.5), color);
+/** Puente de luces azul. Los destellos los pone `police.ts`. */
+function lightbar(s: Shape, fine: boolean, y: number, z: number) {
+  const BLUE: Finish = [0x2a62c8, 0, 1];
+  s.box(1.26, 0.035, 0.26, 0, y + 0.06, z, PLASTIC); s.box(0.22, 0.09, 0.22, 0, y + 0.12, z, [0xb9c4d2, 0, 1], 0, 0.94);
+  for (const x of [-0.37, 0.37]) { s.box(0.52, 0.1, 0.25, x, y + 0.125, z, BLUE, 0, 0.94); if (fine) for (const k of [-0.13, 0, 0.13]) s.box(0.012, 0.102, 0.256, x + k, y + 0.125, z, [0x173a80, 0, 1], 0, 0.94); }
+  for (const x of [-0.5, 0.5]) s.box(0.06, 0.08, 0.16, x, y + 0.02, z, PLASTIC);
 }
 const BODIES: Record<string, Body> = {
   utilitario: {
@@ -77,8 +79,15 @@ const BODIES: Record<string, Body> = {
     doors: [-0.62, 0.26], bumper: CHROME, front: "redondos", tail: "redondo", exhaust: -0.3,
   },
   furgoneta: VAN,
-  policia: { ...SEDAN, extra: (s, _g, fine, L, W) => livery(s, fine, L, W, 1.45, 0.05, 0.46, 0.14, BLUE) },
-  furgon: { ...VAN, extra: (s, g, fine, L, W) => { VAN.extra!(s, g, fine, L, W); livery(s, fine, L, W, 2.04, -0.75, 0.62, 0.2, [0xe9e7e0, 0, 0.7]); } },
+  // monovolumen compacto: morro corto, parabrisas muy tendido y techo blanco
+  policia: {
+    sill: 0.24, line: [[-2.2, 0.8], [-1.95, 0.89], [-1.18, 1], [0, 1.01], [1.4, 1.05], [2.2, 1.03]], bow: 0.16, rake: [0.12, -0.04], round: 0.17,
+    cabin: { cowl: -1.24, roof: [-0.12, 1.62], back: 2.04, top: 1.6, taper: 0.8, side: [[0.07, 0.165], [0.19, 0.47], [0.495, 0.75], [0.785, 0.9]], rear: true, seats: [0, 0.95] },
+    doors: [-0.8, 0.14, 1], bumper: PAINT, front: "doble", tail: "vertical", exhaust: -0.5, crown: [0xf2f1ec, 0, 1],
+    rotulo: { stripe: [-0.42, 0], top: 0.93, foot: 0.33, text: [0.3, 0.66], size: 0.125, number: -0.87, bonnet: 0.34 },
+    extra: (s, _g, fine) => lightbar(s, fine, 1.61, 0.1),
+  },
+  furgon: { ...VAN, rotulo: { stripe: [-0.4, 0], top: 0.98, foot: 0.36, text: [0.34, 0.72], size: 0.14, number: -0.95, bonnet: 0.36 }, extra: (s, g, fine, L, W) => { VAN.extra!(s, g, fine, L, W); lightbar(s, fine, 2.04, -0.7); } },
   camioneta: {
     sill: 0.38, line: [[-2.52, 0.9], [-2.2, 0.99], [-1.3, 1.06], [0.4, 1.08], [0.55, 1.04], [2.52, 1.04]], bow: 0.1, rake: [0.07, -0.01],
     cabin: { cowl: -1.32, roof: [-0.66, 0.2], back: 0.42, top: 1.7, taper: 0.84, side: [[0.14, 0.62], [0.68, 0.88]], rear: true, inside: 0.38, seats: [-0.42] },
@@ -133,7 +142,7 @@ const at = (line: [number, number][], z: number) => {
  * pasos de rueda, interior y cristales aparte; sin él, el mismo volumen en unos 200 triángulos.
  */
 export function carModel(kind: string, fine: boolean): { body: THREE.BufferGeometry; glass: THREE.BufferGeometry | null } {
-  const spec = SPECS[kind], b = BODIES[kind], c = b.cabin, s = new Shape(), g = new Shape(), W = spec.width, L = spec.length / 2;
+  const spec = SPECS[kind], b = BODIES[kind], CROWN = b.crown ?? PAINT, c = b.cabin, s = new Shape(), g = new Shape(), W = spec.width, L = spec.length / 2;
   const zF = b.from ?? -L, zB = b.to ?? L, mid = (zF + zB) / 2, core: V3 = [0, 0.6, mid], R = spec.wheel + 0.07, round = b.round ?? 0.14;
   const axles = [-spec.axle, spec.axle].filter((z) => z - R > zF && z + R < zB + 0.05);
   // las esquinas se cierran en los últimos 45 cm
@@ -185,6 +194,14 @@ export function carModel(kind: string, fine: boolean): { body: THREE.BufferGeome
   if (b.front === "redondos") {
     s.disc(0.125, W * 0.355, y - 0.13, zF - 0.02, CHROME, "z", -1, fine ? 14 : 8); s.disc(0.1, W * 0.355, y - 0.13, zF - 0.028, LAMP, "z", -1, fine ? 14 : 8);
     if (fine) { s.tube([W * 0.355, y - 0.13, zF + 0.1], [W * 0.355, y - 0.13, zF - 0.02], 0.125, PAINT, 14); s.disc(0.035, W * 0.43, y - 0.3, zF - 0.012, AMBER, "z", -1); patch(-1, 0, 0.42, y - 0.2, y - 0.17, CHROME); if (kind === "descapotable") patch(-1, 0, 0.5, y - 0.27, y - 0.09, PLASTIC, 0.004); }
+  } else if (b.front === "doble") {
+    // faro alargado arriba, óptica principal debajo, dos filetes cromados y toma de aire en el paragolpes
+    patch(-1, 0.48, 0.98, y - 0.085, y - 0.01, LAMP, 0.012); patch(-1, 0, 0.6, low + 0.02, low + 0.19, BLACK, 0.053);
+    if (fine) {
+      patch(-1, 0, 0.5, y - 0.1, y, BLACK); for (const yy of [y - 0.09, y - 0.035]) patch(-1, 0, 0.52, yy, yy + 0.02, CHROME, 0.02); band([zF + 0.004, zF + 0.06, zF + 0.16, zF + 0.27], y - 0.07, y - 0.015, LAMP);
+      patch(-1, 0.52, 0.94, y - 0.27, y - 0.115, PLASTIC, 0.008); patch(-1, 0.55, 0.91, y - 0.26, y - 0.125, LAMP, 0.014); s.disc(0.05, skin(zF, y) * 0.66, y - 0.192, zF - 0.02, CHROME, "z", -1);
+      patch(-1, 0.68, 0.9, low + 0.03, low + 0.14, BLACK, 0.053); s.disc(0.036, skin(zF, low) * 0.79, low + 0.085, zF - 0.06, LAMP, "z", -1); patch(-1, 0.3, 0.44, low + 0.2, low + 0.222, LAMP, 0.055);
+    }
   } else {
     const inner = b.front === "autobus" ? 0.62 : b.front === "chata" ? 0.62 : 0.56;
     if (fine) patch(-1, inner - 0.03, 0.99, lampLow - 0.02, y + 0.015, PLASTIC, 0.004);
@@ -224,18 +241,18 @@ export function carModel(kind: string, fine: boolean): { body: THREE.BufferGeome
     if (!windowed) { cell(0, 1, 0, 1, PAINT, s); return; }
     cell(0, 0.9, T[0], T[1], pane, glass, 0.012); cell(0.9, 1, 0, 1, frame, s); cell(0, 0.9, T[1], 1, frame, s); cell(0, 0.9, 0, T[0], fine ? BLACK : frame, s);
   };
-  face(0, true, PAINT);
+  face(0, true, CROWN);
   if (!c.open) {
     face(1, !!c.rear, PAINT);
     const side = (u0: number, u1: number, t0: number, t1: number, f: Finish, into: Shape, inset = 0) => { const ts = t1 - t0 > 0.5 && fine ? [t0, (t0 + t1) / 2, t1] : [t0, t1]; into.grid([u0, u1].map((u) => ts.map((t) => { const p = shellAt(clamp(u, 0.0001, 0.9999), t, 1, inset); return p; })), f, hub); };
     let last = 0;
     for (const [i, [a, z]] of c.side.entries()) {
-      side(last, a, T[0], T[1], i && a - last < 0.06 ? BLACK : PAINT, s); side(a, z, T[0], T[1], pane, glass, 0.012); last = z;
+      side(last, a, T[0], T[1], i && a - last < 0.06 ? BLACK : i ? PAINT : CROWN, s); side(a, z, T[0], T[1], pane, glass, 0.012); last = z;
     }
-    side(last, 1, T[0], T[1], PAINT, s); side(0, 1, T[1], 1, PAINT, s); side(0, 1, 0, T[0], fine ? BLACK : PAINT, s);
+    side(last, 1, T[0], T[1], PAINT, s); side(0, 1, T[1], 1, CROWN, s); side(0, 1, 0, T[0], fine ? BLACK : PAINT, s);
     const ks = fine ? [0, 0.5, 0.85, 1] : [0, 1], us = fine ? [0, 0.12, 0.5, 0.88, 1] : [0, 1];
     const cap = us.map((u) => ks.map((k): V3 => { const p = shellAt(u === 0 || u === 1 ? u : u, 1, k), e = u === 0 ? 0 : u === 1 ? 0 : 1; return [p[0], roof + 0.05 * (1 - k ** 4) * e, p[2]]; }));
-    s.grid(cap, PAINT, [0, 0, hub[2]]);
+    s.grid(cap, CROWN, [0, 0, hub[2]]);
     if (fine) s.grid([0, 1].map((u) => [0, 1].map((k): V3 => { const p = shellAt(u, 1, k * 0.99); return [p[0], roof - 0.01, p[2]]; })), [0x8b8880, 0, 0], [0, 0, hub[2]], true);
   }
 
@@ -291,7 +308,7 @@ export function carModel(kind: string, fine: boolean): { body: THREE.BufferGeome
       for (let k = 0; k < 7; k++) s.box(0.034, 0.066, 0.004, (-0.15 + k * 0.05 + (k > 3 ? 0.03 : 0)) * end, yy, z + end * 0.008, BLACK);
     };
     // el arco del morro y de la zaga adelanta el centro: la placa se separa lo justo
-    plate(zF - 0.055, -1, low + 0.13);
+    plate(zF - (b.front === "doble" ? 0.085 : 0.055), -1, low + 0.13);
     if (b.to === undefined) plate(zB + (b.tail === "vertical" || kind === "berlina" || kind === "taxi" ? 0.016 : 0.055), 1, b.tail === "vertical" || kind === "berlina" || kind === "taxi" ? tailTop - 0.3 : low + 0.14);
     if (kind !== "autobus") {
       const wheelZ = spec.seat[2] - 0.46, wy = spec.seat[1] + 0.83;
@@ -304,6 +321,11 @@ export function carModel(kind: string, fine: boolean): { body: THREE.BufferGeome
     if (!c.open && kind !== "autobus") s.tube([-W * 0.25, c.top, c.roof[1] - 0.12], [-W * 0.25, c.top + 0.26, c.roof[1] + 0.08], 0.006, BLACK, 4);
     // junta del capó
     if (b.front !== "chata" && b.front !== "autobus") { const z = zF + 0.2; s.grid([-1, -0.5, 0, 0.5, 1].map((k) => [0, 0.012].map((o): V3 => [skin(z, nose) * 0.86 * k, at(b.line, z + o) + [0.032, 0.026, 0.009][Math.abs(k) * 2], z + o])), BLACK, core); }
+  }
+  if (b.rotulo) {
+    // altura del capó en cada punto, igual que la sección de la carrocería
+    const hood = (x: number, z: number) => { const y1 = at(b.line, z), w = skin(z, y1 - 0.045), k = Math.abs(x) / w, crown = clamp(Math.min(z - zF, zB - z) / 0.2, 0, 1); return y1 + (k < 0.5 ? lerp(0.026, 0.018, k * 2) : lerp(0.018, 0, (k - 0.5) / 0.42)) * crown; };
+    livery(s, { skin, hood, fine, nose: zF, tail: zB }, b.rotulo);
   }
   // curva en planta y caída del frontal y de la zaga
   const shape = (x: number, yy: number, z: number) => {

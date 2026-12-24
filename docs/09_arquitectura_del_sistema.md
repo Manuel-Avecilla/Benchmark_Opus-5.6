@@ -32,6 +32,7 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 | `ui/` | Estilos, marcadores en pantalla (`hud.ts`), radar y mapa |
 | `actors/specs.ts` | Ficha de cada vehículo y qué aparece en cada sitio |
 | `actors/shape.ts`, `cars.ts`, `bikes.ts` | Modelos de vehículos generados por código, de cerca y de lejos |
+| `actors/livery.ts` | Rotulación de los vehículos de policía, letra incluida |
 | `actors/weapons.ts`, `combat.ts` | Ficha y modelo de cada arma; disparos, proyectiles, incendios y explosiones |
 | `actors/effects.ts`, `smoke.ts` | Fuego, chispas, restos, marcas y humo |
 | `actors/police.ts` | Estrellas, refuerzos, rutas por las calles y persecución en coche |

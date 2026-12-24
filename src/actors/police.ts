@@ -271,7 +271,7 @@ export class Police {
       const van = c.kind === "furgon", beat = (this.clock * 2.6 + c.paint * 0.13) % 1, side = beat < 0.5 ? -0.36 : 0.36, on = beat % 0.25 < 0.16;
       this.m.compose(this.p.set(c.x, c.y + c.hop, c.z), this.q.setFromEuler(this.e.set(c.pitch, c.heading, c.roll + c.lean)), this.s.set(1, 1, 1));
       this.spill.setMatrixAt(n, this.m);
-      this.p.set(side, van ? 2.14 : 1.55, van ? -0.75 : 0.05).applyMatrix4(this.m);
+      this.p.set(side, van ? 2.17 : 1.74, van ? -0.7 : 0.1).applyMatrix4(this.m);
       this.lamps.setMatrixAt(n++, this.m.compose(this.p, this.q, this.s.setScalar(on ? 1 : 0.01)));
     }
     for (const m of [this.lamps, this.spill]) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; }

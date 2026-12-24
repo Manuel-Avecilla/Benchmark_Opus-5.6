@@ -84,3 +84,4 @@
 | D-080 | Los choques al volante no quitan salud | Conducir a lo loco es parte del juego; el coche ya sufre el daño | Tomada |
 | D-081 | Se dibuja una posición intermedia entre dos pasos de la física | En pantallas que no van a 60 Hz se repetían o saltaban posiciones | Tomada |
 | D-082 | Los sonidos nuevos también se sintetizan | Ni descargas ni licencias que comprobar | Tomada |
+| D-083 | El coche patrulla es una parodia del de la Policía Nacional: «Polisía Nasional», con una naranja en vez de escudo y sin marca | Petición del usuario, con foto de referencia; el escudo oficial y el logotipo no se copian | Tomada |
