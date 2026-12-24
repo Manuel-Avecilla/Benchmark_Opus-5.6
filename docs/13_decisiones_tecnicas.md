@@ -78,3 +78,4 @@
 | D-074 | Los polígonos de suelo se vuelcan al ráster de mayor a menor contorno | El hueco de un anillo de asfalto borraba el aparcamiento interior y salía hierba seca encima | Tomada |
 | D-075 | Marquesinas con el lado largo paralelo a la calle, el panel detrás y abiertas hacia la calzada; comprobado en `npm test` | Es como están en la realidad; antes salían giradas | Tomada |
 | D-076 | La galería se dibuja a partir de escenas posadas en el propio juego | Los sitios que se ven son los del mapa, y se puede regenerar cuando este mejore | Tomada |
+| D-077 | La intro abre con la lámina 1 y alterna las del usuario y las de la galería, barajadas en cada visita | En 30 s solo caben cinco: en orden fijo, las nuevas no se verían nunca | Tomada |

@@ -26,7 +26,7 @@ Conclusión: **descartado como fuente de geometría.**
 Las capturas aportadas por el usuario se usaron como referencia visual (plantas, colores, tipos de fachada), sin calcar ni redistribuir. Ver documento 05.
 
 ## Assets candidatos
-**Intro (`public/intro/`):** música y nueve láminas aportadas por el usuario; las láminas están hechas con IA (Gemini) a partir de capturas del juego. Convertidas a MP3 (1,2 MB) y WebP (1,8 MB en total).
+**Intro (`public/intro/`):** música y nueve láminas aportadas por el usuario; las láminas están hechas con IA (Gemini) a partir de capturas del juego. Convertidas a MP3 (1,2 MB) y WebP (1,8 MB en total). Las láminas 10 a 19 son las de `docs/galeria/`, dibujadas a partir del propio juego.
 
 **Tipografías (`public/fonts/`):** Bowlby One y Barlow Condensed, SIL Open Font License 1.1, con su licencia al lado. Pricedown, la letra asociada a GTA, no es de licencia abierta y no se usa. **Iconos:** SVG propios. **Vehículos y personas:** modelos propios generados por código.
 
