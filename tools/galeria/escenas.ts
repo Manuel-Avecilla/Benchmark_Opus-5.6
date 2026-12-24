@@ -142,7 +142,7 @@ export function shoot(game: any, name: string, width: number, height: number) {
     combat.index = (window as any).WEAPONS.findIndex((w: any) => w.id === shot.gun);
     const draw = combat.draw;
     // el arma se coloca en la mano recién dibujada: primero la persona, después el arma
-    combat.draw = (h: any) => { humans.draw(armed.x, g.ground(armed.x, armed.z), armed.z, armed.a, armed.look, "walk", armed.phase, armed.go, 0, { grip: "two", aim: 0, pitch: 0, kick: 0, swing: 0, reload: false }); draw.call(combat, h, { heading: armed.a, low: 0 }, true); people.splice(people.indexOf(armed), 1); combat.draw = draw; };
+    combat.draw = (h: any) => { humans.draw(armed.x, g.ground(armed.x, armed.z), armed.z, armed.a, armed.look, "walk", armed.phase, armed.go, 0, { grip: "two", aim: 0, pitch: 0, kick: 0, swing: 0, reload: 0 }); draw.call(combat, h, { heading: armed.a, low: 0 }, true); people.splice(people.indexOf(armed), 1); combat.draw = draw; };
   }
   game.draw();
   const color = png(renderer.domElement);

@@ -6,9 +6,10 @@ Montequinto (Dos Hermanas, Sevilla) en 3D y en el navegador, con el aire de los 
 
 ## Qué hay
 - **El barrio:** calles, edificios, parques, comercios y mobiliario en su sitio, a escala real.
-- **Diecisiete vehículos**, todos conducibles: coches, motos, autobús, camión, bicicleta y patinete, con abolladuras, fuego y explosiones.
-- **Vida en la calle:** tráfico, peatones que pasean, se sientan o sacan al perro, y ciclo de día y noche.
+- **Diecinueve vehículos**, todos conducibles: coches, motos, autobús, camión, patrullas, bicicleta y patinete, cada uno con su motor y su claxon, y con abolladuras, fuego y explosiones.
+- **Vida en la calle:** tráfico, peatones que pasean, se sientan o sacan al perro, palomas y ciclo de día y noche. Algunos vecinos se defienden si les pegas.
 - **Armas:** ocho, en una rueda de selección.
+- **Policía:** de una a cinco estrellas de búsqueda. Si te eliminan, vuelves junto a un centro de salud.
 - Mundo abierto para explorar, sin misiones. Todo funciona en el navegador, sin servidor ni cuentas.
 
 | | |
@@ -46,7 +47,7 @@ Abre la dirección que aparece en la terminal.
 
 ## Desarrollo
 - `npm run build`: comprueba tipos y genera `dist/`.
-- `npm test`: prueba automática en Chromium; antes hay que ejecutar `npm run build` y tener Playwright instalado.
+- `npm test`: pruebas automáticas en Chromium; antes hay que ejecutar `npm run build` y tener Playwright instalado.
 - Regenerar el mapa (opcional, `public/world/` ya está incluido): `pip install -r tools/requirements.txt`, `python3 tools/fetch.py`, `python3 tools/build.py`, `python3 tools/verify.py`.
 - Regenerar las láminas (opcional): `node tools/galeria/capturar.mjs carpeta` y `python3 tools/galeria/entintar.py carpeta docs/galeria`.
 

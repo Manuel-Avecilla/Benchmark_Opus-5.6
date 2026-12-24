@@ -40,7 +40,7 @@ export class MapView {
     g.fill("evenodd");
   }
 
-  drawRadar(x: number, z: number, yaw: number, marker: number, driving: boolean) {
+  drawRadar(x: number, z: number, yaw: number, marker: number, driving: boolean, marks: { x: number; z: number }[] = []) {
     const g = this.radar, R = 100, scale = driving ? 0.62 : 0.95, { info } = this.world;
     // el lienzo tiene el doble de puntos que las unidades en que se dibuja
     g.setTransform(2, 0, 0, 2, 0, 0);
@@ -49,6 +49,8 @@ export class MapView {
     g.fillStyle = OUTSIDE; g.fillRect(0, 0, 200, 200);
     g.translate(R, R); g.rotate(yaw); g.scale(scale, scale); g.translate(-x, -z);
     g.drawImage(this.plan, info.west, info.north, info.size[0], info.size[1]);
+    // la policía, en azul; la que queda fuera, en el borde
+    for (const m of marks) { const dx = m.x - x, dz = m.z - z, k = Math.min(1, 92 / scale / (Math.hypot(dx, dz) || 1)); g.beginPath(); g.arc(x + dx * k, z + dz * k, 5.5 / scale, 0, 7); g.fillStyle = "#2f6fe0"; g.strokeStyle = "#000"; g.lineWidth = 2.5 / scale; g.fill(); g.stroke(); }
     g.restore();
     lettering(g, "N", R + Math.sin(yaw) * 84, R - Math.cos(yaw) * 84, `400 17px ${DISPLAY}`, "#fff");
     g.save(); g.translate(R, R); g.rotate(marker); this.arrow(g, 9); g.restore();

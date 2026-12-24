@@ -33,7 +33,7 @@ Las fases 3 y 4 son independientes entre sí. Recortables, en orden: bicicleta, 
 | 3. Jugar | Hecha | Ajustar el tacto con pruebas del usuario |
 | 4. Aspecto | Hecha: cerramientos, tejados, aceras, estilos de fachada, especies de árbol, mobiliario y ciclo de día y noche | Validar los parques vallados (`tools/parks.json`) y ajustes tras la revisión del usuario |
 | 5. Centro y emblemáticos | En curso | Hechos los emblemáticos, las promociones y 45 edificios singulares; quedan los chalés sueltos y Residencial Sevilla-Golf |
-| 6. Vida | Hecha: tráfico, peatones, motos, bicicleta, abolladuras, humo y sonido | Ajustes tras la prueba del usuario |
+| 6. Vida | Hecha: tráfico, peatones, motos, bicicleta, abolladuras, humo, sonido, pájaros, policía y salud | Ajustes tras la prueba del usuario |
 | 7. Cierre | **Sin empezar** | FPS en equipo real, sonido y Firefox |
 
-Comprobado con `tools/verify.py` y `npm test` (39 comprobaciones).
+Comprobado con `tools/verify.py` y `npm test` (60 comprobaciones).

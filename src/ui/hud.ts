@@ -10,9 +10,22 @@ const HEALTH = ["#fff", "#f2d27a", "#f29a3a", "#e2452c"];
 
 /** Marcadores en pantalla: solo lo que hace falta en cada momento. */
 export class Hud {
+  private red = 0;
   private place = ""; private shown = 0; private named = 0; private locate = 0;
 
-  reset() { this.place = ""; this.shown = this.named = this.locate = 0; }
+  reset() { this.place = ""; this.shown = this.named = this.locate = this.red = 0; this.over(false); }
+  /** Un golpe tiñe de rojo los bordes. */
+  hurt(amount: number) { this.red = Math.min(1, Math.max(this.red, 0.2 + amount / 30)); }
+  /** Pantalla de eliminado. */
+  over(on: boolean) { $("over").classList.toggle("on", on); }
+  /** Salud y estrellas de búsqueda. */
+  alive(dt: number, hp: number, stars: number, searching: boolean) {
+    this.red = Math.max(hp < 25 && hp > 0 ? 0.35 : 0, this.red - dt * 1.4);
+    $("hurt").style.opacity = this.red.toFixed(2);
+    write($("health").lastElementChild!, String(Math.ceil(hp))); $("health").classList.toggle("low", hp < 25);
+    $("stars").hidden = !stars; $("stars").classList.toggle("search", searching);
+    [...$("stars").children].forEach((s, i) => s.classList.toggle("on", i < stars));
+  }
   /** Al subir se anuncia el modelo. */
   boarded(v: Vehicle) { $("car").textContent = v.spec.name; this.named = 3.5; }
 

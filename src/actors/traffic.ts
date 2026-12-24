@@ -4,8 +4,9 @@ import { Surface } from "../world/data";
 import type { World } from "../world/world";
 import { Parked, type Slot } from "./parked";
 import { Dogs } from "./dogs";
-import { cadence, type Humans, type Look, type Pose, randomLook } from "./humans";
-import { atKerb, LARGE, onRoad, SPECS } from "./specs";
+import { copLook, type Foe } from "./foes";
+import { cadence, flinch, glance, type Hold, type Humans, type Look, type Pose, randomLook } from "./humans";
+import { atKerb, LARGE, onRoad, PATROL, SPECS } from "./specs";
 import { crash, type Vehicle, Vehicle as Car } from "./vehicle";
 
 const CARS = 14, PEOPLE = 20, SEATED = 7, FAR = 230, WAKE = 16;
@@ -13,13 +14,14 @@ const SPEED: Record<string, number> = { motorway: 24, trunk: 20, primary: 15, se
 const WIDE = /^(primary|secondary|tertiary)$/;
 const NO_PARKING = /motorway|trunk|primary|secondary|tertiary|_link/;
 
-interface Driver { car: Vehicle; e: Street; dir: number; s: number; stuck: number; route: () => number; /** Segundos que le quedan de huida. */ fear: number }
-export interface Person { hp: number; /** Segundos desde que cayó abatido. */ dead: number; vy: number; /** Huida: segundos que quedan y de dónde. */ fear: number; fx: number; fz: number; x: number; z: number; y: number; a: number; e: Street; dir: number; side: number; s: number; look: Look; phase: number; v: number; down: number; /** Velocidad y caída que se ven, suavizadas. */ go: number; low: number; vx: number; vz: number; /** Banco en el que está sentada. */ seat?: number; /** Semilla de su perro. */ dog?: number }
+export interface Driver { /** Solo las patrullas. */ cop?: ReturnType<typeof patrolState>; honk?: number; car: Vehicle; e: Street; dir: number; s: number; stuck: number; route: () => number; /** Segundos que le quedan de huida. */ fear: number }
+export interface Person { hp: number; /** Segundos desde que cayó abatido. */ dead: number; vy: number; /** Huida: segundos que quedan y de dónde. */ fear: number; fx: number; fz: number; x: number; z: number; y: number; a: number; e: Street; dir: number; side: number; s: number; look: Look; phase: number; v: number; down: number; /** Velocidad y caída que se ven, suavizadas. */ go: number; low: number; vx: number; vz: number; /** Banco en el que está sentada. */ seat?: number; /** Semilla de su perro. */ dog?: number; /** Se enfrenta al jugador. */ foe?: Foe; /** Segundos parado mirando alrededor. */ pause?: number; /** Va hablando por teléfono. */ phone?: boolean }
+const CALL: Hold = { grip: "phone", aim: 0, pitch: 0, kick: 0, swing: 0, reload: 0 };
 
 /** Vida en la calle: coches aparcados, tráfico y peatones, solo alrededor del jugador. */
 export class Traffic {
   readonly cars: Vehicle[] = [];
-  private drivers: Driver[] = [];
+  drivers: Driver[] = [];
   people: Person[] = [];
   private parkedEdges = new Map<number, Vehicle[]>();
   /** Coches de relleno, y los que ahora mismo son vehículos por estar cerca. */
@@ -31,6 +33,13 @@ export class Traffic {
   private timer = 0;
   playerY = 0;
   onHit: (force: number) => void = () => {};
+  /** El jugador atropella a alguien; alguien se queja de un golpe; un conductor pita. */
+  onRun: (p: Person) => void = () => {}; onPain: (p: Person) => void = () => {}; onHonk: (v: Vehicle) => void = () => {};
+  /** Lo que hacen quienes se enfrentan al jugador y las patrullas en persecución: lo pone cada cual. */
+  mind: (p: Person, dt: number) => void = () => {}; armed: (p: Person, h: Humans) => void = () => {}; foeHold: (p: Person) => Hold = () => CALL;
+  chase: ((d: Driver, dt: number) => void) | null = null;
+  /** Quien ve al jugador cerca lo mira. */
+  watch: { x: number; z: number } | null = null;
 
   constructor(private world: World) { this.parked = new Parked(world.info.cars, world.terrain); this.benches = world.info.extras.filter((p) => p[0] === "banco").map((p) => ({ x: p[1] / 10, z: p[2] / 10, a: p[3] })); }
 
@@ -43,13 +52,15 @@ export class Traffic {
     const d = this.drivers[i], look = car.driver ?? randomLook(1);
     this.drivers.splice(i, 1);
     car.driver = null;
+    if (car.mate) { this.drop(car, car.mate, d, 1); car.mate = null; }
     return this.drop(car, look, d);
   }
 
   /** Deja a alguien en el suelo junto a la puerta. */
-  private drop(car: Vehicle, look: Look, at?: { e: Street; dir: number; s: number }) {
+  drop(car: Vehicle, look: Look, at?: { e: Street; dir: number; s: number }, side = -1, back = 0) {
     const near = at ? null : this.world.streets.nearest(car.x, car.z, 200), out = car.spec.width / 2 + 0.6, e = at?.e ?? near?.e ?? this.world.streets.edges[0];
-    return this.spawn({ x: car.x + car.fz * out, z: car.z - car.fx * out, y: car.y, a: car.heading, e, dir: at?.dir ?? 1, side: -1, s: at?.s ?? near?.s ?? 0, look, v: 1.3, down: 2.2, low: 0.4, vx: car.fz * 1.5, vz: -car.fx * 1.5 });
+    const k = -side;
+    return this.spawn({ x: car.x + car.fz * out * k - car.fx * back, z: car.z - car.fx * out * k - car.fz * back, y: car.y, a: car.heading, e, dir: at?.dir ?? 1, side: -1, s: at?.s ?? near?.s ?? 0, look, v: 1.3, down: 2.2, low: 0.4, vx: car.fz * 1.5 * k, vz: -car.fx * 1.5 * k });
   }
 
   spawn(p: Pick<Person, "x" | "y" | "z" | "a" | "e" | "dir" | "side" | "s" | "look" | "v"> & Partial<Person>) {
@@ -72,12 +83,13 @@ export class Traffic {
   /** Abandona el vehículo a la carrera. */
   flee(car: Vehicle) {
     const p = car.driver && this.eject(car);
-    if (p) { p.down = 0.7; p.fear = 10; p.fx = car.x; p.fz = car.z; }
+    if (p) { p.down = 0.7; p.fear = p.foe ? 0 : 10; p.fx = car.x; p.fz = car.z; }
   }
 
   wound(p: Person, damage: number, vx: number, vz: number, vy = 0) {
     if (p.dead) return;
-    p.hp -= damage; p.seat = undefined;
+    p.hp -= damage; p.seat = undefined; p.pause = 0; p.phone = false;
+    flinch(p.look, 0.4 + damage / 60); this.onPain(p);
     p.fear = 10; p.fx = p.x - vx; p.fz = p.z - vz;
     if (p.hp <= 0) p.dead = 0.01;
     if (p.dead || vy > 0.5 || damage > 40) { p.vx = vx; p.vz = vz; p.vy = vy; p.down = Math.max(p.down, 2.2); }
@@ -111,13 +123,13 @@ export class Traffic {
   update(dt: number, px: number, pz: number, focus: Vehicle | null, look: { x: number; z: number }) {
     this.wake(px, pz, focus);
     if ((this.timer -= dt) <= 0) { this.timer = 0.4; this.populate(px, pz, focus, look); }
-    for (const d of this.drivers) this.drive(d, dt, px, pz, focus);
+    for (const d of [...this.drivers]) if (d.cop && this.chase && !d.car.wreck) this.chase(d, dt); else this.drive(d, dt, px, pz, focus);
     // vehículos sin conductor que aún se mueven por un golpe
     for (const v of this.cars) if (!v.driver && v !== focus && (v.speed > 0.05 || v.touched || v.hop > 0)) { v.step(dt, { gas: 0, steer: 0, brake: true }, this.world); v.touched = false; }
     for (const v of this.cars) v.fly(dt);
     const active = this.cars.filter((v) => v.speed > 0.05 || v === focus);
     for (const a of active) for (const b of this.cars) if (a !== b) crash(a, b);
-    for (const p of this.people) this.walk(p, dt, focus);
+    for (const p of [...this.people]) this.walk(p, dt, focus);
   }
 
   /** Los coches de relleno a menos de WAKE metros pasan a ser vehículos; al alejarse, los que siguen en su plaza vuelven a ser decorado. */
@@ -137,7 +149,7 @@ export class Traffic {
 
   private populate(px: number, pz: number, focus: Vehicle | null, look: { x: number; z: number }) {
     const { streets } = this.world, gone = (x: number, z: number, r = FAR) => Math.hypot(x - px, z - pz) > r;
-    const hidden = (x: number, z: number) => { const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz); return d > 120 || (d > 45 && (dx * look.x + dz * look.z) / d < 0.2); };
+    const hidden = (x: number, z: number) => unseen(x - px, z - pz, look);
     this.drivers = this.drivers.filter((d) => {
       if (!gone(d.car.x, d.car.z) && (d.stuck < 12 || !hidden(d.car.x, d.car.z))) return true;
       this.cars.splice(this.cars.indexOf(d.car), 1);
@@ -158,14 +170,16 @@ export class Traffic {
     const roads = near.filter((e) => SPEED[e.c] && e.len > 12);
     if (!roads.length) return;
     const alive = this.people.filter((p) => !p.dead);
-    for (let k = 0; k < 4 && this.drivers.length < CARS; k++) {
+    for (let k = 0; k < 4 && this.drivers.reduce((n, d) => n + Number(!d.cop), 0) < CARS; k++) {
       const weight = (e: Street) => (NO_PARKING.test(e.c) ? 1 : 0.35), e = roads[Math.floor(this.rnd() * roads.length)];
       if (this.rnd() > weight(e)) continue;
       const dir = e.o || this.rnd() < 0.5 ? 1 : -1, s = this.rnd() * e.len, p = streets.at(e, s);
       if (!hidden(p.x, p.z) || !streets.inside(p.x, p.z) || this.cars.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 10)) continue;
       const seed = Math.floor(this.rnd() * 1e6), car = new Car(onRoad(seed, WIDE.test(e.c)), seed, p.x, p.z, p.a + (dir > 0 ? 0 : Math.PI));
-      car.driver = randomLook(seed); car.parked = false; car.vf = SPEED[e.c] * 0.6;
-      const d: Driver = { car, e, dir, s, stuck: 0, fear: 0, route: random(seed) }, q = streets.at(e, s, dir * this.lane(d));
+      const patrol = PATROL.has(car.kind);
+      if (patrol && this.drivers.some((d) => d.cop)) continue;
+      car.driver = patrol ? copLook(seed) : randomLook(seed); if (patrol) car.mate = copLook(seed + 1); car.parked = false; car.vf = SPEED[e.c] * 0.6;
+      const d: Driver = { car, e, dir, s, stuck: 0, fear: 0, route: random(seed), cop: patrol ? patrolState() : undefined }, q = streets.at(e, s, dir * this.lane(d));
       car.x = q.x; car.z = q.z;
       // en un cruce a dos niveles, los pasos inferiores nacen abajo y el resto arriba
       car.y = e.u ? this.world.terrain.bare(q.x, q.z) : 999;
@@ -179,7 +193,7 @@ export class Traffic {
       const side = this.rnd() < 0.5 ? 1 : -1, s = this.rnd() * e.len, p = streets.at(e, s, side * (e.w / 2 + 1.1));
       const d = Math.hypot(p.x - px, p.z - pz);
       if (d > 110 || (d < 25) || (d < 60 && !hidden(p.x, p.z)) || !streets.inside(p.x, p.z)) continue;
-      this.spawn({ x: p.x, z: p.z, y: this.world.terrain.height(p.x, p.z), a: p.a, e, dir: this.rnd() < 0.5 ? 1 : -1, side, s, look: randomLook(Math.floor(this.rnd() * 1e6)), phase: this.rnd() * 6, v: this.rnd() < 0.1 ? 3.1 : 1 + this.rnd() * 0.7, dog: this.rnd() < 0.18 ? Math.floor(this.rnd() * 100) : undefined });
+      this.spawn({ x: p.x, z: p.z, y: this.world.terrain.height(p.x, p.z), a: p.a, e, dir: this.rnd() < 0.5 ? 1 : -1, side, s, look: randomLook(Math.floor(this.rnd() * 1e6)), phase: this.rnd() * 6, v: this.rnd() < 0.1 ? 3.1 : 1 + this.rnd() * 0.7, dog: this.rnd() < 0.18 ? Math.floor(this.rnd() * 100) : undefined, phone: this.rnd() < 0.1 });
     }
   }
 
@@ -243,6 +257,8 @@ export class Traffic {
     for (const o of this.cars) if (o !== car && (!o.parked || o === focus)) block(o.x, o.z, o.y, o.spec.length / 2 * 0.8);
     for (const p of this.people) if (p.down <= 0) block(p.x, p.z, p.y, 0.5);
     if (!focus) block(px, pz, this.playerY, 0.5);
+    // si el jugador le corta el paso, se impacienta y pita
+    if (car.speed < 0.6 && speed < 1 && !car.spec.pedal && Math.hypot(px - car.x, pz - car.z) < 11 && (d.honk = (d.honk ?? 1.2) - dt) < 0) { d.honk = 2.5 + this.rnd() * 4; this.onHonk(car); }
     d.stuck = car.speed < 0.5 ? d.stuck + dt : Math.max(0, d.stuck - dt * 2);
     const diff = speed - car.vf;
     car.step(dt, { gas: diff > 0.3 ? clamp(diff * 0.4, 0.2, 0.9) : diff < -1.2 && car.vf > 0.6 ? clamp(diff * 0.25, -1, 0) : 0, steer: clamp(-err * 2.4, -1, 1), brake: speed < 0.2 && car.vf < 2 }, this.world);
@@ -268,6 +284,26 @@ export class Traffic {
     d.e = pick.e; d.dir = pick.dir; d.s = pick.dir > 0 ? 0 : pick.e.len;
   }
 
+  /** Vehículos que se echan encima: cierto si lo atropellan; si puede apartarse, hacia dónde. */
+  private dodge(p: Person, focus: Vehicle | null): true | { x: number; z: number } | null {
+    let way: { x: number; z: number } | null = null;
+    for (const c of this.cars) {
+      if (c.speed < 2 || Math.abs(c.y - p.y) > 2) continue;
+      const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
+      if (d > 14) continue;
+      const f = dx * c.fx + dz * c.fz, side = dx * -c.fz + dz * c.fx;
+      if (Math.abs(f) < c.spec.length / 2 + 0.3 && Math.abs(side) < c.radius + 0.3 && c.speed > 3) {
+        // a partir de unos 45 km/h el atropello es mortal
+        this.wound(p, c.speed * 8, c.fx * c.vf * 0.7, c.fz * c.vf * 0.7, c.speed * 0.18); p.down = 3.5 + this.rnd() * 2; c.vf *= 0.93;
+        if (c === focus) { this.onHit(c.speed); this.onRun(p); }
+        return true;
+      }
+      // se aparta si el coche viene hacia él
+      if (f > 0 && f < 3 + c.speed && Math.abs(side) < 2.2) { const k = Math.sign(side) || 1; way = { x: -c.fz * k * 4, z: c.fx * k * 4 }; }
+    }
+    return way;
+  }
+
   private walk(p: Person, dt: number, focus: Vehicle | null) {
     const { streets, terrain, walls } = this.world;
     if (p.dead) p.dead += dt;
@@ -283,6 +319,7 @@ export class Traffic {
       if (p.y <= ground) { p.y = ground; p.vy = 0; p.vx *= 1 - 3 * dt; p.vz *= 1 - 3 * dt; }
       return;
     }
+    if (p.foe) { if (!this.dodge(p, focus)) this.mind(p, dt); return; }
     if (p.seat !== undefined) {
       // se levanta de un salto si se le echa encima un vehículo
       if (p.fear <= 0 && !this.cars.some((c) => c.speed > 2 && Math.hypot(c.x - p.x, c.z - p.z) < 7)) return;
@@ -290,7 +327,9 @@ export class Traffic {
     }
     let tx = 0, tz = 0, v = p.v;
     p.low = damp(p.low, 0, 5, dt);
-    p.s += p.dir * p.v * dt;
+    // a ratos se para a mirar alrededor; el perro también quiere oler
+    if (p.pause && p.fear <= 0) { p.pause = Math.max(0, p.pause - dt); v = 0; } else if (this.rnd() < dt * (p.dog === undefined ? 0.012 : 0.04)) p.pause = 2 + this.rnd() * 4;
+    p.s += p.dir * v * dt;
     if (p.s < 0 || p.s > p.e.len) {
       const node = p.s < 0 ? p.e.a : p.e.b, next = this.world.streets.edges.length ? streets.near(p.x, p.z, 12).filter((e) => (e.a === node || e.b === node) && e !== p.e && !/motorway|trunk|primary/.test(e.c)) : [];
       if (next.length) { const e = next[Math.floor(this.rnd() * next.length)]; p.e = e; p.dir = e.a === node ? 1 : -1; p.s = p.dir > 0 ? 0 : e.len; p.side = p.dir * (this.rnd() < 0.5 ? 1 : -1); }
@@ -307,23 +346,12 @@ export class Traffic {
       if (walls.push({ x: p.x + (tx / 4) * 0.5, z: p.z + (tz / 4) * 0.5 }, 0.3, p.y)) { p.fx = p.x + tz; p.fz = p.z - tx; }
       if (p.fear <= 0.1) { const n = streets.nearest(p.x, p.z, 200); if (n) { p.e = n.e; p.s = n.s; p.side = Math.sign(n.side) || 1; } }
     }
-    for (const c of this.cars) {
-      if (c.speed < 2 || Math.abs(c.y - p.y) > 2) continue;
-      const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz);
-      if (d > 14) continue;
-      const f = dx * c.fx + dz * c.fz, side = dx * -c.fz + dz * c.fx;
-      if (Math.abs(f) < c.spec.length / 2 + 0.3 && Math.abs(side) < c.radius + 0.3 && c.speed > 3) {
-        // a partir de unos 45 km/h el atropello es mortal
-        this.wound(p, c.speed * 8, c.fx * c.vf * 0.7, c.fz * c.vf * 0.7, c.speed * 0.18); p.down = 3.5 + this.rnd() * 2; c.vf *= 0.93;
-        if (c === focus) this.onHit(c.speed);
-        return;
-      }
-      // se aparta si el coche viene hacia él
-      if (f > 0 && f < 3 + c.speed && Math.abs(side) < 2.2) { const k = Math.sign(side) || 1; tx = -c.fz * k * 4; tz = c.fx * k * 4; v = 5.2; }
-    }
-    const l = Math.hypot(tx, tz) || 1;
-    p.a += wrap(Math.atan2(-tx, -tz) - p.a) * Math.min(1, dt * 9);
-    p.go = damp(p.go, l > 0.3 ? v : 0, 7, dt);
+    const jump = this.dodge(p, focus);
+    if (jump === true) return;
+    if (jump) { tx = jump.x; tz = jump.z; v = 5.2; }
+    const l = Math.hypot(tx, tz) || 1, hurry = v > 4;
+    if (v) p.a += wrap(Math.atan2(-tx, -tz) - p.a) * (1 - Math.exp(-(hurry ? 10 : 4.5) * dt));
+    p.go = damp(p.go, l > 0.3 ? v : 0, hurry ? 7 : 3.6, dt);
     p.x += (tx / l) * p.go * dt; p.z += (tz / l) * p.go * dt;
     walls.push(p, 0.3, p.y);
     p.y = terrain.height(p.x, p.z, p.y);
@@ -334,7 +362,9 @@ export class Traffic {
     this.dogs.begin();
     for (const p of this.people) {
       const pose: Pose = p.low > 0.05 ? "fall" : p.seat !== undefined ? "sit" : "walk";
-      h.draw(p.x, p.y, p.z, p.a, p.look, pose, p.phase, pose === "fall" ? p.low : p.go);
+      if (this.watch && !p.dead && Math.hypot(p.x - this.watch.x, p.z - this.watch.z) < 5) glance(p.look, Math.atan2(-(this.watch.x - p.x), -(this.watch.z - p.z)) - p.a);
+      h.draw(p.x, p.y, p.z, p.a, p.look, pose, p.phase, pose === "fall" ? p.low : p.go, 0, pose === "fall" ? undefined : p.foe ? this.foeHold(p) : p.phone && p.fear <= 0 && p.seat === undefined ? CALL : undefined);
+      if (p.foe && pose !== "fall") this.armed(p, h);
       if (p.dog === undefined || p.low > 0.05) continue;
       const c = Math.cos(p.a), s = Math.sin(p.a), x = p.x + c * 0.6 - s * 0.5, z = p.z - s * 0.6 - c * 0.5;
       this.dogs.draw(x, this.world.terrain.height(x, z, p.y), z, p.a, p.phase, p.dog, p.go);
@@ -343,3 +373,8 @@ export class Traffic {
   }
   get counts() { return { cars: this.cars.length, drivers: this.drivers.length, people: this.people.length }; }
 }
+
+/** Patrulla: marcha atrás, atasco e intentos, si lo ve y si puede ir derecha, y esperas. */
+export const patrolState = () => ({ back: 0, jam: 0, tries: 0, see: false, direct: false, check: 0, halt: 0, wait: 0 });
+/** Fuera de la vista del jugador, dado lo que lo separa de él y hacia dónde mira. */
+export function unseen(dx: number, dz: number, look: { x: number; z: number }) { const d = Math.hypot(dx, dz); return d > 120 || (d > 45 && (dx * look.x + dz * look.z) / d < 0.2); }

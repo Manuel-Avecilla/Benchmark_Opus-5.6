@@ -23,6 +23,19 @@ const SEDAN: Body = {
   cabin: { cowl: -0.98, roof: [-0.22, 0.95], back: 1.55, top: 1.43, taper: 0.8, side: [[0.1, 0.45], [0.49, 0.8]], rear: true, seats: [0.05, 0.95] },
   doors: [-0.82, 0.12, 0.98], bumper: PAINT, front: "parrilla", tail: "ancho", strip: true, exhaust: -0.5,
 };
+const VAN: Body = {
+  sill: 0.26, line: [[-2.37, 0.84], [-2.15, 0.98], [-1.72, 1.06], [2.37, 1.06]], bow: 0.12, rake: [0.12, -0.02],
+  cabin: { cowl: -1.75, roof: [-1.02, 2.22], back: 2.33, top: 2.02, taper: 0.9, side: [[0.06, 0.25]], rear: true, inside: -0.35, seats: [-0.72] },
+  doors: [-1.62, -0.6, 0.62], bumper: PLASTIC, front: "chata", tail: "vertical", strip: true, exhaust: 0.6,
+  extra: (s, _g, fine, _L, W) => { if (fine) { const n = s.size; s.box(0.03, 0.035, 1.75, W / 2 - 0.01, 1.1, 1.3, PLASTIC); s.mirror(n); s.box(0.015, 1.5, 0.02, 0, 1.1, 2.4, BLACK); } },
+};
+const BLUE: Finish = [0x1d4fa3, 0, 0.7];
+/** Rotulación propia y neutra: damero azul en los costados y puente de luces. Los destellos los pone `police.ts`. */
+function livery(s: Shape, fine: boolean, L: number, W: number, roof: number, z: number, y: number, h: number, color: Finish) {
+  s.box(1.12, 0.05, 0.24, 0, roof + 0.02, z, PLASTIC); s.box(0.3, 0.09, 0.2, 0, roof + 0.08, z, PLASTIC); for (const x of [-0.36, 0.36]) s.box(0.4, 0.1, 0.22, x, roof + 0.085, z, [0x2a62c8, 0, 1]);
+  const n = fine ? 16 : 5, d = (2 * L - 0.9) / n;
+  for (const side of [-1, 1]) for (let i = 0; i < n; i++) for (const row of fine ? [0, 1] : [0]) if ((i + row) % 2 === 0) s.box(0.012, fine ? h / 2 : h, d, side * (W / 2 + 0.006), y + (fine ? row * h / 2 : h / 4), -L + 0.45 + d * (i + 0.5), color);
+}
 const BODIES: Record<string, Body> = {
   utilitario: {
     sill: 0.23, line: [[-1.87, 0.7], [-1.5, 0.8], [-0.95, 0.9], [0, 0.92], [1.5, 0.98], [1.87, 0.94]], bow: 0.14, rake: [0.12, -0.05],
@@ -63,12 +76,9 @@ const BODIES: Record<string, Body> = {
     cabin: { cowl: -0.82, roof: [-0.42, 0.6], back: 1.1, top: 1.4, taper: 0.82, side: [[0.1, 0.55], [0.6, 0.86]], rear: true, seats: [0.12, 0.72] },
     doors: [-0.62, 0.26], bumper: CHROME, front: "redondos", tail: "redondo", exhaust: -0.3,
   },
-  furgoneta: {
-    sill: 0.26, line: [[-2.37, 0.84], [-2.15, 0.98], [-1.72, 1.06], [2.37, 1.06]], bow: 0.12, rake: [0.12, -0.02],
-    cabin: { cowl: -1.75, roof: [-1.02, 2.22], back: 2.33, top: 2.02, taper: 0.9, side: [[0.06, 0.25]], rear: true, inside: -0.35, seats: [-0.72] },
-    doors: [-1.62, -0.6, 0.62], bumper: PLASTIC, front: "chata", tail: "vertical", strip: true, exhaust: 0.6,
-    extra: (s, _g, fine, _L, W) => { if (fine) { const n = s.size; s.box(0.03, 0.035, 1.75, W / 2 - 0.01, 1.1, 1.3, PLASTIC); s.mirror(n); s.box(0.015, 1.5, 0.02, 0, 1.1, 2.4, BLACK); } },
-  },
+  furgoneta: VAN,
+  policia: { ...SEDAN, extra: (s, _g, fine, L, W) => livery(s, fine, L, W, 1.45, 0.05, 0.46, 0.14, BLUE) },
+  furgon: { ...VAN, extra: (s, g, fine, L, W) => { VAN.extra!(s, g, fine, L, W); livery(s, fine, L, W, 2.04, -0.75, 0.62, 0.2, [0xe9e7e0, 0, 0.7]); } },
   camioneta: {
     sill: 0.38, line: [[-2.52, 0.9], [-2.2, 0.99], [-1.3, 1.06], [0.4, 1.08], [0.55, 1.04], [2.52, 1.04]], bow: 0.1, rake: [0.07, -0.01],
     cabin: { cowl: -1.32, roof: [-0.66, 0.2], back: 0.42, top: 1.7, taper: 0.84, side: [[0.14, 0.62], [0.68, 0.88]], rear: true, inside: 0.38, seats: [-0.42] },

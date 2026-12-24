@@ -24,6 +24,8 @@ export const SPECS: Record<string, Spec> = {
   camioneta: { name: "Cortijo", tall: 1.72, length: 5.05, width: 1.88, wheel: 0.37, axle: 1.55, track: 0.82, power: 8, top: 40, grip: 6, turn: 0.52, mass: 1.8, seat: [-0.4, 0.18, -0.42], lamp: 0.82 },
   camion: { name: "Mudanzas", tall: 3, length: 6.5, width: 2.15, wheel: 0.42, axle: 1.95, track: 0.92, tyre: 0.26, rim: "chapa", power: 5, top: 27, grip: 5, turn: 0.55, mass: 4, seat: [-0.55, 0.5, -2.25], lamp: 0.75, paints: [0xf0efe9, 0x24477a, 0xa8261f, 0x3c6b4a, 0xd9b23a] },
   autobus: { name: "Autobús urbano", tall: 3.05, length: 10.4, width: 2.5, wheel: 0.48, axle: 3, track: 1.1, tyre: 0.28, rim: "chapa", power: 4.2, top: 23, grip: 5, turn: 0.72, mass: 8, seat: [-0.75, 0.55, -4.35], lamp: 0.7, paints: [0xb23a2e] },
+  policia: { name: "Coche patrulla", length: 4.5, width: 1.76, wheel: 0.31, axle: 1.36, track: 0.77, power: 14, top: 54, grip: 9, turn: 0.58, mass: 1.5, seat: [-0.38, -0.04, 0.05], paints: WHITE },
+  furgon: { name: "Furgón policial", tall: 2.05, length: 4.75, width: 1.88, wheel: 0.33, axle: 1.5, track: 0.8, power: 8.5, top: 43, grip: 6.5, turn: 0.54, mass: 2.4, seat: [-0.42, 0.26, -0.72], rim: "chapa", lamp: 0.74, paints: [0x1c2f55] },
   ciclomotor: { name: "Chicharra 49", bike: true, pose: "ride", length: 1.75, width: 0.6, wheel: 0.28, axle: 0.6, track: 0, tyre: 0.075, rim: "radios", power: 5, top: 17, grip: 9, turn: 0.75, mass: 0.35, seat: [0, -0.02, 0.2] },
   escuter: { name: "Paseo 125", bike: true, pose: "ride", length: 1.8, width: 0.66, wheel: 0.24, axle: 0.63, track: 0, tyre: 0.11, rim: "moto", power: 7.5, top: 27, grip: 9, turn: 0.7, mass: 0.4, seat: [0, 0, 0.26], paints: [0xe9e2cc, 0x9fc0c8, 0xb23a2e, 0x2a2c30, 0x5f7f5a] },
   moto: { name: "Azahar 600", bike: true, pose: "ride", length: 2.05, width: 0.65, wheel: 0.31, axle: 0.7, track: 0, tyre: 0.15, rim: "moto", power: 14, top: 58, grip: 9, turn: 0.55, mass: 0.45, seat: [0, 0.03, 0.2], paints: [0xb8201a, 0x1f4f9a, 0x1c1d20, 0xe0a51e, 0x2f7a48] },
@@ -41,10 +43,12 @@ const pick = (mix: Mix, seed: number) => {
 const COMMON: Mix = [["utilitario", 28], ["berlina", 20], ["familiar", 11], ["todocamino", 16], ["furgoneta", 8], ["clasico", 2], ["descapotable", 2], ["deportivo", 3], ["camioneta", 3]];
 const TWO_WHEELS: Mix = [["ciclomotor", 3], ["escuter", 5], ["moto", 3]];
 /** Lo que circula. Autobuses y camiones, solo por calles anchas. */
-const MOVING: Mix = [...COMMON, ["taxi", 6], ...TWO_WHEELS], WIDE: Mix = [...MOVING, ["autobus", 6], ["camion", 6]];
+const MOVING: Mix = [...COMMON, ["taxi", 6], ["policia", 3], ...TWO_WHEELS], WIDE: Mix = [...MOVING, ["autobus", 6], ["camion", 6]];
 
 export const inLot = (seed: number) => pick(COMMON, seed);
 export const atKerb = (seed: number) => pick([...COMMON, ...TWO_WHEELS], seed);
 export const onRoad = (seed: number, wide: boolean) => pick(wide ? WIDE : MOVING, seed);
+/** Vehículos de la policía: llevan agentes, sirena y luces. */
+export const PATROL = new Set(["policia", "furgon"]);
 /** Vehículos que no caben por las calles del barrio. */
 export const LARGE = new Set(["autobus", "camion"]);

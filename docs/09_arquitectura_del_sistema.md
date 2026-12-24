@@ -34,6 +34,11 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 | `actors/shape.ts`, `cars.ts`, `bikes.ts` | Modelos de vehículos generados por código, de cerca y de lejos |
 | `actors/weapons.ts`, `combat.ts` | Ficha y modelo de cada arma; disparos, proyectiles, incendios y explosiones |
 | `actors/effects.ts`, `smoke.ts` | Fuego, chispas, restos, marcas y humo |
+| `actors/police.ts` | Estrellas, refuerzos, rutas por las calles y persecución en coche |
+| `actors/foes.ts` | Quien se enfrenta al jugador a pie: agentes y vecinos que se defienden |
+| `actors/birds.ts` | Palomas y bandada |
+| `core/engine.ts`, `audio.ts` | Voz de cada vehículo; resto de sonidos |
+| `core/blend.ts` | Posiciones intermedias entre dos pasos de la física |
 | `world/lettering.ts` | Carteles de entrada, letras sobre fachada y murales |
 | `ui/wheel.ts` | Rueda de armas |
 | `actors/fleet.ts` | Dibujo de vehículos: detalle, cristales, lejanos y ruedas |
@@ -44,7 +49,7 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 
 **Galería (`tools/galeria/`):** `capturar.mjs` abre el juego, posa cada escena de `escenas.ts` y guarda color y profundidad; `entintar.py` lo convierte en lámina (color plano en sepia y trazo de tinta sacado de la profundidad). Resultado en `docs/galeria/`; la intro usa una copia en WebP (`public/intro/1` a `10`).
 
-La física avanza a pasos fijos de 1/60 s, independientes de los FPS. Todas las texturas y sonidos se generan por código.
+La física avanza a pasos fijos de 1/60 s, independientes de los FPS; cada fotograma se dibuja entre los dos últimos, para que el movimiento sea continuo a cualquier frecuencia de pantalla. Todas las texturas y sonidos se generan por código.
 
 ## Coordenadas
 ETRS89 / UTM 30N (EPSG:25830) con origen local en el centro, 1 unidad = 1 m, sin escalado.

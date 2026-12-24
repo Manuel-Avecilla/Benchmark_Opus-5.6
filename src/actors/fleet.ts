@@ -135,8 +135,9 @@ export class VehicleRenderer {
       if (fine) this.roll(v);
       if ((v.driver ?? v.corpse) && (d < 60 || s.bike)) {
         this.p.set(...s.seat).applyMatrix4(this.m);
-        humans.draw(this.p.x, this.p.y, this.p.z, v.heading, (v.driver ?? v.corpse)!, v.driver ? s.pose ?? "drive" : "slump", v.crank, 0, s.bike ? v.lean : 0);
+        humans.draw(this.p.x, this.p.y, this.p.z, v.heading, (v.driver ?? v.corpse)!, v.driver ? s.pose ?? "drive" : "slump", s.pedal && s.pose === "pedal" ? v.crank : v.steer, Math.abs(v.vf), s.bike ? v.lean : 0);
       }
+      if (v.mate && d < 45) { this.p.set(-s.seat[0], s.seat[1], s.seat[2]).applyMatrix4(this.m); humans.draw(this.p.x, this.p.y, this.p.z, v.heading, v.mate, "seat"); }
     }
     for (const b of all) b.end();
     this.dents.needsUpdate = true;

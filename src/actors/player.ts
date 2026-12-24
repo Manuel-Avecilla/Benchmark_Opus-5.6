@@ -1,6 +1,6 @@
 import { damp, dampAngle } from "../core/math";
 import type { World } from "../world/world";
-import { cadence, type Look } from "./humans";
+import { cadence, flinch, type Look } from "./humans";
 
 /** Protagonista: hombre con cazadora ocre, original del juego. */
 export const HERO: Look = { skin: 0xc98f66, hair: 0x20160f, top: 0x8a5a24, legs: 0x2b3448, shoes: 0x4a2f1d, tall: 1.02 };
@@ -12,6 +12,11 @@ export class Player {
   grounded = true;
   /** Segundos que le quedan en el suelo tras una explosión, y cuánto se le ve caído. */
   down = 0; low = 0;
+  /** Salud de 0 a 100: sin golpes durante unos segundos, se recupera. `dead` cuenta los segundos desde que cae. */
+  hp = 100; dead = 0; unhurt = 9;
+  /** Segundos sin poder recibir daño, y de dónde vino el último. */
+  safe = 0; from = 0;
+  onHurt: (amount: number) => void = () => {};
   private vx = 0; private vz = 0;
 
   place(x: number, z: number, heading: number, world: World, y = -Infinity) {
@@ -20,11 +25,23 @@ export class Player {
     this.y = world.terrain.height(this.x, this.z, y);
   }
 
-  /** Una explosión lo tira al suelo; se levanta solo. */
+  heal() { this.hp = 100; this.dead = this.down = this.low = 0; this.unhurt = 9; this.safe = 1; }
+  /** Paso del tiempo para la salud, también al volante. */
+  rest(dt: number) { this.safe -= dt; this.unhurt += dt; if (this.dead) this.dead += dt; else if (this.unhurt > 7) this.hp = Math.min(100, this.hp + 9 * dt); }
+  /** Recibe daño desde un punto. */
+  hurt(amount: number, x = this.x, z = this.z) {
+    if (this.dead || this.safe > 0) return;
+    this.hp = Math.max(0, this.hp - amount); this.unhurt = 0; this.from = Math.atan2(-(x - this.x), -(z - this.z));
+    flinch(HERO, Math.min(1, 0.35 + amount / 25)); this.onHurt(amount);
+    if (this.hp <= 0) { this.dead = 0.001; this.speed = 0; if (this.down <= 0) { const d = Math.hypot(this.x - x, this.z - z) || 1; this.vx = ((this.x - x) / d) * 1.6; this.vz = ((this.z - z) / d) * 1.6; this.vy = 0; } }
+  }
+  /** Una explosión lo tira al suelo; se levanta solo, si sigue vivo. */
   knock(vx: number, vz: number, vy: number) { this.vx = vx; this.vz = vz; this.vy = vy; this.down = 1.9; this.speed = 0; this.grounded = false; }
 
   /** `mx`, `mz`: dirección deseada en el mundo, ya relativa a la cámara. Con `face`, camina sin dejar de mirar a ese rumbo. */
   step(dt: number, mx: number, mz: number, run: boolean, jump: boolean, world: World, face?: number) {
+    this.rest(dt);
+    if (this.dead) this.down = 1;
     this.low = damp(this.low, this.down > 0.45 ? 1 : 0, this.down > 0.45 ? 10 : 5, dt);
     if (this.down > 0) {
       this.down -= dt; this.vy -= 13 * dt;

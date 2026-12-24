@@ -79,3 +79,8 @@
 | D-075 | Marquesinas con el lado largo paralelo a la calle, el panel detrás y abiertas hacia la calzada; comprobado en `npm test` | Es como están en la realidad; antes salían giradas | Tomada |
 | D-076 | La galería se dibuja a partir de escenas posadas en el propio juego | Los sitios que se ven son los del mapa, y se puede regenerar cuando este mejore | Tomada |
 | D-077 | La intro usa solo las diez láminas de la galería: abre la del cartel y el resto se baraja en cada visita | Petición del usuario; en 30 s solo caben cinco y en orden fijo algunas no se verían nunca | Tomada |
+| D-078 | Policía de una a cinco estrellas, con patrullas que recorren las calles reales y sin detención | Petición del usuario; sustituye a «sin policía» de D-013 | Tomada |
+| D-079 | El jugador tiene salud y puede morir; reaparece junto al centro de salud o médico más próximo del mapa | Petición del usuario; los centros salen de los datos, no se inventan | Tomada |
+| D-080 | Los choques al volante no quitan salud | Conducir a lo loco es parte del juego; el coche ya sufre el daño | Tomada |
+| D-081 | Se dibuja una posición intermedia entre dos pasos de la física | En pantallas que no van a 60 Hz se repetían o saltaban posiciones | Tomada |
+| D-082 | Los sonidos nuevos también se sintetizan | Ni descargas ni licencias que comprobar | Tomada |

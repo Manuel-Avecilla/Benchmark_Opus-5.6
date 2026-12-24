@@ -1,75 +1,210 @@
-import { clamp } from "./math";
+import { EngineVoice, voiceOf } from "./engine";
+import { clamp, damp, wrap } from "./math";
+
+export interface Place { x: number; z: number }
+/** Capas de un disparo: chasquido, cuerpo, golpe grave, cola y mecanismo. */
+interface Shot { volume: number; crack: number; body: [hz: number, length: number]; thump: [hz: number, length: number]; tail: number; rack?: number }
+const SHOTS: Record<string, Shot> = {
+  pistola: { volume: 0.62, crack: 2600, body: [1500, 0.09], thump: [210, 0.07], tail: 0.25 },
+  subfusil: { volume: 0.42, crack: 4200, body: [2800, 0.045], thump: [320, 0.035], tail: 0.1 },
+  escopeta: { volume: 1, crack: 1500, body: [700, 0.26], thump: [110, 0.2], tail: 0.75, rack: 0.38 },
+  fusil: { volume: 0.7, crack: 3200, body: [900, 0.17], thump: [125, 0.15], tail: 0.6 },
+  lanzacohetes: { volume: 0.8, crack: 700, body: [420, 0.6], thump: [70, 0.35], tail: 0.95 },
+};
 
 /** Efectos sintetizados con Web Audio: no hace falta descargar ningún sonido. */
 export class Sound {
-  private ctx: AudioContext | null = null;
+  private ctx: BaseAudioContext | null = null;
   private master!: GainNode;
-  private engine!: { a: OscillatorNode; b: OscillatorNode; f: BiquadFilterNode; g: GainNode };
-  private skid!: GainNode;
-  private horn!: GainNode;
   private noise!: AudioBuffer;
+  private own!: EngineVoice; private around: EngineVoice[] = [];
+  private squeal!: GainNode; private squealHz!: BiquadFilterNode; private gravel!: GainNode; private wind!: GainNode; private whine!: { o: OscillatorNode; g: GainNode };
+  private horn: { g: GainNode; os: OscillatorNode[] } | null = null;
+  private sirens: { o: OscillatorNode; g: GainNode; pan: StereoPannerNode }[] = [];
+  private ear = { x: 0, z: 0, yaw: 0 }; private slip = 0; private bird = 3; private click0 = 0; private last = 0;
 
-  start() {
-    if (this.ctx) { void this.ctx.resume(); return; }
-    const c = (this.ctx = new AudioContext());
-    this.master = c.createGain(); this.master.gain.value = 0.5; this.master.connect(c.destination);
-    this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
+  start(ctx?: BaseAudioContext) {
+    if (this.ctx) { if (this.ctx instanceof AudioContext) void this.ctx.resume(); return; }
+    const c = (this.ctx = ctx ?? new AudioContext()), press = c.createDynamicsCompressor();
+    // el compresor evita que varias explosiones a la vez saturen
+    press.threshold.value = -14; press.ratio.value = 6; press.attack.value = 0.002; press.release.value = 0.18; const last = c.createGain(); last.gain.value = 0.8; press.connect(last); last.connect(c.destination);
+    this.master = c.createGain(); this.master.gain.value = 0.55; this.master.connect(press);
+    this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const a = c.createOscillator(), b = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
-    a.type = "sawtooth"; b.type = "square"; f.type = "lowpass"; g.gain.value = 0;
-    a.connect(f); b.connect(f); f.connect(g); g.connect(this.master); a.start(); b.start();
-    this.engine = { a, b, f, g };
-    this.skid = this.loop("bandpass", 1700, 3);
-    const wind = this.loop("lowpass", 380, 0.6); wind.gain.value = 0.035;
-    this.horn = c.createGain(); this.horn.gain.value = 0; this.horn.connect(this.master);
-    for (const hz of [392, 494]) { const o = c.createOscillator(); o.type = "square"; o.frequency.value = hz; o.connect(this.horn); o.start(); }
+    this.own = new EngineVoice(c, this.master, this.noise); this.around = [0, 1, 2].map(() => new EngineVoice(c, this.master, this.noise));
+    // chirrido: ruido por dos resonancias muy estrechas que tiemblan
+    [this.squeal, this.squealHz] = this.loop("bandpass", 1150, 14);
+    const second = c.createBiquadFilter(), shake = c.createOscillator(), depth = c.createGain(); second.type = "peaking"; second.frequency.value = 2350; second.Q.value = 9; second.gain.value = 16;
+    this.squealHz.disconnect(); this.squealHz.connect(second); second.connect(this.squeal); shake.frequency.value = 23; depth.gain.value = 55; shake.connect(depth); depth.connect(this.squealHz.frequency); shake.start();
+    [this.gravel] = this.loop("bandpass", 420, 0.7); [this.wind] = this.loop("lowpass", 380, 0.6); this.wind.gain.value = 0.03;
+    const o = c.createOscillator(), g = c.createGain(); o.type = "triangle"; g.gain.value = 0; o.connect(g); g.connect(this.master); o.start(); this.whine = { o, g };
+    this.sirens = [0, 1].map((i) => {
+      const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), pan = c.createStereoPanner(), sweep = c.createOscillator(), depth = c.createGain();
+      // una sube y baja despacio; la otra, deprisa: dos coches no suenan igual
+      o.type = "square"; o.frequency.value = i ? 980 : 900; sweep.type = i ? "triangle" : "sine"; sweep.frequency.value = i ? 3.1 : 0.32; depth.gain.value = i ? 330 : 360; f.type = "bandpass"; f.frequency.value = 1300; f.Q.value = 0.8; g.gain.value = 0;
+      sweep.connect(depth); depth.connect(o.frequency); o.connect(f); f.connect(g); g.connect(pan); pan.connect(this.master); o.start(); sweep.start();
+      return { o, g, pan };
+    });
   }
 
-  private loop(type: BiquadFilterType, hz: number, q: number) {
+  private loop(type: BiquadFilterType, hz: number, q: number): [GainNode, BiquadFilterNode] {
     const c = this.ctx!, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
     s.buffer = this.noise; s.loop = true; f.type = type; f.frequency.value = hz; f.Q.value = q; g.gain.value = 0;
-    s.connect(f); f.connect(g); g.connect(this.master); s.start();
-    return g;
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(0, Math.random());
+    return [g, f];
   }
 
-  /** rpm en 0..1; `on` si el jugador conduce. */
-  drive(on: boolean, rpm: number, load: number, slide: number, bike: boolean) {
-    if (!this.ctx) return;
-    const t = this.ctx.currentTime, hz = (bike ? 75 : 42) + rpm * (bike ? 190 : 120);
-    this.engine.a.frequency.setTargetAtTime(hz, t, 0.05);
-    this.engine.b.frequency.setTargetAtTime(hz / 2, t, 0.05);
-    this.engine.f.frequency.setTargetAtTime(240 + rpm * 900 + load * 500, t, 0.08);
-    this.engine.g.gain.setTargetAtTime(on ? 0.09 + load * 0.07 : 0, t, 0.08);
-    this.skid.gain.setTargetAtTime(on ? clamp((slide - 2.5) * 0.07, 0, 0.3) : 0, t, 0.05);
+  /** Dónde está quien escucha y hacia dónde mira. */
+  listen(x: number, z: number, yaw: number) { this.ear = { x, z, yaw }; }
+  /** Volumen y lado por el que llega un sonido; sin sitio, el del propio jugador. */
+  private from(p?: Place, reach = 26) {
+    if (!p) return { k: 1, pan: 0, away: 0 };
+    const dx = p.x - this.ear.x, dz = p.z - this.ear.z, away = Math.hypot(dx, dz), side = Math.sin(wrap(Math.atan2(-dx, -dz) - this.ear.yaw));
+    return { k: 1 / (1 + (away / reach) ** 1.6), pan: -side * clamp(away / 8, 0, 0.8), away };
   }
-  setHorn(on: boolean) { if (this.ctx) this.horn.gain.setTargetAtTime(on ? 0.07 : 0, this.ctx.currentTime, 0.01); }
 
-  private burst(volume: number, hz: number, length: number) {
-    if (!this.ctx) return;
-    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime;
-    s.buffer = this.noise; f.type = "lowpass"; f.frequency.value = hz;
-    g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.001, t + length);
-    s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random() * 0.5, length);
+  /** Ruido filtrado que se apaga: la base de casi todos los golpes. */
+  private burst(volume: number, hz: number, length: number, o: { type?: BiquadFilterType; q?: number; delay?: number; to?: number; pan?: number; attack?: number } = {}) {
+    if (!this.ctx || volume < 0.002) return;
+    // cuanto más estrecho el filtro, menos ruido pasa: se compensa para que `volume` signifique siempre lo mismo
+    if (o.type !== "highpass") volume *= Math.min(3.2, Math.sqrt(9000 / hz));
+    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + (o.delay ?? 0), a = o.attack ?? 0;
+    s.buffer = this.noise; f.type = o.type ?? "lowpass"; f.Q.value = o.q ?? 0.8; f.frequency.setValueAtTime(hz, t); if (o.to) f.frequency.exponentialRampToValueAtTime(o.to, t + length);
+    if (a) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(volume, t + a); } else g.gain.setValueAtTime(volume, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + length);
+    s.connect(f); f.connect(g); this.out(g, o.pan); s.start(t, Math.random() * 0.9, length);
   }
-  crash(force: number) { this.burst(clamp(force / 14, 0.08, 0.9), 500 + force * 90, 0.35); }
-  bell() {
-    if (!this.ctx) return;
-    const c = this.ctx, t = c.currentTime;
-    for (const [hz, at] of [[2100, 0], [2650, 0.01], [2100, 0.16], [2650, 0.17]]) {
-      const o = c.createOscillator(), g = c.createGain();
-      o.frequency.value = hz; g.gain.setValueAtTime(0.09, t + at); g.gain.exponentialRampToValueAtTime(0.001, t + at + 0.5);
-      o.connect(g); g.connect(this.master); o.start(t + at); o.stop(t + at + 0.5);
-    }
+  /** Nota que se desliza de una frecuencia a otra. */
+  private tone(volume: number, hz: number, to: number, length: number, o: { type?: OscillatorType; delay?: number; pan?: number; attack?: number } = {}) {
+    if (!this.ctx || volume < 0.002) return;
+    const c = this.ctx, s = c.createOscillator(), g = c.createGain(), t = c.currentTime + (o.delay ?? 0), a = o.attack ?? 0.002;
+    s.type = o.type ?? "sine"; s.frequency.setValueAtTime(hz, t); s.frequency.exponentialRampToValueAtTime(Math.max(1, to), t + length);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(volume, t + a); g.gain.exponentialRampToValueAtTime(0.0005, t + length);
+    s.connect(g); this.out(g, o.pan); s.start(t); s.stop(t + length + 0.02);
   }
-  /** Volumen, tono y duración del disparo. */
-  shot(volume: number, hz: number, length: number) { this.burst(volume, hz, length); this.burst(volume * 0.8, hz * 0.22, length * 1.7); }
+  private out(g: GainNode, pan = 0) { if (!pan) { g.connect(this.master); return; } const p = this.ctx!.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(this.master); }
+
+  /** Motor del jugador. `kind` nulo: va a pie. `slip`: cuánto patinan las ruedas; `loose`, si es sobre tierra o hierba. */
+  drive(kind: string | null, share: number, speed: number, gas: number, slip: number, loose: boolean, dt: number) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, motor = kind && kind !== "bicicleta" && kind !== "patinete";
+    if (motor) this.own.run(kind, share, gas, 1, 0, dt); else this.own.mute();
+    this.slip = damp(this.slip, motor ? slip : 0, slip > this.slip ? 16 : 9, dt);
+    const s = clamp((this.slip - 1.6) / 6, 0, 1);
+    this.squeal.gain.setTargetAtTime(loose ? 0 : s ** 0.7 * 1.5, t, 0.03); this.squealHz.frequency.setTargetAtTime(880 + s * 420 + clamp(speed, 0, 40) * 7, t, 0.06);
+    this.gravel.gain.setTargetAtTime(motor && loose ? clamp(speed / 30, 0, 0.35) + s * 0.4 : s * 0.12, t, 0.05);
+    this.wind.gain.setTargetAtTime(0.03 + (kind ? clamp((speed - 8) / 45, 0, 1) * 0.3 : 0), t, 0.2);
+    // patinete: zumbido eléctrico; bicicleta: carraca cuando no se pedalea
+    this.whine.o.frequency.setTargetAtTime(180 + speed * 75, t, 0.05); this.whine.g.gain.setTargetAtTime(kind === "patinete" ? 0.012 + gas * 0.03 : 0, t, 0.06);
+    if (kind === "bicicleta" && gas <= 0 && speed > 1.5 && (this.click0 -= dt * speed * 3.2) < 0) { this.click0 = 1; this.burst(0.05, 5200, 0.012, { type: "highpass" }); }
+  }
+  /** Motores más próximos del tráfico. */
+  traffic(list: { kind: string; share: number; gas: number; x: number; z: number }[], dt: number) { if (this.ctx) this.around.forEach((v, i) => { const c = list[i]; if (!c) { v.mute(); return; } const { k, pan } = this.from(c, 9); v.run(c.kind, c.share, c.gas, k * 0.8, pan, dt); }); }
+  /** Sirenas más próximas. */
+  siren(list: Place[]) { if (this.ctx) this.sirens.forEach(({ g, pan }, i) => { const p = list[i] && this.from(list[i], 30), t = this.ctx!.currentTime; g.gain.setTargetAtTime(p ? p.k * 0.16 : 0, t, 0.12); if (p) pan.pan.setTargetAtTime(p.pan, t, 0.1); }); }
+
+  setHorn(kind: string | null) {
+    if (!this.ctx || !!this.horn === !!kind) return;
+    const t = this.ctx.currentTime;
+    if (!kind) { this.horn!.g.gain.setTargetAtTime(0, t, 0.015); for (const o of this.horn!.os) o.stop(t + 0.12); this.horn = null; return; }
+    const [notes, type] = voiceOf(kind).horn, g = this.ctx.createGain(), f = this.ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 2600;
+    g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(0.13 / notes.length ** 0.5, t, 0.012); f.connect(g); g.connect(this.master);
+    this.horn = { g, os: notes.map((hz) => { const o = this.ctx!.createOscillator(); o.type = type; o.frequency.value = hz; o.connect(f); o.start(); return o; }) };
+  }
+  /** Bocinazo de otro conductor: uno largo o dos cortos. */
+  honk(kind: string, at: Place) {
+    const [notes, type, length] = voiceOf(kind).horn, { k, pan } = this.from(at, 22), twice = Math.random() < 0.5;
+    for (const hz of notes) for (const delay of twice ? [0, length * 0.75] : [0]) this.tone((0.11 * k) / notes.length ** 0.5, hz, hz * 0.995, twice ? length * 0.6 : length * 1.4, { type, pan, delay, attack: 0.015 });
+  }
+  bell() { for (const [hz, delay] of [[2100, 0], [2650, 0.01], [2100, 0.16], [2650, 0.17]]) this.tone(0.09, hz, hz * 0.999, 0.5, { delay }); }
+
+  shot(id: string, at?: Place) {
+    const s = SHOTS[id], { k, pan, away } = this.from(at, 34), v = s.volume * k * 0.9, far = clamp(1 - away / 90, 0.25, 1), j = 0.94 + Math.random() * 0.12;
+    this.burst(v * 0.9 * far, s.crack * j, 0.025, { type: "highpass", pan });
+    this.burst(v * 1.1, s.body[0] * j * far * 1.6, s.body[1], { to: s.body[0] * 0.35, pan });
+    this.tone(v * 1.1, s.thump[0] * j, s.thump[0] * 0.3, s.thump[1] * 1.6, { pan });
+    this.burst(v * 0.3, 620 * far, 0.25 + s.tail, { to: 160, pan, delay: 0.02 });
+    if (at) return;
+    if (s.rack) for (const [delay, hz] of [[s.rack, 1500], [s.rack + 0.14, 2300]]) this.burst(0.3, hz, 0.05, { type: "bandpass", q: 3, delay });
+    // el casquillo cae y rebota
+    else if (id !== "lanzacohetes") for (const [delay, n] of [[0.42, 1], [0.53, 0.5]]) this.tone(0.02 * n, 4300 * j, 3900, 0.07, { delay: delay + Math.random() * 0.1 });
+  }
+  /** Cambio de cargador, repartido en lo que dura la recarga. */
+  reload(id: string, length: number) {
+    if (id === "escopeta") { for (let i = 0; i < 4; i++) this.burst(0.2, 1300 + i * 60, 0.045, { type: "bandpass", q: 4, delay: 0.2 + i * length * 0.17 }); this.rack(length * 0.86); return; }
+    if (id === "lanzacohetes") { this.burst(0.25, 500, 0.3, { type: "bandpass", q: 1.5, delay: length * 0.35, to: 900 }); this.tone(0.2, 170, 90, 0.12, { delay: length * 0.6 }); this.rack(length * 0.8); return; }
+    this.burst(0.2, 1900, 0.04, { type: "bandpass", q: 4, delay: 0.1 }); this.burst(0.1, 900, 0.07, { delay: 0.14 });
+    this.burst(0.3, 1200, 0.05, { type: "bandpass", q: 3, delay: length * 0.55 }); this.tone(0.1, 240, 120, 0.05, { delay: length * 0.55 });
+    this.rack(length * 0.8);
+  }
+  private rack(delay: number) { this.burst(0.24, 1700, 0.06, { type: "bandpass", q: 3, delay }); this.burst(0.28, 2500, 0.04, { type: "bandpass", q: 3, delay: delay + 0.1 }); }
+
   /** Se oye más sorda cuanto más lejos. */
-  explosion(away: number) { const k = 1 / (1 + away / 28); this.burst(1.5 * k, 260 + 900 * k, 0.95); this.burst(1.3 * k, 120, 0.99); }
-  swing() { this.burst(0.09, 900, 0.13); }
-  thud() { this.burst(0.5, 260, 0.13); }
-  click() { this.burst(0.12, 3800, 0.03); }
-  door() { this.burst(0.3, 420, 0.12); }
-  step() { this.burst(0.07, 700, 0.06); }
-  silence() { this.drive(false, 0, 0, 0, false); this.setHorn(false); }
+  explosion(away: number) {
+    const k = 1 / (1 + away / 28);
+    this.burst(1.2 * k, 2400 * k + 300, 0.18); this.burst(1.6 * k, 260 + 900 * k, 1.1, { to: 90 }); this.tone(1.4 * k, 95, 24, 0.9);
+    this.burst(0.5 * k, 420, 1.9, { to: 70, delay: 0.12 });
+    for (let i = 0; i < 7; i++) this.burst(0.12 * k * Math.random(), 1400 + Math.random() * 2600, 0.05, { type: "bandpass", q: 4, delay: 0.35 + Math.random() * 1.1 });
+  }
+  /** Choque: chapa que se arruga y, si es fuerte, cristales. */
+  crash(force: number, at?: Place) {
+    const { k, pan } = this.from(at), v = clamp(force / 14, 0.08, 0.9) * k;
+    this.burst(v, 500 + force * 90, 0.3, { to: 180, pan }); this.tone(v * 0.7, 120, 45, 0.16, { pan });
+    this.burst(v * 0.45, 900 + Math.random() * 500, 0.22, { type: "bandpass", q: 7, pan, delay: 0.015 });
+    if (force > 9) for (let i = 0; i < 9; i++) this.tone(0.035 * k, 2800 + Math.random() * 4200, 2600, 0.05 + Math.random() * 0.1, { delay: 0.05 + Math.random() * 0.35, pan });
+  }
+  /** Impacto de bala. */
+  impact(what: "chapa" | "muro" | "cuerpo", at: Place) {
+    const { k, pan } = this.from(at, 14), now = this.ctx?.currentTime ?? 0;
+    if (now - this.last < 0.03) return;
+    this.last = now;
+    if (what === "chapa") { this.tone(0.12 * k, 1500 + Math.random() * 1500, 700, 0.12, { type: "triangle", pan }); this.burst(0.25 * k, 3200, 0.04, { type: "bandpass", q: 3, pan }); }
+    else if (what === "cuerpo") this.burst(0.4 * k, 420, 0.09, { pan });
+    else { this.burst(0.22 * k, 1500, 0.07, { type: "bandpass", q: 1.2, pan }); if (Math.random() < 0.25) this.tone(0.05 * k, 3300, 1100, 0.28, { pan, attack: 0.01 }); }
+  }
+  /** Golpe cuerpo a cuerpo: puño o madera. */
+  thud(wood = false, at?: Place) {
+    const { k, pan } = this.from(at, 12), j = 0.9 + Math.random() * 0.2;
+    this.burst(0.5 * k, 380 * j, 0.11, { pan }); this.tone(0.45 * k, 140 * j, 55, 0.1, { pan }); this.burst(0.2 * k, 1900 * j, 0.025, { type: "bandpass", q: 1.5, pan });
+    if (wood) this.tone(0.3 * k, 620 * j, 480, 0.09, { type: "triangle", pan });
+  }
+  /** Quejido corto: una vocal cerrada, más aguda o más grave según la persona. */
+  grunt(pitch: number, at?: Place) {
+    if (!this.ctx) return;
+    const { k, pan } = this.from(at, 12);
+    if (k < 0.05) return;
+    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain(), hz = (105 + pitch * 115) * (0.94 + Math.random() * 0.12), end = 0.16 + Math.random() * 0.12;
+    o.type = "sawtooth"; o.frequency.setValueAtTime(hz * 1.25, t); o.frequency.exponentialRampToValueAtTime(hz * 0.72, t + end);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.001, 1.8 * k), t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + end);
+    for (const [f0, q] of [[620 + pitch * 160, 7], [1080 + pitch * 200, 9], [2500, 9]]) { const f = c.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = f0; f.Q.value = q; o.connect(f); f.connect(g); }
+    this.out(g, pan); o.start(t); o.stop(t + end + 0.02);
+  }
+  swing(heavy = false, at?: Place) { const { k, pan } = this.from(at, 10); this.burst((heavy ? 0.17 : 0.1) * k, heavy ? 500 : 800, heavy ? 0.22 : 0.14, { type: "bandpass", q: 1.1, to: heavy ? 1300 : 1700, attack: 0.05, pan }); }
+  click() { this.burst(0.14, 3800, 0.025, { type: "bandpass", q: 2 }); }
+  /** Portazo: el de un vehículo grande es más hueco; a las motos se les pone la pata. */
+  door(kind?: string) {
+    if (kind && ["bicicleta", "patinete", "moto", "escuter", "ciclomotor"].includes(kind)) { this.burst(0.18, 2200, 0.04, { type: "bandpass", q: 4 }); this.tone(0.06, 900, 700, 0.06, { type: "triangle" }); return; }
+    const big = kind && ["camion", "autobus", "furgoneta", "furgon"].includes(kind) ? 0.7 : 1;
+    this.burst(0.16, 1800, 0.03, { type: "bandpass", q: 3 }); this.burst(0.42, 420 * big, 0.14, { delay: 0.06 }); this.tone(0.35, 130 * big, 55, 0.13, { delay: 0.06 });
+  }
+  /** Pisada: seca en la acera, blanda en la hierba y la tierra. */
+  step(soft: boolean, run: boolean) { const v = run ? 2.6 : 1.7, j = 0.85 + Math.random() * 0.3; if (soft) this.burst(0.06 * v, 900 * j, 0.09, { type: "bandpass", q: 0.7 }); else { this.burst(0.07 * v, 700 * j, 0.05); this.burst(0.025 * v, 2600 * j, 0.02, { type: "bandpass", q: 1.5 }); } }
+  land(force: number) { this.burst(0.12 + force * 0.25, 380, 0.12); }
+  /** Bandada que levanta el vuelo. */
+  flutter(at: Place) { const { k, pan } = this.from(at, 12); for (let i = 0; i < 12; i++) this.burst(0.16 * k * (1 - i / 14), 750 + Math.random() * 500, 0.045, { type: "bandpass", q: 1, delay: i * 0.055 + Math.random() * 0.03, pan }); }
+  coo(at: Place) { const { k, pan } = this.from(at, 7); for (const [hz, delay, l] of [[290, 0, 0.16], [330, 0.2, 0.3], [285, 0.54, 0.2]]) this.tone(0.06 * k, hz, hz * 0.93, l, { delay, pan, attack: 0.05 }); }
+  /** Pájaros sueltos de día y grillos de noche. */
+  ambience(dt: number, night: number) {
+    if (!this.ctx || (this.bird -= dt) > 0) return;
+    const pan = (Math.random() * 2 - 1) * 0.8 || 0.1;
+    if (night > 0.6) { this.bird = 0.7 + Math.random() * 0.5; for (let i = 0; i < 3; i++) this.tone(0.008, 4300, 4250, 0.035, { delay: i * 0.055, pan: 0.5, attack: 0.008 }); return; }
+    this.bird = 2.5 + Math.random() * 7;
+    const hz = 2600 + Math.random() * 1700, n = 2 + Math.floor(Math.random() * 4), up = Math.random() < 0.5 ? 1.3 : 0.75;
+    for (let i = 0; i < n; i++) this.tone(0.013, hz * (1 + Math.random() * 0.12), hz * up, 0.07 + Math.random() * 0.05, { delay: i * (0.1 + Math.random() * 0.05), pan, attack: 0.012 });
+  }
+  /** Golpe grave que acompaña a la pantalla de eliminado. */
+  defeat() { this.tone(0.8, 82, 38, 2.4, { type: "sawtooth", attack: 0.01 }); this.tone(0.5, 123, 57, 2.4, { type: "triangle", attack: 0.01 }); this.burst(0.7, 300, 1.4, { to: 60 }); }
+
+  silence() { this.drive(null, 0, 0, 0, 0, false, 0.2); this.setHorn(null); if (this.ctx) for (const v of this.around) v.mute(); this.siren([]); }
 }

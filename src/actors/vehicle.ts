@@ -20,6 +20,12 @@ export class Vehicle {
   /** Abolladuras de 0 a 1: delante, detrás, izquierda y derecha. */
   readonly dents: [number, number, number, number] = [0, 0, 0, 0];
   driver: Look | null = null;
+  /** Quien va al lado. */
+  mate: Look | null = null;
+  /** Con la sirena y las luces puestas. */
+  siren = false;
+  /** Cuánto patinan las ruedas, en m/s, y si es sobre tierra o hierba. */
+  slip = 0; loose = false;
   /** Conductor abatido que sigue en su asiento. */
   corpse: Look | null = null;
   /** Segundos ardiendo antes de explotar; una vez calcinado, los que le quedan de fuego. */
@@ -61,6 +67,9 @@ export class Vehicle {
     if (this.vf > max) this.vf = damp(this.vf, max, 1.5, dt);
     this.vf -= clamp(this.vf, -1, 1) * (c.gas ? 0.2 : 1.6) * dt + this.vf * (rough < 1 ? 0.12 : 0.03) * dt;
     if (c.brake) this.vf -= Math.sign(this.vf) * Math.min(Math.abs(this.vf), 9 * dt);
+    // derrape: de lado, con las ruedas bloqueadas o quemando rueda al salir
+    this.loose = rough < 1;
+    this.slip = s.pedal ? 0 : Math.abs(this.vl) + (c.brake && Math.abs(this.vf) > 3 ? 3.5 : 0) + (c.gas < 0 && this.vf > 11 ? 2.6 : 0) + (c.gas > 0.9 && Math.abs(this.vf) < 4 && s.power > 9 ? 3 : 0);
     // pendiente
     const ahead = world.terrain.height(this.x + this.fx * 2, this.z + this.fz * 2, this.y) - world.terrain.height(this.x - this.fx * 2, this.z - this.fz * 2, this.y);
     if (Math.abs(this.vf) > 0.4 || c.gas) this.vf -= clamp(ahead / 4, -0.4, 0.4) * 5 * dt;

@@ -4,17 +4,20 @@ import { clamp, damp } from "../core/math";
 import type { World } from "../world/world";
 import type { Effects } from "./effects";
 import { finished } from "./fleet";
+import type { Arm } from "./foes";
 import type { Hold, Humans } from "./humans";
 import type { Slot } from "./parked";
 import type { Player } from "./player";
 import { SPECS, type Spec } from "./specs";
 import type { Person, Traffic } from "./traffic";
 import type { Vehicle } from "./vehicle";
-import { WEAPONS, weaponModel } from "./weapons";
+import { WEAPONS, weaponModel, weaponTilt } from "./weapons";
 
 /** Segundos que arde un vehículo antes de explotar, y alcance de una explosión en metros. */
 const FUSE = 5, REACH = 7.5;
 
+/** Delitos por los que sube la búsqueda. */
+export type Crime = "disparo" | "golpe" | "herir" | "conductor" | "explosión";
 export interface Vec { x: number; y: number; z: number }
 interface Contact { t: number; what: "nada" | "muro" | "suelo" | "vehículo" | "persona"; car?: Vehicle; slot?: Slot; person?: Person; /** Le da a quien conduce. */ driver?: boolean }
 interface Projectile { rocket: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; mesh: THREE.Mesh }
@@ -32,12 +35,18 @@ export class Combat {
   aim = 0; kick = 0; shake = 0;
   /** Segundos que quedan de recarga, y tiempo desde el último acierto, para la mira. */
   reloading = 0; marked = 9;
+  /** Golpe que toca: derecha, izquierda o patada. */
+  private blow = 0; private combo = 0;
   private cool = 0; private hot = 0; private was = false; private swing = 0; private struck = true; private pitch = 0;
   private models = new Map<string, THREE.Mesh>();
   private material = finished(false);
   private e = new THREE.Euler(0, 0, 0, "YXZ");
   /** El jugador sale despedido de su vehículo. */
   onEjected: () => void = () => {};
+  /** Algo que la policía persigue, y a quién se lo ha hecho. */
+  onCrime: (what: Crime, who?: Person) => void = () => {};
+  /** Le ha pegado con las manos o con el bate. */
+  onMelee: (p: Person) => void = () => {};
 
   constructor(private world: World, private traffic: Traffic, private effects: Effects, private sound: Sound) {
     for (const id of [...WEAPONS.map((w) => w.id), "cohete"]) {
@@ -60,21 +69,21 @@ export class Combat {
   get busy() { return this.swing > 0; }
 
   update(dt: number, k: Trigger, sight: Sight, player: Player, car: Vehicle | null) {
-    const w = this.weapon(!!car), i = WEAPONS.indexOf(w), able = player.down <= 0, press = able && (k.tap || (k.held && !this.was));
+    const w = this.weapon(!!car), i = WEAPONS.indexOf(w), able = player.down <= 0 && !player.dead, press = able && (k.tap || (k.held && !this.was));
     this.was = k.held;
     this.cool -= dt; this.hot -= dt; this.marked += dt;
-    this.aim = damp(this.aim, able && (k.aim || this.hot > 0) && (this.gun || !!car) ? 1 : 0, 14, dt);
+    this.aim = damp(this.aim, able && (k.aim || this.hot > 0) && (this.gun || !!car || this.hot > 0 || k.aim) ? 1 : 0, 14, dt);
     this.kick = damp(this.kick, 0, 16, dt); this.shake = damp(this.shake, 0, 4.5, dt);
     this.pitch = Math.asin(clamp(sight.dir.y, -1, 1));
-    if (this.reloading > 0 && (this.reloading -= dt) <= 0) { this.mags[i] = w.mag!; this.sound.click(); }
-    if (able && w.mag && this.reloading <= 0 && this.cool <= 0 && (this.mags[i] === 0 || (k.reload && this.mags[i] < w.mag))) { this.reloading = w.reload!; this.sound.click(); }
+    if (this.reloading > 0 && (this.reloading -= dt) <= 0) this.mags[i] = w.mag!;
+    if (able && w.mag && this.reloading <= 0 && this.cool <= 0 && (this.mags[i] === 0 || (k.reload && this.mags[i] < w.mag))) { this.reloading = w.reload!; this.sound.reload(w.id, w.reload!); }
     if (this.swing > 0) {
       this.swing = Math.max(0, this.swing - dt / w.rate);
       if (!this.struck && this.swing < 0.55) { this.struck = true; if (w.grip === "throw") this.toss(player, sight); else this.strike(w.damage, w.range, player); }
     }
     if (able && this.cool <= 0 && this.reloading <= 0 && (press || (w.auto && k.held))) {
       this.cool = w.rate;
-      if (!w.mag) { this.swing = 1; this.struck = false; if (w.grip === "throw") this.hot = 0.7; this.sound.swing(); }
+      if (!w.mag) { this.swing = 1; this.struck = false; this.hot = w.grip === "throw" ? 0.7 : 2.2; this.blow = w.grip === "fist" ? (this.combo++ % 4 === 3 ? 2 : this.combo % 2 ? 0 : 1) : 0; this.sound.swing(w.grip === "melee"); }
       else { this.mags[i]--; this.fire(w, sight, player, car); }
     }
     for (const s of this.shells) this.fly(s, dt);
@@ -144,7 +153,7 @@ export class Combat {
   private fire(w: (typeof WEAPONS)[number], sight: Sight, player: Player, car: Vehicle | null) {
     const { eye, dir } = sight, m = this.muzzle(w, sight.yaw, player, car);
     this.hot = 0.9; this.kick = 1; this.shake = Math.max(this.shake, w.pellets ? 0.25 : 0.08);
-    this.sound.shot(...w.sound!);
+    this.sound.shot(w.id); this.onNoise(player.x, player.z, 45); this.onCrime("disparo");
     this.traffic.scare(player.x, player.z, 45);
     // la cámara dice qué se apunta; se ignora lo que queda entre ella y el jugador
     const skip = Math.max(0, (player.x - eye.x) * dir.x + (player.y + 1.4 - eye.y) * dir.y + (player.z - eye.z) * dir.z) + 0.4;
@@ -155,7 +164,7 @@ export class Combat {
       const s = w.spread! * (this.aim > 0.9 ? 1 : 1.7), j = () => (Math.random() + Math.random() - 1) * s, v = unit(d.x + j(), d.y + j(), d.z + j());
       const c = this.cast(start, v, w.range, car), x = start.x + v.x * c.t, y = start.y + v.y * c.t, z = start.z + v.z * c.t;
       if (!w.pellets || i % 2 === 0) this.effects.shot(m.x, m.y, m.z, x, y, z);
-      if (c.what === "muro" || c.what === "suelo") this.effects.dust(x, y, z);
+      if (c.what === "muro" || c.what === "suelo") { this.effects.dust(x, y, z); if (i < 2) this.sound.impact("muro", { x, z }); }
       else if (c.what !== "nada") this.wound(c, w.damage, v, y, { x, y, z });
     }
   }
@@ -164,19 +173,19 @@ export class Combat {
     this.marked = 0;
     if (c.person) {
       const p = c.person, head = p.low < 0.5 && y - p.y > 1.5 * p.look.tall;
-      this.effects.dust(at.x, at.y, at.z, 0.09);
-      this.traffic.wound(p, damage * (head ? 3 : 1), d.x * 2.2, d.z * 2.2);
+      this.effects.dust(at.x, at.y, at.z, 0.09); this.sound.impact("cuerpo", at);
+      this.traffic.wound(p, damage * (head ? 3 : 1), d.x * 2.2, d.z * 2.2); this.onCrime("herir", p);
       return;
     }
     const v = c.car ?? this.traffic.rouse(c.slot!);
-    this.effects.sparks(at.x, at.y, at.z);
-    if (c.driver) { this.traffic.killDriver(v, d.x * 2, d.z * 2); return; }
+    this.effects.sparks(at.x, at.y, at.z); this.sound.impact("chapa", at);
+    if (c.driver) { this.onCrime("conductor"); this.traffic.killDriver(v, d.x * 2, d.z * 2); return; }
     this.traffic.alarm(v);
     this.hurt(v, damage / 750, at.x - v.x, at.z - v.z, 0.06);
   }
 
   /** Daña un vehículo y abolla el lado del golpe. */
-  private hurt(v: Vehicle, amount: number, dx: number, dz: number, dent: number) {
+  hurt(v: Vehicle, amount: number, dx: number, dz: number, dent: number) {
     if (v.wreck || v.spec.pedal) return;
     v.damage = Math.min(1, v.damage + amount / Math.max(0.5, v.spec.mass) ** 0.6);
     const f = (dx * v.fx + dz * v.fz) / v.spec.length, r = (-dx * v.fz + dz * v.fx) / v.spec.width, side = Math.abs(f) > Math.abs(r) ? (f > 0 ? 0 : 1) : r < 0 ? 2 : 3;
@@ -186,7 +195,7 @@ export class Combat {
   private strike(damage: number, range: number, p: Player) {
     const fx = -Math.sin(p.heading), fz = -Math.cos(p.heading), front = (x: number, z: number, r: number) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); return d < range + r && dx * fx + dz * fz > d * 0.45; };
     const who = this.traffic.people.find((o) => !o.dead && Math.abs(o.y - p.y) < 1.5 && front(o.x, o.z, 0));
-    if (who) { this.marked = 0; this.sound.thud(); this.traffic.wound(who, damage, fx * 3.5, fz * 3.5); this.traffic.scare(p.x, p.z, 18); return; }
+    if (who) { this.marked = 0; this.sound.thud(range > 1.8); this.shake = Math.max(this.shake, 0.12); this.traffic.wound(who, damage * (this.blow === 2 ? 1.3 : 1), fx * 3.5, fz * 3.5); this.onCrime("golpe", who); this.traffic.scare(p.x, p.z, 18); this.onMelee(who); return; }
     const c = this.cast({ x: p.x, y: p.y + 0.8, z: p.z }, { x: fx, y: 0, z: fz }, range);
     if (c.what !== "vehículo") return;
     const v = c.car ?? this.traffic.rouse(c.slot!);
@@ -252,7 +261,7 @@ export class Combat {
   /** Onda expansiva: empuja, daña y puede encender otros vehículos. */
   explode(x: number, y: number, z: number, by?: Vehicle) {
     const { walls } = this.world, eye = this.listener, away = Math.hypot(x - eye.x, z - eye.z);
-    this.effects.blast(x, y, z); this.sound.explosion(away);
+    this.effects.blast(x, y, z); this.sound.explosion(away); this.onNoise(x, z, 90); this.onCrime("explosión");
     this.shake = Math.max(this.shake, clamp(1.3 - away / 45, 0, 1));
     this.traffic.scare(x, z, 75);
     const covered = (tx: number, ty: number, tz: number) => { const d = Math.hypot(tx - x, tz - z); return d > 1.5 && walls.shot(x, y + 1, z, tx, ty + 1, tz) < 1 - 0.9 / d; };
@@ -270,17 +279,42 @@ export class Combat {
     for (const p of this.traffic.people) {
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 0.1, k = 1 - d / REACH;
       if (k <= 0 || Math.abs(p.y - y) > 4 || covered(p.x, p.y, p.z)) continue;
-      this.traffic.wound(p, k * 260, (dx / d) * k * 11, (dz / d) * k * 11, k * 7);
+      this.traffic.wound(p, k * 260, (dx / d) * k * 11, (dz / d) * k * 11, k * 7); this.onCrime("herir", p);
     }
     const p = this.player, dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 0.1, k = 1 - d / REACH;
-    if (!this.own && k > 0 && Math.abs(p.y - y) < 4 && !covered(p.x, p.y, p.z)) p.knock((dx / d) * k * 10, (dz / d) * k * 10, k * 6);
+    if (!this.own && k > 0 && Math.abs(p.y - y) < 4 && !covered(p.x, p.y, p.z)) { p.hurt(k * 135, x, z); p.knock((dx / d) * k * 10, (dz / d) * k * 10, k * 6); }
+  }
+  /** Un estruendo que levanta a los pájaros. */
+  onNoise: (x: number, z: number, r: number) => void = () => {};
+
+  /** Disparo de un agente contra el jugador: falla más si se mueve deprisa o si va en coche. */
+  hostile(p: Person, arm: Arm, ty: number) {
+    const own = this.own, t = own ?? this.player, sin = Math.sin(p.a), cos = Math.cos(p.a), m = { x: p.x - sin * 0.75 + cos * 0.18, y: p.y + 1.42, z: p.z - cos * 0.75 - sin * 0.18 };
+    const d = towards(m, { x: t.x, y: ty, z: t.z }), s = arm.spread + (own ? 0.012 : Math.min(0.05, this.player.speed * 0.007));
+    this.sound.shot(arm.id, p); this.onNoise(p.x, p.z, 45);
+    for (let i = 0; i < (arm.pellets ?? 1); i++) {
+      const j = () => (Math.random() + Math.random() - 1) * s, v = unit(d.x + j(), d.y + j(), d.z + j()), c = this.cast(m, v, arm.range * 2.2), q = this.player;
+      let far = c.t, hit = false;
+      if (!own && !q.dead) {
+        const along = ((q.x - m.x) * v.x + (q.z - m.z) * v.z) / (v.x * v.x + v.z * v.z), h = m.y + v.y * along - q.y;
+        hit = along > 0 && along < c.t && h > 0 && h < (q.low > 0.5 ? 0.5 : 1.85) && Math.hypot(m.x + v.x * along - q.x, m.z + v.z * along - q.z) < 0.32;
+        if (hit) far = along;
+      }
+      const at = { x: m.x + v.x * far, y: m.y + v.y * far, z: m.z + v.z * far };
+      if (!arm.pellets || i % 2 === 0) this.effects.shot(m.x, m.y, m.z, at.x, at.y, at.z);
+      if (hit) { this.effects.dust(at.x, at.y, at.z, 0.09); q.hurt(arm.damage, p.x, p.z); }
+      else if (c.car) {
+        this.effects.sparks(at.x, at.y, at.z, 3); this.sound.impact("chapa", at);
+        if (c.car === own) { this.hurt(own, arm.damage / 420, at.x - own.x, at.z - own.z, 0.03); if (c.driver || Math.random() < 0.2) q.hurt(arm.damage, p.x, p.z); }
+      } else if (c.what === "muro" || c.what === "suelo") { this.effects.dust(at.x, at.y, at.z); this.sound.impact("muro", at); }
+    }
   }
   /** Quién oye y sufre las explosiones: lo fija el juego en cada paso. */
   player!: Player; own: Vehicle | null = null;
   private get listener() { return this.own ?? this.player; }
 
   /** Postura de los brazos del protagonista. */
-  get hold(): Hold { return { grip: WEAPONS[this.index].grip, aim: this.aim, pitch: this.pitch, kick: this.kick, swing: this.swing, reload: this.reloading > 0 }; }
+  get hold(): Hold { return { grip: WEAPONS[this.index].grip, aim: this.aim, pitch: this.pitch, kick: this.kick, swing: this.swing, reload: this.reloading > 0 ? clamp(1 - this.reloading / (WEAPONS[this.index].reload ?? 1), 0.001, 1) : 0, blow: this.blow }; }
 
   /** Pone el arma en la mano que se acaba de dibujar. */
   draw(humans: Humans, player: Player, visible: boolean) {
@@ -289,9 +323,8 @@ export class Combat {
     const m = this.models.get(w.id);
     if (m?.visible) {
       m.position.copy(humans.hand);
-      const lying = player.low, two = w.grip === "two" || w.grip === "shoulder", rest = two ? -0.5 : w.grip === "throw" ? 0 : -1.35;
-      const pitch = w.grip === "melee" ? humans.forearm + 0.9 - Math.PI / 2 : rest + (this.pitch + this.kick * 0.14 - rest) * this.aim;
-      m.quaternion.setFromEuler(this.e.set(pitch * (1 - lying) - lying * 1.2, player.heading + (two ? 0.55 * (1 - this.aim) : 0), 0));
+      const lying = player.low, { pitch, yaw } = weaponTilt(w.grip, this.hold, humans.forearm);
+      m.quaternion.setFromEuler(this.e.set(pitch * (1 - lying) - lying * 1.2, player.heading + yaw, 0));
     }
     for (const s of this.shells) { s.mesh.position.set(s.x, s.y, s.z); if (s.rocket) s.mesh.lookAt(s.x - s.vx, s.y - s.vy, s.z - s.vz); else s.mesh.rotation.set(s.age * 9 * (s.vy ? 1 : 0), 0, s.age * 5 * (s.vy ? 1 : 0)); }
     this.effects.draw();

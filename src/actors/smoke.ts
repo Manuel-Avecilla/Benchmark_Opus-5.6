@@ -21,6 +21,8 @@ export class Smoke {
     if ((this.timer -= dt) > 0) return;
     this.timer = 0.11;
     for (const v of cars) {
+      // goma quemada en el asfalto, polvo fuera de él
+      if (v.slip > 3.4 && v.speed > 0.6 && this.puffs.length < MAX - 40) for (const k of [-1, 1]) { const w = k * v.spec.track; this.add({ x: v.x - v.fx * v.spec.axle - v.fz * w, y: v.y + 0.2, z: v.z - v.fz * v.spec.axle + v.fx * w, vx: -v.fz * v.vl * 0.2, vz: v.fx * v.vl * 0.2, size: 0.35 + Math.min(0.5, v.slip * 0.05), life: 0.8, rise: 0.7, tone: v.loose ? 0xb9a47c : 0xdcdad4 }); }
       if (v.damage < 0.5 || v.spec.pedal || this.puffs.length >= MAX - 30 || (v.wreck && v.burn <= 0)) continue;
       const alight = v.burn > 0, o = v.spec.bike || v.wreck ? 0 : v.spec.length * 0.36, r = () => Math.random() - 0.5;
       this.add({ x: v.x + v.fx * o + r() * 0.4, y: v.y + v.hop + (alight ? 1.5 : 0.85), z: v.z + v.fz * o + r() * 0.4, vx: v.fx * v.vf * 0.25 + r() * 0.5, vz: v.fz * v.vf * 0.25 + r() * 0.5, size: alight ? 1.1 : 0.75, life: alight ? 2.6 : LIFE, rise: alight ? 2.1 : 1.3, tone: v.damage > 0.8 ? 0x2b2927 : 0xb9b7b2 });

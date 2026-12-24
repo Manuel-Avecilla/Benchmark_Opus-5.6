@@ -13,7 +13,10 @@ Prioridad: **I** imprescindible; **R** recortable si peligra el mapa o el rendim
 | RF-07 | Bicicleta o patinete | R |
 | RF-08 | Tráfico ligero cerca del jugador | I |
 | RF-09 | Peatones ligeros que se apartan o caen | R |
-| RF-10 | Daño visual en coches; jugador sin muerte | R |
+| RF-10 | Daño visual en coches | R |
+| RF-10b | Salud del jugador, muerte con pantalla de «Eliminado» y vuelta junto a un centro de salud | I |
+| RF-10c | Policía con búsqueda de una a cinco estrellas | I |
+| RF-10d | Algunos peatones se defienden de los golpes | R |
 | RF-11 | Menú inicial con un único comienzo: la entrada de Montequinto, junto al cartel (antes, tres o cuatro puntos) | I |
 | RF-11b | Intro de carga: negro, música y láminas en movimiento, sin fin hasta que carga el juego y con un mínimo de 30 s | I |
 | RF-12 | Pausa con mapa grande y nombres de calles | I |

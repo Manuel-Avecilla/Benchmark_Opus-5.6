@@ -5,23 +5,39 @@
 [hidden] { display: none !important; }
 body { margin: 0; overflow: hidden; background: #a9c8e0; color: #fff; font: 600 20px/1.3 var(--text); }
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-body, button, h1, h2, b, #clock, #speed, #names, #wheel { --o: .08em; --outline: calc(1.00 * var(--o)) calc(0.00 * var(--o)) 0 #000, calc(0.92 * var(--o)) calc(0.38 * var(--o)) 0 #000, calc(0.71 * var(--o)) calc(0.71 * var(--o)) 0 #000, calc(0.38 * var(--o)) calc(0.92 * var(--o)) 0 #000, calc(0.00 * var(--o)) calc(1.00 * var(--o)) 0 #000, calc(-0.38 * var(--o)) calc(0.92 * var(--o)) 0 #000, calc(-0.71 * var(--o)) calc(0.71 * var(--o)) 0 #000, calc(-0.92 * var(--o)) calc(0.38 * var(--o)) 0 #000, calc(-1.00 * var(--o)) calc(0.00 * var(--o)) 0 #000, calc(-0.92 * var(--o)) calc(-0.38 * var(--o)) 0 #000, calc(-0.71 * var(--o)) calc(-0.71 * var(--o)) 0 #000, calc(-0.38 * var(--o)) calc(-0.92 * var(--o)) 0 #000, calc(0.00 * var(--o)) calc(-1.00 * var(--o)) 0 #000, calc(0.38 * var(--o)) calc(-0.92 * var(--o)) 0 #000, calc(0.71 * var(--o)) calc(-0.71 * var(--o)) 0 #000, calc(0.92 * var(--o)) calc(-0.38 * var(--o)) 0 #000; }
+body, button, h1, h2, b, #clock, #speed, #health, #names, #wheel, #over b { --o: .08em; --outline: calc(1.00 * var(--o)) calc(0.00 * var(--o)) 0 #000, calc(0.92 * var(--o)) calc(0.38 * var(--o)) 0 #000, calc(0.71 * var(--o)) calc(0.71 * var(--o)) 0 #000, calc(0.38 * var(--o)) calc(0.92 * var(--o)) 0 #000, calc(0.00 * var(--o)) calc(1.00 * var(--o)) 0 #000, calc(-0.38 * var(--o)) calc(0.92 * var(--o)) 0 #000, calc(-0.71 * var(--o)) calc(0.71 * var(--o)) 0 #000, calc(-0.92 * var(--o)) calc(0.38 * var(--o)) 0 #000, calc(-1.00 * var(--o)) calc(0.00 * var(--o)) 0 #000, calc(-0.92 * var(--o)) calc(-0.38 * var(--o)) 0 #000, calc(-0.71 * var(--o)) calc(-0.71 * var(--o)) 0 #000, calc(-0.38 * var(--o)) calc(-0.92 * var(--o)) 0 #000, calc(0.00 * var(--o)) calc(-1.00 * var(--o)) 0 #000, calc(0.38 * var(--o)) calc(-0.92 * var(--o)) 0 #000, calc(0.71 * var(--o)) calc(-0.71 * var(--o)) 0 #000, calc(0.92 * var(--o)) calc(-0.38 * var(--o)) 0 #000; }
 .icon { width: 1em; height: 1em; fill: currentColor; flex: none; }
 kbd { display: inline-block; min-width: 1.5em; padding: 0 .4em; border-radius: 3px; background: #fff; color: #111; font: inherit; line-height: 1.45; text-align: center; }
 
 /* Letra con contorno negro, como los rótulos sobreimpresos de la época */
-.screen h1, .screen h2, #title b, #clock, #speed, #names, #weapon, #wheel b { font-family: var(--display); font-weight: 400; text-shadow: var(--outline); }
-#clock .icon, #speed .icon { stroke: #000; stroke-width: 4; paint-order: stroke fill; overflow: visible; }
+.screen h1, .screen h2, #title b, #clock, #speed, #health, #names, #weapon, #wheel b { font-family: var(--display); font-weight: 400; text-shadow: var(--outline); }
+#clock .icon, #speed .icon, #health .icon, #stars .icon { stroke: #000; stroke-width: 4; paint-order: stroke fill; overflow: visible; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
 #radar { position: absolute; left: 28px; bottom: 28px; width: 176px; height: 176px; border-radius: 50%; border: 3px solid #000; }
-#clock { position: absolute; right: 28px; top: 20px; display: flex; align-items: center; gap: 10px; font-size: 28px; line-height: 1; }
+#side { position: absolute; right: 28px; top: 20px; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+#clock { display: flex; align-items: center; gap: 10px; font-size: 28px; line-height: 1; }
 #clock .icon { font-size: 22px; color: var(--sun); }
 #speed { position: absolute; left: 222px; bottom: 30px; display: flex; align-items: center; gap: 8px; font-size: 30px; line-height: 1; }
 #speed .icon { font-size: 30px; }
 #speed b { font-weight: 400; }
 #speed small { font-size: 14px; align-self: flex-end; }
-#weapon { position: absolute; right: 28px; top: 58px; display: flex; align-items: center; gap: 10px; font-size: 24px; line-height: 1; }
+#health { display: flex; align-items: center; gap: 10px; font-size: 24px; line-height: 1; }
+#health b { font-weight: 400; }
+#health .icon { font-size: 22px; color: #e2452c; }
+#health.low b { color: #e2452c; }
+#stars { display: flex; flex-direction: row-reverse; gap: 5px; }
+#stars .icon { font-size: 27px; color: rgb(0 0 0 / .4); stroke-width: 2; }
+#stars .on { color: var(--sun); }
+#stars.search .on { animation: blink .7s steps(2, jump-none) infinite; }
+@keyframes blink { from { color: var(--sun); } to { color: rgb(0 0 0 / .4); } }
+#hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(closest-side, transparent 55%, rgb(190 16 10 / .75)); }
+#over { position: absolute; inset: 0; display: grid; place-items: center; visibility: hidden; opacity: 0; transition: opacity .5s; }
+#over::before { content: ""; position: absolute; inset: 0; background: rgb(150 8 4 / .72); }
+#over.on { visibility: visible; opacity: 1; }
+#over b { position: relative; text-transform: uppercase; font: 400 clamp(48px, 10vw, 136px)/1 var(--display); text-shadow: var(--outline); --o: .05em; transform: scale(1.35); transition: transform 3.5s cubic-bezier(.1, .7, .3, 1); }
+#over.on b { transform: none; }
+#weapon { display: flex; align-items: center; gap: 10px; font-size: 24px; line-height: 1; }
 #weapon b { font-weight: 400; order: -1; }
 #weapon svg { width: 68px; height: 34px; fill: #fff; stroke: #000; stroke-width: 1.6; paint-order: stroke fill; overflow: visible; }
 #cross { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; transform: translate(-50%, -50%); stroke: #fff; stroke-width: 2.4; filter: drop-shadow(0 0 1px #000); transition: transform .08s; }

@@ -1,24 +1,33 @@
 import * as THREE from "three";
 import { HERO, Player } from "./actors/player";
+import { Birds, type Threat } from "./actors/birds";
 import { Combat, type Sight } from "./actors/combat";
 import { Effects } from "./actors/effects";
-import { Humans } from "./actors/humans";
+import { Foes } from "./actors/foes";
+import { glance, Humans } from "./actors/humans";
+import { Police } from "./actors/police";
 import { Smoke } from "./actors/smoke";
 import { Traffic } from "./actors/traffic";
 import type { Vehicle } from "./actors/vehicle";
 import { VehicleRenderer } from "./actors/fleet";
 import { Sound } from "./core/audio";
+import { Blend } from "./core/blend";
 import { Input } from "./core/input";
-import { clamp, damp, dampAngle, lerp } from "./core/math";
+import { clamp, damp, dampAngle, lerp, wrap } from "./core/math";
 import { Hud } from "./ui/hud";
 import { MapView } from "./ui/map";
 import { Wheel } from "./ui/wheel";
-import { Daylight } from "./world/daylight";
 import { NightLights } from "./world/lights";
+import { Surface } from "./world/data";
+import { NIGHT, Daylight } from "./world/daylight";
 import { VIEW, World } from "./world/world";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const STEP = 1 / 60;
+/** Lo que se ve moverse entre dos pasos de la física. */
+const ON_FOOT = ["x", "z", "y", "heading", "phase"], WALKER = ["x", "z", "y", "a", "phase"], CAR = ["x", "z", "y", "heading", "pitch", "roll", "lean", "spin", "crank", "hop"];
+/** Segundos reales tras caer hasta que aparece el rótulo, y hasta que vuelve a la calle. */
+const TITLE = 1.1, BACK = 5;
 
 /** Con rumbo, el sitio exacto; sin él, la acera de la calle más próxima. */
 export interface Start { x: number; z: number; a?: number }
@@ -47,6 +56,12 @@ export class Game {
   readonly combat: Combat;
   private readonly effects: Effects;
   private readonly wheel = new Wheel();
+  readonly foes: Foes;
+  readonly police: Police;
+  readonly birds: Birds;
+  private blend = new Blend();
+  /** Segundos reales desde que cae abatido. */
+  private over = 0;
   /** Cámara al hombro, de 0 a 1. */
   private shoulder = 0;
   private sight = { dir: new THREE.Vector3(), to: new THREE.Vector3() };
@@ -63,14 +78,31 @@ export class Game {
     world.onBuildings = (r) => this.map.addBuildings(r);
     this.traffic = new Traffic(world);
     this.scene.add(this.traffic.parked.group, this.traffic.dogs.group);
-    this.traffic.onHit = (f) => this.sound.crash(f);
     this.effects = new Effects(world.terrain, this.smoke);
     this.combat = new Combat(world, this.traffic, this.effects, this.sound);
     this.combat.player = this.player;
     this.combat.onEjected = () => this.blownOut();
-    this.scene.add(this.effects.group, this.combat.group);
+    this.foes = new Foes(world, this.traffic, this.combat, this.sound, this.player);
+    this.police = new Police(world, this.traffic, this.combat, this.foes);
+    this.birds = new Birds(world, this.sound);
+    this.wire();
+    this.scene.add(this.effects.group, this.combat.group, this.foes.group, this.police.group, this.birds.group);
     addEventListener("resize", () => this.resize());
     this.resize();
+  }
+
+  /** Quién se entera de qué. */
+  private wire() {
+    const { traffic, combat, foes, police, sound, player } = this;
+    traffic.onHit = (f) => sound.crash(f);
+    traffic.onRun = (p) => police.crime("atropello", p);
+    traffic.onPain = (p) => sound.grunt(p.look.tall < 0.96 ? 0.8 : 0.1, p);
+    traffic.onHonk = (v) => sound.honk(v.kind, v);
+    combat.onCrime = (what, who) => police.crime(what, who);
+    combat.onMelee = (p) => foes.provoke(p);
+    combat.onNoise = (x, z, r) => { this.birds.scare(x, z, r); traffic.scare(x, z, r); };
+    foes.onDrag = () => this.dragOut();
+    player.onHurt = (n) => { this.hudView.hurt(n); combat.shake = Math.max(combat.shake, Math.min(0.5, n / 30)); sound.grunt(0.15); if (player.dead) this.fallen(); };
   }
 
   resize() {
@@ -87,7 +119,8 @@ export class Game {
       p = this.world.streets.at(n.e, n.s, (n.side >= 0 ? 1 : -1) * (n.e.w / 2 + 1.1));
     }
     this.car = null;
-    this.traffic.reset(); this.combat.reset(); this.wheel.hide();
+    this.traffic.reset(); this.combat.reset(); this.foes.reset(); this.police.reset(); this.birds.reset(); this.blend.begin(); this.wheel.hide();
+    this.player.heal(); this.over = 0;
     this.player.place(p.x, p.z, p.a, this.world);
     this.yaw = p.a; this.pitch = 0.22; this.idle = 9; this.hudView.reset();
     this.sound.start();
@@ -107,6 +140,7 @@ export class Game {
       this.arm();
       // con la rueda abierta el tiempo va a cámara lenta
       if (this.wheel.open) dt *= 0.2; else this.look();
+      if (this.player.dead) dt *= this.farewell(real);
       this.acc = Math.min(this.acc + dt, 0.1);
       const jump = this.input.tapped("Space"), tap = !this.wheel.open && this.input.tapped("Mouse0");
       if (this.input.tapped("KeyF")) this.useDoor();
@@ -114,8 +148,10 @@ export class Game {
       if (this.input.tapped("KeyT")) this.light.set(Math.floor(this.light.hour) + 1);
       this.light.advance(dt);
       // pasos fijos: la física no depende de los FPS
-      for (let first = true; this.acc >= STEP; this.acc -= STEP, first = false) this.step(STEP, jump && first, tap && first);
+      for (let first = true; this.acc >= STEP; this.acc -= STEP, first = false) { if (this.acc < STEP * 2) this.remember(); this.step(STEP, jump && first, tap && first); }
+      this.blend.apply(this.acc / STEP);
       this.follow(dt);
+      this.noises(dt);
       this.hud(dt);
     } else if (this.tour >= 0) {
       this.tour += dt * 0.03;
@@ -125,8 +161,41 @@ export class Game {
     }
     // antes de dibujar: cambiar la resolución borra el lienzo
     if (!covered) this.adapt(real);
-    this.draw();
+    this.draw(this.running ? dt : 0);
+    if (this.running) this.blend.restore();
     this.input.endFrame();
+  }
+
+  /** Anota cómo está todo antes del último paso, para dibujar entre él y el siguiente. */
+  private remember() {
+    const b = this.blend;
+    b.begin(); b.save(this.player, ON_FOOT);
+    for (const c of this.traffic.cars) if (c.speed > 0.02 || c.hop > 0) b.save(c, CAR);
+    for (const p of this.traffic.people) b.save(p, WALKER);
+  }
+
+  /** Abatido: el arma cae y todo va más despacio. */
+  private fallen() {
+    const c = this.car;
+    this.over = 0; this.wheel.hide(); this.sound.silence(); this.sound.defeat();
+    if (c) { c.corpse = c.driver; c.driver = null; }
+  }
+  /** Rótulo de eliminado y vuelta a la calle desde el centro de salud más cercano. Devuelve la velocidad del tiempo. */
+  private farewell(real: number) {
+    this.over += real;
+    if (this.over > TITLE) this.hudView.over(true);
+    if (this.over < BACK) return 0.35;
+    const { x, z } = this.player, care = this.world.info.signs.filter((s) => /^Centro (de Salud|Médico) (- |Al |Los )/.test(s.n)).map((s) => ({ x: s.x / 10, z: s.z / 10 }));
+    const near = care.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+    this.begin(near ?? { x, z });
+    return 1;
+  }
+
+  /** Un agente abre la puerta y lo echa al suelo. */
+  private dragOut() {
+    const c = this.car;
+    if (!c || this.player.dead) return;
+    this.leave(c); this.player.hurt(6, c.x, c.z); this.player.down = 1.1;
   }
 
   private look() {
@@ -140,7 +209,7 @@ export class Game {
   /** Cambio de arma: rueda con Tab, rueda del ratón o números. */
   private arm() {
     const i = this.input, w = this.wheel, c = this.combat;
-    if (i.held("Tab") && this.player.down <= 0) {
+    if (i.held("Tab") && this.player.down <= 0 && !this.player.dead) {
       if (!w.open) w.show(c.index);
       w.move(i.dx, i.dy); w.draw(c.mags, !!this.car);
       return;
@@ -167,16 +236,16 @@ export class Game {
     c.driver = null; c.player = false; c.parked = true; this.car = null; this.combat.own = null;
     const p = this.player, out = c.spec.width / 2 + 0.8, side = this.world.walls.ray(c.x, c.z, c.x + c.fz * (out + 0.35), c.z - c.fx * (out + 0.35)) < 1 ? -1 : 1;
     p.place(c.x + c.fz * out * side, c.z - c.fx * out * side, c.heading, this.world, c.y);
-    p.knock(c.fz * side * 6, -c.fx * side * 6, 5.5);
+    p.hurt(62, c.x, c.z); p.safe = 0.6; p.knock(c.fz * side * 6, -c.fx * side * 6, 5.5);
     this.sound.silence();
   }
 
   private step(dt: number, jump: boolean, tap = false) {
-    const i = this.input, p = this.player, fwd = i.axis(["KeyS", "ArrowDown"], ["KeyW", "ArrowUp"]), side = i.axis(["KeyA", "ArrowLeft"], ["KeyD", "ArrowRight"]);
+    const i = this.input, p = this.player, able = Number(!p.dead), fwd = able * i.axis(["KeyS", "ArrowDown"], ["KeyW", "ArrowUp"]), side = able * i.axis(["KeyA", "ArrowLeft"], ["KeyD", "ArrowRight"]), air = !p.grounded;
     if (this.car) {
       const c = this.car;
-      c.step(dt, { gas: c.spec.pedal && fwd > 0 && !i.held("ShiftLeft", "ShiftRight") ? 0.65 : fwd, steer: side, brake: i.held("Space") }, this.world);
-      p.x = c.x; p.z = c.z; p.y = c.y;
+      c.step(dt, { gas: c.spec.pedal && fwd > 0 && !i.held("ShiftLeft", "ShiftRight") ? 0.65 : fwd, steer: side, brake: !able || i.held("Space") }, this.world);
+      p.x = c.x; p.z = c.z; p.y = c.y; p.rest(dt);
     } else {
       const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
       const face = (this.combat.gun && this.combat.ready) || this.combat.busy ? this.yaw : undefined;
@@ -186,19 +255,29 @@ export class Game {
         if (Math.abs(v.y - p.y) > 2 || Math.hypot(v.x - p.x, v.z - p.z) > v.spec.length / 2 + 2) continue;
         for (const o of v.circles()) {
           const ddx = p.x - v.x - v.fx * o, ddz = p.z - v.z - v.fz * o, d = Math.hypot(ddx, ddz), r = v.radius + 0.32;
-          if (d < r && d > 1e-3) { p.x += (ddx / d) * (r - d); p.z += (ddz / d) * (r - d); }
+          if (d < r && d > 1e-3) {
+            // lo atropellan
+            const into = (v.fx * v.vf * ddx + v.fz * v.vf * ddz) / d;
+            if (into > 4 && p.low < 0.3 && p.safe <= 0) { this.sound.crash(into, v); p.hurt(into * 3.2, v.x, v.z); p.knock(v.fx * v.vf * 0.6, v.fz * v.vf * 0.6, into * 0.22); p.safe = 0.7; v.vf *= 0.8; } p.x += (ddx / d) * (r - d); p.z += (ddz / d) * (r - d); }
         }
       }
       const beat = Math.floor(p.phase / Math.PI);
-      if (beat !== this.foot && p.grounded && p.speed > 1) { this.foot = beat; this.sound.step(); }
+      if (beat !== this.foot && p.grounded && p.speed > 1) { this.foot = beat; this.sound.step(this.soft, p.speed > 4); }
+      if (air && p.grounded) this.sound.land(0.4);
     }
-    this.traffic.playerY = p.y;
-    this.traffic.update(dt, p.x, p.z, this.car, { x: -Math.sin(this.yaw), z: -Math.cos(this.yaw) });
+    this.traffic.playerY = p.y; this.traffic.watch = this.car ? null : p;
     this.combat.own = this.car;
+    const look = { x: -Math.sin(this.yaw), z: -Math.cos(this.yaw) };
+    this.foes.update(); this.police.update(dt, look);
+    this.traffic.update(dt, p.x, p.z, this.car, look);
     this.combat.update(dt, { held: !this.wheel.open && i.held("Mouse0"), tap, aim: !this.wheel.open && i.held("Mouse2"), reload: i.held("KeyR") }, this.view, p, this.car);
     this.smoke.update(dt, this.traffic.cars);
+    this.birds.update(dt, p.x, p.z, this.threats());
     if (this.car && this.car.impact > 1.5) this.sound.crash(this.car.impact);
   }
+  private get soft() { const s = this.world.terrain.surface(this.player.x, this.player.z, this.player.y); return s === Surface.Grass || s === Surface.Wild || s === Surface.Base || s === Surface.Track; }
+  /** Quien puede espantar a las palomas. */
+  private threats(): Threat[] { const near = (o: { x: number; z: number }) => this.birds.flocks.some((f) => Math.abs(f.x - o.x) + Math.abs(f.z - o.z) < 45); return [this.player, ...this.traffic.cars.filter((c) => c.speed > 1 && near(c)), ...this.traffic.people.filter((p) => p.go > 3 && near(p)).map((p) => ({ x: p.x, z: p.z, speed: p.go }))]; }
 
   /** Vehículo más próximo al alcance de la mano. */
   reachable() {
@@ -211,25 +290,28 @@ export class Game {
     return best;
   }
 
+  /** Se baja, por el lado que quede libre. */
+  private leave(c: Vehicle) {
+    const p = this.player;
+    // sale por la izquierda; si hay un muro, por la derecha
+    const out = c.spec.width / 2 + 0.55, side = this.world.walls.ray(c.x, c.z, c.x + c.fz * (out + 0.35), c.z - c.fx * (out + 0.35)) < 1 ? -1 : 1, door = c.spec.length > 6 ? -c.spec.seat[2] : 0;
+    c.driver = null; c.player = false; c.vf *= 0.3; c.parked = true;
+    this.car = null;
+    p.place(c.x + c.fz * out * side + c.fx * door, c.z - c.fx * out * side + c.fz * door, c.heading, this.world, c.y);
+    this.sound.door(c.kind); this.sound.silence();
+  }
+
   private useDoor() {
     const p = this.player;
-    if (this.car) {
-      const c = this.car;
-      if (c.speed > 5) return;
-      // sale por la izquierda; si hay un muro, por la derecha
-      const out = c.spec.width / 2 + 0.55, side = this.world.walls.ray(c.x, c.z, c.x + c.fz * (out + 0.35), c.z - c.fx * (out + 0.35)) < 1 ? -1 : 1, door = c.spec.length > 6 ? -c.spec.seat[2] : 0;
-      c.driver = null; c.player = false; c.vf *= 0.3; c.parked = true;
-      this.car = null;
-      p.place(c.x + c.fz * out * side + c.fx * door, c.z - c.fx * out * side + c.fz * door, c.heading, this.world, c.y);
-      this.sound.door(); this.sound.silence();
-      return;
-    }
+    if (p.dead) return;
+    if (this.car) { if (this.car.speed <= 5) this.leave(this.car); return; }
     const v = this.reachable();
     if (!v || !p.grounded || p.down > 0) return;
-    this.traffic.eject(v);
+    if (v.driver) this.police.crime("robo");
+    this.traffic.eject(v); v.siren = false;
     v.driver = HERO; v.player = true; v.parked = false;
     this.car = v; this.idle = 9;
-    this.sound.door();
+    this.sound.door(v.kind);
     this.hudView.boarded(v);
   }
 
@@ -240,7 +322,9 @@ export class Game {
       this.yaw = dampAngle(this.yaw, c.heading + (c.vf < -3 ? Math.PI : 0), 3.2, dt);
       this.pitch = damp(this.pitch, 0.2, 2, dt);
     }
-    const want = c ? (c.spec.bike ? 5 : Math.max(6.4, c.spec.length * 1.25 + 0.6)) + Math.abs(c.vf) * 0.05 : lerp(lerp(4.2, 3.2, this.shoulder), 1.9, this.combat.aim), h = (c ? 1.35 : 1.55) + (c ? this.shoulder * 0.9 : 0);
+    // abatido: la cámara se aparta, sube y gira despacio a su alrededor
+    if (p.dead) { this.yaw += dt * 0.35; this.pitch = damp(this.pitch, 0.62, 2.2, dt); }
+    const want = c ? (c.spec.bike ? 5 : Math.max(6.4, c.spec.length * 1.25 + 0.6)) + Math.abs(c.vf) * 0.05 : p.dead ? 5.2 : lerp(lerp(4.2, 3.2, this.shoulder), 1.9, this.combat.aim), h = (c ? 1.35 : 1.55) + (c ? this.shoulder * 0.9 : 0);
     // con un arma de fuego la cámara va al hombro y deja libre el centro
     this.shoulder = damp(this.shoulder, c ? Number(this.combat.aim > 0.3) : Number(this.combat.gun && p.down <= 0), 9, dt);
     const off = c ? 0 : 0.62 * this.shoulder, rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw), wide = off * this.world.walls.ray(p.x, p.z, p.x + rx * (off + 0.3), p.z + rz * (off + 0.3)), px = p.x + rx * wide, pz = p.z + rz * wide;
@@ -256,34 +340,45 @@ export class Game {
     this.camera.lookAt(cam.x + to.x + jolt(), cam.y + to.y + jolt() + this.combat.kick * 0.006, cam.z + to.z + jolt());
     const fov = lerp(62, 48, c ? 0 : this.combat.aim) + (c ? clamp(Math.abs(c.vf) * 0.3, 0, 14) : 0);
     if (Math.abs(fov - this.camera.fov) > 0.05) { this.camera.fov = damp(this.camera.fov, fov, 4, dt); this.camera.updateProjectionMatrix(); }
-    if (c) this.sound.drive(!c.spec.pedal, clamp((Math.abs(c.vf) % 13) / 13 * 0.6 + Math.abs(c.vf) / c.spec.top * 0.4, 0.05, 1), Number(this.input.held("KeyW", "ArrowUp")), Math.abs(c.vl), !!c.spec.bike);
-    this.sound.setHorn(!!c && !c.spec.pedal && this.input.held("KeyH"));
-    if (this.input.tapped("KeyH") && c?.spec.pedal) this.sound.bell();
+  }
+
+  /** Todo lo que suena de continuo: motor propio, tráfico cercano, sirenas y ambiente. */
+  private noises(dt: number) {
+    const c = this.car, p = this.player, s = this.sound, near = (o: { x: number; z: number }) => Math.hypot(o.x - p.x, o.z - p.z), gas = Number(this.input.held("KeyW", "ArrowUp"));
+    s.listen(p.x, p.z, this.yaw);
+    s.drive(c && !p.dead ? c.kind : null, c ? Math.abs(c.vf) / c.spec.top : 0, c ? c.speed : 0, gas, c ? c.slip : 0, !!c?.loose, dt);
+    s.traffic(this.traffic.drivers.filter((d) => !d.car.spec.pedal && near(d.car) < 45).sort((a, b) => near(a.car) - near(b.car)).slice(0, 3).map(({ car }) => ({ kind: car.kind, share: Math.abs(car.vf) / car.spec.top, gas: car.vf > 1 ? 0.35 : 0, x: car.x, z: car.z })), dt);
+    s.siren(this.police.sirens().sort((a, b) => near(a) - near(b)).slice(0, 2));
+    s.setHorn(c && !c.spec.pedal && !p.dead && this.input.held("KeyH") ? c.kind : null);
+    if (this.input.tapped("KeyH") && c?.spec.pedal) s.bell();
+    s.ambience(dt, NIGHT.value);
   }
 
   private hud(dt: number) {
     const c = this.car, p = this.player, { streets } = this.world;
-    this.map.drawRadar(p.x, p.z, this.yaw, this.yaw - (c ? c.heading : p.heading), !!c);
+    this.map.drawRadar(p.x, p.z, this.yaw, this.yaw - (c ? c.heading : p.heading), !!c, this.police.marks());
+    this.hudView.alive(dt, p.hp, p.dead ? 0 : this.police.stars, this.police.searching);
     this.hudView.combat(this.combat, !!c, this.wheel.open);
-    this.hudView.update(dt, this.light, c, c ? null : this.reachable(), () => {
+    this.hudView.update(dt, this.light, c, c || p.dead ? null : this.reachable(), () => {
       const n = streets.nearest(p.x, p.z, 30, (e) => !!e.n);
       return { street: n && n.d < n.e.w / 2 + 12 ? n.e.n : "", zone: streets.zone(p.x, p.z) };
     });
   }
 
-  private draw() {
+  private draw(dt = 0) {
     const f = this.focus;
     this.light.follow(f, this.camera.position);
     this.world.draw(this.camera.position);
     this.lights.draw(this.traffic.cars, this.car, this.world.lamps.nearest(f.x, f.z), this.camera.position, this.effects.flash);
-    this.humans.begin();
+    this.humans.begin(dt); this.foes.begin();
     const p = this.player, shown = this.running && !this.car;
+    if (shown && !p.dead) glance(HERO, wrap(this.yaw - p.heading));
     if (shown) this.humans.draw(p.x, p.y, p.z, p.heading, HERO, p.low > 0.05 ? "fall" : p.grounded ? "walk" : "air", p.phase, p.low > 0.05 ? p.low : p.speed, 0, this.combat.hold);
     this.combat.draw(this.humans, p, shown);
     this.traffic.drawPeople(this.humans);
     this.traffic.parked.draw(this.camera.position);
     this.vehicles.draw(this.traffic.cars, this.humans, this.camera.position);
-    this.humans.end();
+    this.humans.end(); this.foes.end(); this.police.draw(); this.birds.draw();
     this.smoke.draw();
     this.renderer.render(this.scene, this.camera);
   }
