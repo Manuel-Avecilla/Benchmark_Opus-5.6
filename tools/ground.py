@@ -12,7 +12,32 @@ from config import E0, E1, N0, N1, OX, OZ
 SECTOR = 200
 BASE, ASPHALT, SIDEWALK, GRASS, PLAZA, PITCH, WATER, TRACK, CYCLE, RAIL, PAINT, KERB = range(12)
 WALK = 1.7  # acera mínima ante una fachada
+WILD = 12  # solo en el mapa de clases
 RAISE = 0.12  # todo lo que no es calzada queda un bordillo por encima
+
+
+def medians(roads):
+    """Mediana entre las dos calzadas de una avenida cuyos ejes van a menos de 11 m: OSM no la dibuja y el ancho por defecto la taparía."""
+    pairs = {}
+    for r in roads:
+        if r["oneway"] and r["name"] and not r["ring"] and r["cls"] in ("secondary", "tertiary"):
+            pairs.setdefault(r["name"], []).append(r["line"])
+    out = []
+    for name, lines in pairs.items():
+        both = shapely.unary_union(lines)
+        cross = shapely.unary_union([r["line"].buffer(r["w"] / 2 + 1.2, cap_style="flat") for r in roads if r["name"] != name and r["line"].intersects(both)])
+        gap = both.buffer(5.5, cap_style="flat").buffer(-5.45).difference(both.buffer(2.6, cap_style="flat")).difference(cross).buffer(-0.5).buffer(0.5)
+        out += [g for g in shapely.get_parts(gap) if g.area > 25]
+    return shapely.unary_union(out)
+
+
+def verge(r, tree):
+    """Ancho de acera de una vía. En los sectores sin edificar la foto las muestra más anchas."""
+    if r["cls"] == "service":
+        return 1.5
+    if parking.unbuilt(r, tree):
+        return 3.4
+    return 1.8 if r["w"] < 6 else 2.4
 
 
 def surfaces(osm, roads, paths, rails, items, bands):
@@ -23,15 +48,19 @@ def surfaces(osm, roads, paths, rails, items, bands):
     asphalt = u(lane + lots)
     # se rellenan las rendijas entre calzadas casi pegadas
     asphalt = asphalt.buffer(0.8, quad_segs=2).buffer(-0.8, quad_segs=2)
+    island = medians(roads)
+    asphalt = asphalt.difference(island)
     # ante una fachada siempre queda acera: el asfalto solo pasa de ahí por el carril imprescindible
     walls = u([b["geom"] for b in items]).buffer(WALK, join_style="mitre")
     core = u([r["line"].buffer(min(r["w"] / 2, 1.7 if r["oneway"] else 2.5), cap_style="flat") for r in roads])
     asphalt = asphalt.difference(walls.difference(core)).buffer(-0.7, quad_segs=2).buffer(0.7, quad_segs=2).simplify(0.12)
     # islotes minúsculos entre calzadas: se asfaltan
     asphalt = u([shapely.Polygon(g.exterior, [h for h in g.interiors if shapely.Polygon(h).area > 14]) for g in shapely.get_parts(asphalt) if g.area > 12])
-    urban = [r["line"].buffer(r["w"] / 2 + (1.5 if r["cls"] == "service" else 1.8 if r["w"] < 6 else 2.4), quad_segs=4) for r in roads
+    homes = shapely.STRtree([b["geom"] for b in items])
+    urban = [r["line"].buffer(r["w"] / 2 + verge(r, homes), quad_segs=4) for r in roads
              if not r["cls"].startswith("motorway") and not r["aisle"]]
     urban += [g.buffer(1.8, join_style="mitre") for g in lots + parking.lots(osm, False)]
+    urban.append(island)
     field = u(parking.lots(osm, False))
 
     def ways(*cls):
@@ -81,7 +110,25 @@ def class_raster(classes):
             for hole in g.interiors:
                 d.polygon([(e - E0, N1 - n) for e, n in hole.coords], fill=0)
         img.paste(cls, (0, 0), layer)
-    return np.asarray(img)
+    return np.array(img)
+
+
+def wild(raster, solid, dry):
+    """Marca en el mapa de clases el suelo con hierba seca: descampados, campo y parques sin riego, no los jardines de las casas."""
+    from scipy.ndimage import binary_opening, distance_transform_edt
+    open_land = binary_opening((raster == BASE) & (distance_transform_edt(~solid) > 11), iterations=3)
+    raster[open_land | ((raster == GRASS) & dry)] = WILD
+    return raster
+
+
+def variants(cls, pts, tree, names):
+    """Modelo de pavimento de cada triángulo: cada calle tiene el suyo, y no cambia a mitad de tramo."""
+    out = np.zeros(len(pts), np.uint8)
+    paved = np.nonzero(np.isin(cls, (ASPHALT, SIDEWALK, PLAZA)))[0]
+    if len(paved):
+        mid = pts[paved].reshape(-1, 3, 2).mean(1)
+        out[paved] = np.repeat(names[tree.nearest(shapely.points(mid))], 3)
+    return out
 
 
 def pitch_colors(osm, image):

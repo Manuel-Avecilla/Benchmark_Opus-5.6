@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { random } from "../core/math";
+import { LIT } from "./daylight";
 
 /** Capas de la textura en array. El alfa indica cuánto se tiñe cada píxel con el color del edificio o del suelo. */
 export const enum Tex {
@@ -7,10 +8,20 @@ export const enum Tex {
   HouseDoor, HouseUp, HouseUpB, BlockUp, BlockBalcony, BlockPortal, ShopA, ShopB, Hall, Plain, RoofTile, RoofFlat, RoofMetal,
   HouseGarage, HouseUpC, BrickPortal, BrickUp, BrickUpB, ShopC, ShopD, Shutter,
   WinSmall, Glazed, DarkBay, OpenBay, WinPanel, Awning, Lattice, Strips, DarkBase, WinRed, BrickTrim, Pavilion, TallWindow,
-  Solar, Ribbon, Louvre, Colonnade, PairWin, Pilaster, Curtain, Slits, Panel, BrickWall, Gate, Count,
+  Solar, Ribbon, Louvre, Colonnade, PairWin, Pilaster, Curtain, Slits, Panel, BrickWall, Gate,
+  BlockUpB, BlockUpC, HouseUpD, ShopE, ShopF,
+  SidewalkB, SidewalkC, SidewalkD, AsphaltB, AsphaltC, PlazaB, PlazaC, DryGrass, Count,
 }
 /** Metros que cubre cada repetición de las capas de suelo. */
-export const GROUND_SCALE = [9, 6, 2.4, 7, 3, 8, 6, 5, 3, 3, 1, 1];
+const GROUND_SCALE: Partial<Record<Tex, number>> = {
+  [Tex.Base]: 9, [Tex.Asphalt]: 6, [Tex.Sidewalk]: 2.4, [Tex.Grass]: 7, [Tex.Plaza]: 3, [Tex.Pitch]: 8, [Tex.Water]: 6, [Tex.Track]: 5, [Tex.Cycle]: 3, [Tex.Rail]: 3,
+  [Tex.SidewalkB]: 1.6, [Tex.SidewalkC]: 3.2, [Tex.SidewalkD]: 2, [Tex.AsphaltB]: 9, [Tex.AsphaltC]: 7, [Tex.PlazaB]: 3.6, [Tex.PlazaC]: 2.6,
+};
+const PAVING: Record<number, Tex[]> = {
+  [Tex.Asphalt]: [Tex.Asphalt, Tex.Asphalt, Tex.AsphaltB, Tex.AsphaltC], [Tex.Sidewalk]: [Tex.Sidewalk, Tex.SidewalkB, Tex.Sidewalk, Tex.SidewalkC, Tex.SidewalkD], [Tex.Plaza]: [Tex.Plaza, Tex.PlazaB, Tex.PlazaC],
+};
+/** Capa de una clase de suelo. `variant` es propio de cada calle. */
+export const groundLayer = (cls: number, variant: number) => PAVING[cls]?.[variant % PAVING[cls].length] ?? cls;
 
 const S = 64;
 type Ctx = CanvasRenderingContext2D;
@@ -102,7 +113,7 @@ const PAINTERS: Painter[] = [
   flat("#ffffff", 26),
   (g, rnd) => { noise(g, rnd, 92, 20); },
   tiles("#c9bfae", 16, "#9f9585"),
-  flat("#8fa35a", 34),
+  (g, rnd) => { noise(g, rnd, 214, 60, 2); for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? "255,255,235" : "70,80,50"},.3)`; g.fillRect(rnd() * S, rnd() * S, 1, 3); } },
   tiles("#cdb79a", 21, "#a88f72"),
   (g, rnd, f) => { flat("#ffffff", 8)(g, rnd, f); },
   flat("#4fb4cf", 14),
@@ -282,6 +293,42 @@ const PAINTERS: Painter[] = [
     wall(g, rnd, f); g.fillStyle = "#cdb48a"; g.fillRect(22, 34, 20, 30); g.fillStyle = "#6a4327"; g.beginPath(); g.arc(32, 44, 7, Math.PI, 0); g.fill(); g.fillRect(25, 44, 14, 20);
     g.fillStyle = "#3a2415"; g.fillRect(31.5, 38, 1, 26); g.fillStyle = "#cdb48a"; g.beginPath(); g.arc(32, 18, 6, 0, 7); g.fill(); g.fillStyle = "#33424c"; g.beginPath(); g.arc(32, 18, 4, 0, 7); g.fill(); f.push([22, 34, 20, 30], [26, 12, 12, 12]);
   },
+  // bloque: persianas verdes y ropa tendida
+  (g, rnd, f) => {
+    wall(g, rnd, f); windowBox(g, 7, 16, 19, 24, f, 0.8); windowBox(g, 40, 16, 14, 24, f, 0.3); g.fillStyle = "#4c7a5c"; g.fillRect(8, 17, 17, 17);
+    g.fillStyle = "#3d644b"; for (let i = 18; i < 34; i += 3) g.fillRect(8, i, 17, 1);
+    g.fillStyle = "#8d8d88"; g.fillRect(36, 43, 24, 1); ["#c8574a", "#e9e6dc", "#5b7fae", "#e9e6dc"].forEach((c, i) => { g.fillStyle = c; g.fillRect(37 + i * 6, 44, 4, 8 - (i % 2) * 2); });
+    f.push([36, 43, 25, 10]); shade(g, 61, 3);
+  },
+  // bloque: balcón corrido de barrotes y aire acondicionado
+  (g, rnd, f) => {
+    wall(g, rnd, f); windowBox(g, 8, 14, 20, 38, f, 0.15); windowBox(g, 40, 14, 14, 22, f, 0.5); g.fillStyle = "#dcdcd6"; g.fillRect(41, 42, 13, 9); g.fillStyle = "#8a8d8c"; g.beginPath(); g.arc(46, 46.5, 3.4, 0, 7); g.fill();
+    g.fillStyle = "#1f2422"; g.fillRect(4, 36, 28, 2); for (let i = 4; i < 32; i += 3) g.fillRect(i, 36, 1, 18); g.fillStyle = "#b9b09f"; g.fillRect(3, 54, 30, 3); f.push([3, 36, 30, 21], [41, 42, 13, 9]);
+  },
+  // casa: contraventanas de madera y maceta
+  (g, rnd, f) => {
+    wall(g, rnd, f); windowBox(g, 24, 16, 16, 26, f, 0); g.fillStyle = "#7a4a2a"; g.fillRect(16, 15, 8, 28); g.fillRect(40, 15, 8, 28); g.fillStyle = "#5e371d"; for (let i = 18; i < 42; i += 3) { g.fillRect(17, i, 6, 1); g.fillRect(41, i, 6, 1); }
+    g.fillStyle = "#a9552f"; g.fillRect(24, 46, 16, 4); g.fillStyle = "#3f7a3a"; g.fillRect(23, 42, 18, 4); g.fillStyle = "#d2445a"; for (let i = 24; i < 40; i += 4) g.fillRect(i, 41, 2, 2); f.push([16, 15, 32, 36]);
+  },
+  shop("#5b2f5e", "#7c4a80"), shop("#e8e2d2", "#b5673c"),
+  // pavimentos: baldosa de cuatro pastillas, losa grande de hormigón y botones rojizos
+  (g, rnd, f) => { tiles("#bdb6aa", 16, "#8f897e")(g, rnd, f); g.fillStyle = "rgba(90,84,76,.4)"; for (let i = 8; i < S; i += 16) { g.fillRect(i, 0, 1, S); g.fillRect(0, i, S, 1); } },
+  tiles("#b9b8b2", 32, "#8e8d88"),
+  (g, rnd, f) => { tiles("#b98a72", 16, "#8d6452")(g, rnd, f); g.fillStyle = "#cba28b"; for (let x = 4; x < S; x += 8) for (let y = 4; y < S; y += 8) g.fillRect(x - 1, y - 1, 2, 2); },
+  // asfalto gastado, con parches y grietas; y asfalto nuevo
+  (g, rnd) => {
+    noise(g, rnd, 122, 24); g.fillStyle = "rgba(70,70,72,.28)"; g.fillRect(8, 10, 16, 7); g.fillRect(42, 40, 7, 14); g.strokeStyle = "rgba(50,50,50,.4)"; g.lineWidth = 1;
+    for (let i = 0; i < 4; i++) { let x = rnd() * S, y = rnd() * S; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) g.lineTo(x += (rnd() - 0.5) * 16, y += rnd() * 9); g.stroke(); }
+  },
+  (g, rnd) => { noise(g, rnd, 74, 14); },
+  // plaza: adoquín en hiladas y losa clara
+  (g, rnd, f) => { flat("#a9a49a", 24)(g, rnd, f); g.fillStyle = "#7f7a70"; for (let y = 0, r = 0; y < S; y += 8, r++) { g.fillRect(0, y, S, 1); for (let x = r % 2 ? 6 : 0; x < S; x += 13) g.fillRect(x, y, 1, 8); } },
+  (g, rnd, f) => { tiles("#d8cdb8", 32, "#b3a68f")(g, rnd, f); g.fillStyle = "#b7705a"; g.fillRect(0, 0, S, 5); g.fillRect(0, 0, 5, S); },
+  // hierba seca vista desde arriba
+  (g, rnd) => {
+    g.fillStyle = "#d8c594"; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 520; i++) { const v = 150 + rnd() * 105, x = rnd() * S, y = rnd() * S, a = rnd() * 6.28; g.strokeStyle = `rgb(${v | 0},${v * 0.9 | 0},${v * 0.62 | 0})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 5, y + Math.sin(a) * 5); g.stroke(); }
+  },
 ];
 function shade(g: Ctx, y: number, h: number) { g.fillStyle = "rgba(70,55,45,.28)"; g.fillRect(0, y, S, h); }
 function brick(g: Ctx, rnd: () => number) {
@@ -294,24 +341,43 @@ function noise2(g: Ctx, rnd: () => number) {
 
 /** Material único de suelo y edificios: un solo programa y una sola textura para todo el mapa. */
 export function worldMaterial(texture: THREE.DataArrayTexture, ground: boolean) {
+  const count: number = Tex.Count, noise = `
+    float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y); }`;
   const mat = new THREE.MeshLambertMaterial({ flatShading: true });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTex = { value: texture };
-    sh.uniforms.uScale = { value: GROUND_SCALE };
+    sh.uniforms.uScale = { value: Array.from({ length: count }, (_, i) => GROUND_SCALE[i as Tex] ?? 1) };
+    sh.uniforms.uLit = LIT;
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", `#include <common>
-        attribute vec3 tint; attribute float layer; ${ground ? "uniform float uScale[12];" : "attribute vec2 wuv;"}
-        varying vec2 vW; varying vec3 vTint; flat varying float vLayer;`)
+        attribute vec3 tint; attribute float layer; ${ground ? `uniform float uScale[${count}];` : "attribute vec2 wuv;"}
+        varying vec2 vW; varying vec3 vPlace; varying vec3 vTint; flat varying float vLayer;`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
-        vLayer = layer; vTint = pow(tint, vec3(2.2));
+        vPlace = (modelMatrix * vec4(position, 1.0)).xyz; vLayer = layer; vTint = pow(tint, vec3(2.2));
         ${ground ? "vW = (modelMatrix * vec4(position, 1.0)).xz / uScale[int(layer + 0.5)];" : "vW = wuv;"}`);
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
         precision highp sampler2DArray; uniform sampler2DArray uTex;
-        varying vec2 vW; varying vec3 vTint; flat varying float vLayer;`)
+        varying vec2 vW; varying vec3 vPlace; varying vec3 vTint; flat varying float vLayer; uniform float uLit;${noise}`)
       .replace("#include <map_fragment>", `
         vec4 tx = texture(uTex, vec3(vW, floor(vLayer + 0.5)));
-        diffuseColor.rgb *= tx.rgb * mix(vec3(1.0), vTint, tx.a);`);
+        ${ground ? `
+        if (vLayer < 0.5) {
+          // tierra con manchas de hierba seca
+          float dry = smoothstep(0.42, 0.62, vnoise(vPlace.xz * 0.07) * 0.65 + vnoise(vPlace.xz * 0.45) * 0.35);
+          tx.rgb = mix(tx.rgb, texture(uTex, vec3(vPlace.xz / 3.5, ${Tex.DryGrass}.0)).rgb, dry * 0.85) * vec3(1.1, 1.0, 0.84);
+        }
+        tx.rgb *= 0.88 + 0.22 * vnoise(vPlace.xz * 0.19);` : ""}
+        diffuseColor.rgb *= tx.rgb * mix(vec3(1.0), vTint, tx.a);`)
+      // de noche se encienden algunos cristales: los reconoce por ser azulados y no teñirse
+      .replace("#include <emissivemap_fragment>", ground ? "" : `
+        if (uLit > 0.0 && tx.a < 0.5 && tx.b > tx.r * 1.7 && vLayer != ${Tex.Solar}.0) {
+          // cada cristal decide por su módulo de fachada, su planta y la zona
+          vec2 room = floor(vec2(vW.x * 2.0, vW.y)) + floor(vPlace.xz / 37.0) * 5.0;
+          float r = hash21(room * 0.137);
+          totalEmissiveRadiance += step(r, uLit) * mix(vec3(1.0, 0.62, 0.26), vec3(0.85, 0.9, 1.0), step(0.8, fract(r * 91.7))) * (0.55 + tx.g);
+        }`);
   };
   mat.customProgramCacheKey = () => (ground ? "ground" : "building");
   return mat;

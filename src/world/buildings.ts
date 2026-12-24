@@ -232,7 +232,7 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
   const parapet = b.a ?? (b.k === Kind.Annex || b.k === Kind.Hall ? 0.2 : 0.8);
   const ridge = b.k === Kind.House && red && rings.length === 1 && rings[0].length === 4 ? ridgeOf(rings[0], b.p) : null;
   const shops = b.k === Kind.Shop || (b.k === Kind.Block && row() < 0.4);
-  const upper = b.k === Kind.House ? (model < 0.4 ? Tex.HouseUp : model < 0.75 ? Tex.HouseUpB : Tex.HouseUpC) : brick ? (model < 0.5 ? Tex.BrickUp : Tex.BrickUpB) : b.k === Kind.Block ? Tex.BlockUp : Tex.PairWin;
+  const upper = b.k === Kind.House ? (model < 0.3 ? Tex.HouseUp : model < 0.55 ? Tex.HouseUpB : model < 0.78 ? Tex.HouseUpC : Tex.HouseUpD) : brick ? (model < 0.5 ? Tex.BrickUp : Tex.BrickUpB) : b.k === Kind.Block ? (model < 0.4 ? Tex.BlockUp : model < 0.7 ? Tex.BlockUpB : Tex.BlockUpC) : Tex.PairWin;
   const ground = b.k === Kind.House ? (row() < 0.5 ? Tex.HouseGarage : Tex.HouseDoor) : b.k === Kind.School ? Tex.PairWin : brick ? Tex.BrickPortal : Tex.BlockPortal;
   // la planta baja llega hasta el suelo aunque haya desnivel
   const floors = Math.max(1, b.f);

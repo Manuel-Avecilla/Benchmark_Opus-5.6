@@ -2,9 +2,12 @@ import * as THREE from "three";
 import { buildingsGeometry, decksGeometry, footbridgeGeometry, landmarksGeometry } from "./buildings";
 import { Walls } from "./collision";
 import { loadBuildings, loadGround, loadWorld, type Terrain, type WorldInfo } from "./data";
+import { NIGHT } from "./daylight";
 import { fences } from "./fences";
 import { groundMesh } from "./ground";
-import { Lamps, letterWalls, signs, streetFurniture, trees } from "./props";
+import { streetFurniture } from "./furniture";
+import { Lamps, letterWalls, pylons, signs, trees } from "./props";
+import { Scrub } from "./scrub";
 import { StreetMap } from "./streets";
 import { buildTextureArray, worldMaterial } from "./textures";
 
@@ -16,6 +19,8 @@ export class World {
   readonly walls = new Walls();
   readonly lamps: Lamps;
   private fences: THREE.Group;
+  private signs: ReturnType<typeof signs>;
+  private scrub: Scrub;
   readonly streets: StreetMap;
   private pending: { ix: number; iy: number; x: number; z: number }[];
   private done = new Set<string>();
@@ -33,11 +38,16 @@ export class World {
     this.groundMat.side = THREE.DoubleSide;
     this.buildMat = worldMaterial(tex, false);
     this.streets = new StreetMap(info);
-    this.lamps = new Lamps(this.streets, terrain);
+    this.lamps = new Lamps(this.streets, terrain, info.extras.filter((p) => p[0] === "globo").map((p) => [p[1] / 10, p[2] / 10, p[3]]));
     this.fences = fences(info.fences, terrain, this.walls);
     const forest = trees(treeData, terrain);
     this.culled.push(...forest.children, ...this.lamps.group.children, ...this.fences.children);
-    this.group.add(forest, this.lamps.group, signs(info.signs, terrain), letterWalls(info.landmarks.letters, this.walls), streetFurniture(info, terrain, this.streets, this.walls), this.fences);
+    this.signs = signs(info.signs, terrain);
+    this.scrub = new Scrub(terrain);
+    const furniture = streetFurniture(info, terrain, this.streets, this.walls);
+    this.culled.push(...furniture.children);
+    this.group.add(forest, this.lamps.group, this.signs, this.scrub.mesh, pylons(info.pylons, terrain), letterWalls(info.landmarks.letters, this.walls), furniture, this.fences);
+    this.fences.children.forEach((o) => { o.userData.limit = 300; });
     for (const geometry of [decksGeometry(info.decks, terrain, this.walls), footbridgeGeometry(info, terrain, this.walls), landmarksGeometry(info.landmarks, this.walls)]) {
       const mesh = new THREE.Mesh(geometry, this.buildMat);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -104,13 +114,17 @@ export class World {
   }
 
   private tmp = new THREE.Vector3();
-  cull(cam: THREE.Vector3) {
+  /** Prepara el fotograma: oculta lo que queda lejos y pone la hierba y los rótulos a punto. */
+  draw(cam: THREE.Vector3) {
+    this.scrub.draw(cam);
+    // los rótulos no reciben luz: de noche quedan algo más vivos que la fachada
+    this.signs.material.color.setScalar(1 - 0.45 * NIGHT.value);
     for (const o of this.culled) {
+      if (o.userData.night && NIGHT.value < 0.02) { o.visible = false; continue; }
       const m = o as THREE.Mesh, sphere = (o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh).boundingSphere! : m.geometry.boundingSphere!;
       this.tmp.copy(sphere.center);
       if (!(o as THREE.InstancedMesh).isInstancedMesh) this.tmp.multiplyScalar(o.scale.x).add(o.position);
-      const limit = (o as THREE.InstancedMesh).isInstancedMesh ? (o.parent === this.lamps.group ? 260 : 650) : o.parent === this.fences ? 300 : VIEW;
-      o.visible = Math.hypot(this.tmp.x - cam.x, this.tmp.z - cam.z) - sphere.radius * o.scale.x < limit;
+      o.visible = Math.hypot(this.tmp.x - cam.x, this.tmp.z - cam.z) - sphere.radius * o.scale.x < (o.userData.limit ?? VIEW);
     }
   }
 }

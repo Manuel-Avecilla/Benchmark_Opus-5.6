@@ -130,6 +130,19 @@ const result = await page.evaluate(() => {
     out.fences++;
     if ((g.player.x - mx) * nx + (g.player.z - mz) * nz < 0 && Math.abs((g.player.x - mx) * dx + (g.player.z - mz) * dz) / l < l / 20) out.leaks++;
   });
+  // día y noche: las luces solo se ven a oscuras, y un minuto real es una hora de juego
+  const lit = (h) => { g.light.set(h); g.world.draw(g.camera.position); let n = 0; g.world.group.traverse((o) => { if (o.userData.night && o.visible) n++; }); return n; };
+  g.camera.position.set(-60, 60, -340);
+  out.lights = { noon: lit(13), night: lit(0) };
+  g.light.set(23.5); g.light.advance(60); out.clock = g.light.clock; g.light.set(10);
+  // descampados: hierba baja y ninguna malla ni muro con hierba seca a los dos lados
+  g.camera.position.set(-840, 40, 1560); g.world.draw(g.camera.position); out.scrub = g.world.scrub.mesh.count;
+  out.wildFence = 0;
+  // las rejas de colegios, deporte y parques sí lindan con descampados; mallas, muretes y tapias no pintan nada en ellos
+  for (const [kind, p] of g.world.info.fences) if ([0, 2, 4].includes(kind)) for (let k = 0; k + 3 < p.length; k += 2) {
+    const dx = (p[k + 2] - p[k]) / 10, dz = (p[k + 3] - p[k + 1]) / 10, l = Math.hypot(dx, dz) || 1, x = (p[k] + p[k + 2]) / 20, z = (p[k + 1] + p[k + 3]) / 20;
+    if ([1.5, 4, -1.5, -4].every((o) => g.world.terrain.surface(x - dz / l * o, z + dx / l * o) === 12)) out.wildFence += l;
+  }
   // aparcamientos: llenos; al acercarse, los coches son de verdad y se conducen; al alejarse, vuelven a su plaza
   const lot = g.traffic.parked, crowd = (s) => lot.near(s.x, s.z, 12).length, home = lot.near(-330, -410, 25).sort((a, b) => crowd(b) - crowd(a))[0];
   out.parkedCars = lot.count;
@@ -144,6 +157,8 @@ const result = await page.evaluate(() => {
   out.msPerStep = (performance.now() - t0) / 3600;
   const d = g.traffic.drivers;
   out.drivers = d.length; out.people = g.traffic.people.length;
+  const crowdLooks = g.traffic.people.map((p) => p.look);
+  out.looks = new Set(crowdLooks.map((l) => [l.parts, l.top, l.legs, l.tall.toFixed(2)].join())).size;
   out.moving = d.filter((x) => x.stuck < 4).length;
   const off = d.map((x) => { const n = streets.nearest(x.car.x, x.car.z); return n ? n.d - n.e.w / 2 : 99; });
   out.offRoad = off.filter((v) => v > 1.5).length;
@@ -166,6 +181,8 @@ const checks = {
   "abolla el lado golpeado": result.dents.every((d) => d > 0.2), "sale humo": result.puffs > 2,
   "aparcamientos llenos": result.parkedCars > 3000 && result.woken > 8 && result.dormant === 0 && result.inPlace < 0.1 && result.asleep,
   "las vallas frenan": result.fences > 50 && result.leaks === 0,
+  "luces solo de noche": result.lights.noon === 0 && result.lights.night > 3, "pasa el tiempo": result.clock === "00:30",
+  "descampados con hierba y sin muros": result.scrub > 200 && result.wildFence < 5, "vecinos distintos": result.looks > result.people * 0.9,
   "se cruza por encima": result.levels.length === 3 && result.levels.every((l) => l.over > 0.95 && l.gap > 2.5),
   "se cruza la pasarela": result.footbridge.every((f) => f.reached === 1 && f.top > 4.5 && f.end < 0.3),
   "se pasa bajo la pasarela": result.underpass.every((f) => f.reached === 1 && f.top < 1),

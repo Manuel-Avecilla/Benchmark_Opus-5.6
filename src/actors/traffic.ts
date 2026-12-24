@@ -3,15 +3,16 @@ import type { Street } from "../world/streets";
 import { Surface } from "../world/data";
 import type { World } from "../world/world";
 import { Parked } from "./parked";
+import { Dogs } from "./dogs";
 import { cadence, type Humans, type Look, type Pose, randomLook } from "./humans";
 import { crash, type Vehicle, Vehicle as Car } from "./vehicle";
 
-const CARS = 14, PEOPLE = 14, FAR = 230, WAKE = 16;
+const CARS = 14, PEOPLE = 20, SEATED = 7, FAR = 230, WAKE = 16;
 const SPEED: Record<string, number> = { motorway: 24, trunk: 20, primary: 15, secondary: 13, tertiary: 12, residential: 7.5, living_street: 5 };
 const NO_PARKING = /motorway|trunk|primary|secondary|tertiary|_link/;
 
 interface Driver { car: Vehicle; e: Street; dir: number; s: number; stuck: number; route: () => number }
-interface Person { x: number; z: number; y: number; a: number; e: Street; dir: number; side: number; s: number; look: Look; phase: number; v: number; down: number; /** Velocidad y caída que se ven, suavizadas. */ go: number; low: number; vx: number; vz: number }
+interface Person { x: number; z: number; y: number; a: number; e: Street; dir: number; side: number; s: number; look: Look; phase: number; v: number; down: number; /** Velocidad y caída que se ven, suavizadas. */ go: number; low: number; vx: number; vz: number; /** Banco en el que está sentada. */ seat?: number; /** Semilla de su perro. */ dog?: number }
 
 /** Vida en la calle: coches aparcados, tráfico y peatones, solo alrededor del jugador. */
 export class Traffic {
@@ -21,13 +22,15 @@ export class Traffic {
   private parkedEdges = new Map<number, Vehicle[]>();
   /** Coches de relleno, y los que ahora mismo son vehículos por estar cerca. */
   readonly parked: Parked;
+  readonly dogs = new Dogs();
+  private benches: { x: number; z: number; a: number }[];
   private woken = new Map<number, Vehicle>();
   private rnd = random(Date.now());
   private timer = 0;
   playerY = 0;
   onHit: (force: number) => void = () => {};
 
-  constructor(private world: World) { this.parked = new Parked(world.info.cars, world.terrain); }
+  constructor(private world: World) { this.parked = new Parked(world.info.cars, world.terrain); this.benches = world.info.extras.filter((p) => p[0] === "banco").map((p) => ({ x: p[1] / 10, z: p[2] / 10, a: p[3] })); }
 
   reset() { this.cars.length = this.drivers.length = this.people.length = 0; this.parkedEdges.clear(); for (const id of this.woken.keys()) this.parked.free(id); this.woken.clear(); this.timer = 0; }
 
@@ -112,14 +115,27 @@ export class Traffic {
       car.settle(this.world, 0);
       this.cars.push(car); this.drivers.push(d);
     }
-    for (let k = 0; k < 3 && this.people.length < PEOPLE; k++) {
+    this.sit(px, pz);
+    for (let k = 0; k < 3 && this.people.length < PEOPLE + SEATED; k++) {
       const e = roads[Math.floor(this.rnd() * roads.length)];
-      if (/motorway|trunk|primary/.test(e.c)) continue;
+      if (/motorway|trunk|primary/.test(e.c) || this.people.filter((p) => p.seat === undefined).length >= PEOPLE) continue;
       const side = this.rnd() < 0.5 ? 1 : -1, s = this.rnd() * e.len, p = streets.at(e, s, side * (e.w / 2 + 1.1));
       const d = Math.hypot(p.x - px, p.z - pz);
       if (d > 110 || (d < 25) || (d < 60 && !hidden(p.x, p.z)) || !streets.inside(p.x, p.z)) continue;
-      this.people.push({ x: p.x, z: p.z, y: this.world.terrain.height(p.x, p.z), a: p.a, e, dir: this.rnd() < 0.5 ? 1 : -1, side, s, look: randomLook(Math.floor(this.rnd() * 1e6)), phase: this.rnd() * 6, v: 1.2 + this.rnd() * 0.5, down: 0, go: 0, low: 0, vx: 0, vz: 0 });
+      this.people.push({ x: p.x, z: p.z, y: this.world.terrain.height(p.x, p.z), a: p.a, e, dir: this.rnd() < 0.5 ? 1 : -1, side, s, look: randomLook(Math.floor(this.rnd() * 1e6)), phase: this.rnd() * 6, v: this.rnd() < 0.1 ? 3.1 : 1 + this.rnd() * 0.7, dog: this.rnd() < 0.18 ? Math.floor(this.rnd() * 100) : undefined, down: 0, go: 0, low: 0, vx: 0, vz: 0 });
     }
+  }
+
+  /** Gente sentada en los bancos de los parques. */
+  private sit(px: number, pz: number) {
+    const seated = this.people.filter((p) => p.seat !== undefined);
+    if (seated.length >= SEATED) return;
+    const i = Math.floor(this.rnd() * this.benches.length), at = this.benches.findIndex((b, k) => k >= i && Math.hypot(b.x - px, b.z - pz) < 100), b = this.benches[at];
+    if (!b || Math.hypot(b.x - px, b.z - pz) < 22 || seated.some((p) => p.seat === at)) return;
+    const near = this.world.streets.nearest(b.x, b.z, 160);
+    if (!near) return;
+    const side = this.rnd() < 0.5 ? -0.4 : 0.4, x = b.x + Math.cos(b.a) * side, z = b.z - Math.sin(b.a) * side;
+    this.people.push({ x, z, y: this.world.terrain.height(b.x, b.z), a: b.a, e: near.e, dir: 1, side: Math.sign(near.side) || 1, s: near.s, look: randomLook(Math.floor(this.rnd() * 1e6)), phase: 0, v: 1.3, down: 0, go: 0, low: 0, vx: 0, vz: 0, seat: at });
   }
 
   private model(seed: number) {
@@ -208,6 +224,11 @@ export class Traffic {
       p.y = terrain.height(p.x, p.z, p.y);
       return;
     }
+    if (p.seat !== undefined) {
+      // se levanta de un salto si se le echa encima un vehículo
+      if (!this.cars.some((c) => c.speed > 2 && Math.hypot(c.x - p.x, c.z - p.z) < 7)) return;
+      p.seat = undefined;
+    }
     let tx = 0, tz = 0, v = p.v;
     p.low = damp(p.low, 0, 5, dt);
     p.s += p.dir * p.v * dt;
@@ -244,7 +265,15 @@ export class Traffic {
   }
 
   drawPeople(h: Humans) {
-    for (const p of this.people) h.draw(p.x, p.y, p.z, p.a, p.look, (p.low > 0.05 ? "fall" : "walk") as Pose, p.phase, p.low > 0.05 ? p.low : p.go);
+    this.dogs.begin();
+    for (const p of this.people) {
+      const pose: Pose = p.low > 0.05 ? "fall" : p.seat !== undefined ? "sit" : "walk";
+      h.draw(p.x, p.y, p.z, p.a, p.look, pose, p.phase, pose === "fall" ? p.low : p.go);
+      if (p.dog === undefined || p.low > 0.05) continue;
+      const c = Math.cos(p.a), s = Math.sin(p.a), x = p.x + c * 0.6 - s * 0.5, z = p.z - s * 0.6 - c * 0.5;
+      this.dogs.draw(x, this.world.terrain.height(x, z, p.y), z, p.a, p.phase, p.dog, p.go);
+    }
+    this.dogs.end();
   }
   get counts() { return { cars: this.cars.length, drivers: this.drivers.length, people: this.people.length }; }
 }

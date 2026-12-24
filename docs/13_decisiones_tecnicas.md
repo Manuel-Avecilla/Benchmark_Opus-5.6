@@ -16,7 +16,7 @@
 | D-012 | Nombres reales, sin logotipos | Usuario, pregunta 10 | Aprobada |
 | D-013 | Exploración pura con gamberrismo, sin policía, armas, interiores ni guardado | Usuario, bloque 2 | Aprobada |
 | D-014 | Coches primero; motos y bicicleta después, en la misma versión | Usuario | Aprobada |
-| D-015 | GTA III puro con luz de Sevilla, siempre de día y despejado; assets mixtos | Usuario, bloque 3 | Aprobada |
+| D-015 | GTA III puro con luz de Sevilla, siempre de día (sustituido por D-052) y despejado; assets mixtos | Usuario, bloque 3 | Aprobada |
 | D-016 | Objetivos de plataforma y rendimiento del bloque 4 | Usuario, bloque 4 | Aprobada |
 | D-017 | Bruma ligera lejana en vez de niebla cercana | Usuario | Aprobada |
 | D-018 | Cámara, controles, radar, ubicación, sonido, inicio e idioma del bloque 5 | Usuario, bloque 5 | Aprobada |
@@ -53,3 +53,10 @@
 | D-049 | Nubes quietas pintadas en carteles sobre la cúpula del cielo | Una llamada de dibujo; petición del usuario | Tomada |
 | D-050 | Un solo punto de partida, junto al cartel de entrada | Petición del usuario; sustituye a los cuatro anteriores | Tomada |
 | D-051 | La música de la intro suena al abrir si el navegador lo permite; si no, con el primer clic o tecla, y sigue en el menú hasta empezar | Los navegadores bloquean el sonido sin interacción y no se puede evitar desde la página | Tomada |
+| D-052 | Ciclo de día y noche de 24 minutos; T adelanta una hora | Petición del usuario; sustituye al «siempre de día» | Tomada |
+| D-053 | De noche solo hay dos luces reales (faros propios y farola más cercana); el resto son halos y charcos de luz aditivos, y ventanas encendidas en el shader | Cientos de luces reales no caben en una gráfica integrada | Tomada |
+| D-054 | Los descampados son una clase de suelo propia: tierra, hierba seca baja y sin mallas ni muros; solo lindan con ellos las rejas de colegios y deporte | Petición del usuario, contrastada con la ortofoto | Tomada |
+| D-055 | Parques vallados según `tools/parks.json` | Ninguna fuente dice cuáles lo están: **la lista es una estimación** | A validar por el usuario |
+| D-056 | Catorce especies de árbol y arbusto, una por calle; copas de hasta 3,7 m de radio | La especie real no consta; el tamaño sale de la ortofoto, recortado | Tomada |
+| D-057 | Pavimento y asfalto variados por calle; papeleras, bolardos, terrazas, quioscos y reciclaje repartidos por reglas | No constan en los datos. Sí son reales la posición de los pasos de peatones y de las torres eléctricas | Tomada |
+| D-058 | Vecinos generados por semilla sobre la misma malla: edad, estatura, ropa y complementos | Más variedad sin más llamadas de dibujo | Tomada |

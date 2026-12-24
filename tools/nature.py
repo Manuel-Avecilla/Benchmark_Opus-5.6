@@ -3,7 +3,7 @@ import numpy as np
 from scipy.ndimage import distance_transform_edt, gaussian_filter, maximum_filter, binary_opening
 
 from config import E0, N1, ORTHO_RES
-from ground import ASPHALT, BASE, GRASS, PITCH, WATER
+from ground import ASPHALT, PITCH, WATER
 
 
 def ground_tint(image):
@@ -30,7 +30,7 @@ def trees(image, classes, roofs):
     green = binary_opening(green, iterations=2)
     dist = distance_transform_edt(green) * ORTHO_RES
     smooth = gaussian_filter(dist, 1.5)
-    peak = (smooth == maximum_filter(smooth, size=13)) & (dist > 1.2)
+    peak = (smooth == maximum_filter(smooth, size=13)) & (dist > 1.05)
     rows, cols = np.nonzero(peak)
     # el tronco nunca queda en la calzada: se lleva al borde más próximo o se descarta
     road = classes == ASPHALT
@@ -41,4 +41,4 @@ def trees(image, classes, roofs):
     moved = away[cr, cc] > 0
     e = np.where(moved, E0 + tc + 0.5, E0 + (cols + 0.5) * ORTHO_RES)
     n = np.where(moved, N1 - tr - 0.5, N1 - (rows + 0.5) * ORTHO_RES)
-    return e[ok], n[ok], np.clip(dist[rows, cols][ok] * 1.25, 1.4, 6)
+    return e[ok], n[ok], np.clip(dist[rows, cols][ok] * 1.15, 1, 3.7)

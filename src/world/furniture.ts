@@ -1,0 +1,137 @@
+import * as THREE from "three";
+import type { Walls } from "./collision";
+import { Surface, type Terrain, type WorldInfo } from "./data";
+import { chunks, merge } from "./props";
+import type { StreetMap } from "./streets";
+
+type Spot = [number, number, number];
+/** Paradas, semáforos, señales y bocas de metro en su posición de OpenStreetMap; papeleras, reciclaje, terrazas y demás, repartidos por aceras y bares. */
+export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: StreetMap, walls: Walls) {
+  const paint = (g: THREE.BufferGeometry, hex: number) => {
+    const c = new THREE.Color(hex), n = g.attributes.position.count;
+    g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3));
+    return g;
+  };
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
+  const disc = (r: number, y: number, z: number, hex: number) => paint(new THREE.CylinderGeometry(r, r, 0.04, 12).rotateX(Math.PI / 2).translate(0, y, z), hex);
+  const MODELS: Record<string, () => THREE.BufferGeometry[]> = {
+    bus: () => [box(3.6, 0.1, 1.4, 0, 2.5, 0, 0x2f6b4f), box(3.6, 2.2, 0.06, 0, 1.3, 0.65, 0x9fb8c0), box(0.08, 2.5, 0.08, -1.7, 1.25, -0.5, 0x333333), box(0.08, 2.5, 0.08, 1.7, 1.25, -0.5, 0x333333), box(2.4, 0.08, 0.4, 0, 0.5, 0.35, 0x8a5a33)],
+    semaforo: () => [box(0.12, 3, 0.12, 0, 1.5, 0, 0x2b2b2b), box(0.32, 0.95, 0.28, 0, 3.2, 0, 0x1a1a1a), box(0.2, 0.2, 0.32, 0, 3.5, 0, 0xc22f22), box(0.2, 0.2, 0.32, 0, 3.2, 0, 0xc79a22), box(0.2, 0.2, 0.32, 0, 2.9, 0, 0x2fa04a)],
+    stop: () => [box(0.07, 2.4, 0.07, 0, 1.2, 0, 0x888888), paint(new THREE.CylinderGeometry(0.4, 0.4, 0.05, 8).rotateX(Math.PI / 2).translate(0, 2.4, 0), 0xb8231c)],
+    ceda: () => [box(0.07, 2.4, 0.07, 0, 1.2, 0, 0x888888), paint(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 3).rotateX(Math.PI / 2).rotateZ(Math.PI).translate(0, 2.3, 0), 0xe8e2d6)],
+    fuente: () => [box(0.35, 0.95, 0.35, 0, 0.47, 0, 0x3c5a48), box(0.5, 0.08, 0.5, 0, 0.95, 0, 0x8a8f8c), box(0.6, 0.06, 0.6, 0, 0.03, 0, 0x9a948a)],
+    hidrante: () => [box(0.24, 0.7, 0.24, 0, 0.35, 0, 0xb3261e), box(0.42, 0.14, 0.14, 0, 0.5, 0, 0xb3261e), box(0.2, 0.1, 0.2, 0, 0.75, 0, 0xd8d3c8)],
+    aparcabicis: () => [-1.2, -0.4, 0.4, 1.2].flatMap((x) => [box(0.05, 0.8, 0.05, x, 0.4, -0.35, 0x9aa0a2), box(0.05, 0.8, 0.05, x, 0.4, 0.35, 0x9aa0a2), box(0.05, 0.05, 0.75, x, 0.8, 0, 0x9aa0a2)]),
+    contenedor: () => [box(1.7, 1.15, 1, 0, 0.72, 0, 0x3f5f45), box(1.76, 0.12, 1.06, 0, 1.35, 0, 0x2f4a36), box(0.14, 0.2, 0.9, -0.7, 0.1, 0, 0x222222), box(0.14, 0.2, 0.9, 0.7, 0.1, 0, 0x222222)],
+    banco: () => [box(1.7, 0.06, 0.42, 0, 0.45, 0, 0x7a5236), box(1.7, 0.32, 0.05, 0, 0.72, 0.22, 0x7a5236), box(0.07, 0.45, 0.42, -0.7, 0.22, 0, 0x2b2b2b), box(0.07, 0.45, 0.42, 0.7, 0.22, 0, 0x2b2b2b)],
+    juegos: () => [
+      // columpio y tobogán
+      ...[-1.6, 1.6].flatMap((x) => [box(0.1, 2.3, 0.1, x - 1.4, 1.15, -0.5, 0xc8452f), box(0.1, 2.3, 0.1, x - 1.4, 1.15, 0.5, 0xc8452f)]), box(3.4, 0.1, 0.1, -1.4, 2.3, 0, 0xe0a92e), box(0.5, 0.05, 0.25, -2.2, 0.5, 0, 0x222222), box(0.5, 0.05, 0.25, -0.6, 0.5, 0, 0x222222),
+      ...[-2.4, -2, -0.8, -0.4].map((x) => box(0.02, 1.8, 0.02, x, 1.4, 0, 0x777777)),
+      box(0.9, 0.08, 0.9, 2.4, 1.4, -1, 0x3b7fb5), ...[[2, -1.4], [2.8, -1.4], [2, -0.6], [2.8, -0.6]].map(([x, z]) => box(0.08, 1.9, 0.08, x, 0.95, z, 0x3b7fb5)), paint(new THREE.BoxGeometry(0.6, 0.06, 2.4).rotateX(0.62).translate(2.4, 0.72, 0.45), 0xe0a92e)],
+    paso: () => [box(0.07, 2.7, 0.07, 0, 1.35, 0, 0x888888), box(0.6, 0.6, 0.05, 0, 2.5, -0.03, 0x1d5fae), paint(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 3).rotateX(-Math.PI / 2).translate(0, 2.47, -0.06), 0xf2f2ee), box(0.09, 0.2, 0.03, 0, 2.47, -0.08, 0x222222)],
+    limite: () => [box(0.07, 2.5, 0.07, 0, 1.25, 0, 0x888888), disc(0.36, 2.3, -0.03, 0xc22a22), disc(0.27, 2.3, -0.055, 0xf4f2ec), box(0.08, 0.2, 0.02, -0.08, 2.3, -0.08, 0x1b1b1b), box(0.12, 0.2, 0.02, 0.09, 2.3, -0.08, 0x1b1b1b), box(0.05, 0.1, 0.02, 0.09, 2.3, -0.09, 0xf4f2ec)],
+    aparcar: () => [box(0.07, 2.5, 0.07, 0, 1.25, 0, 0x888888), disc(0.34, 2.3, -0.03, 0xc22a22), disc(0.26, 2.3, -0.055, 0x23539c), paint(new THREE.BoxGeometry(0.07, 0.6, 0.02).rotateZ(0.78).translate(0, 2.3, -0.08), 0xc22a22)],
+    papelera: () => [paint(new THREE.CylinderGeometry(0.2, 0.17, 0.55, 8).translate(0, 0.68, 0), 0x3f6b52), box(0.06, 1.05, 0.06, 0, 0.52, 0.22, 0x2c4438), paint(new THREE.CylinderGeometry(0.21, 0.21, 0.05, 8).translate(0, 0.96, 0), 0x2c4438)],
+    bolardo: () => [paint(new THREE.CylinderGeometry(0.06, 0.07, 0.85, 6).translate(0, 0.42, 0), 0x2f3a36), paint(new THREE.CylinderGeometry(0.065, 0.065, 0.06, 6).translate(0, 0.74, 0), 0xd9d9d2)],
+    armario: () => [box(0.9, 1.25, 0.38, 0, 0.7, 0, 0xb9bbb4), box(0.94, 0.08, 0.42, 0, 1.34, 0, 0x9da09a), box(0.02, 1.05, 0.4, 0, 0.7, 0, 0x8a8d87), box(0.96, 0.12, 0.44, 0, 0.06, 0, 0x85837c)],
+    buzon: () => [box(0.52, 0.85, 0.42, 0, 0.88, 0, 0xe3b51f), paint(new THREE.CylinderGeometry(0.21, 0.21, 0.52, 8, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).translate(0, 1.3, 0), 0xe3b51f), box(0.36, 0.05, 0.02, 0, 1.18, -0.215, 0x2a2a2a), box(0.4, 0.46, 0.34, 0, 0.23, 0, 0x6d6a62)],
+    vidrio: () => [paint(new THREE.CylinderGeometry(0.62, 0.66, 1.3, 10).translate(0, 0.68, 0), 0x2f7a48), paint(new THREE.SphereGeometry(0.62, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.32, 0), 0x3a8d55), box(0.3, 0.3, 0.1, 0, 1.45, -0.5, 0x1c1c1c)],
+    papel: () => [box(1.7, 1.2, 1, 0, 0.72, 0, 0x2d5fa0), box(1.76, 0.12, 1.06, 0, 1.38, 0, 0x224a7e), box(0.9, 0.14, 0.04, 0, 1.1, -0.51, 0x1a1a1a)],
+    envases: () => [box(1.7, 1.2, 1, 0, 0.72, 0, 0xd8b22a), box(1.76, 0.12, 1.06, 0, 1.38, 0, 0xb18f1b), box(0.9, 0.14, 0.04, 0, 1.1, -0.51, 0x1a1a1a)],
+    macetero: () => [paint(new THREE.CylinderGeometry(0.55, 0.42, 0.6, 8).translate(0, 0.3, 0), 0xb8ab97), paint(new THREE.IcosahedronGeometry(0.5, 0).translate(0, 0.86, 0), 0x47703c), box(0.12, 0.12, 0.12, 0.3, 1.1, -0.2, 0xd2445a), box(0.12, 0.12, 0.12, -0.25, 1.15, 0.15, 0xd2445a), box(0.12, 0.12, 0.12, 0.05, 1.05, -0.4, 0xe9b0c0)],
+    // mesa con sombrilla y cuatro sillas
+    terraza: () => [paint(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 10).translate(0, 0.74, 0), 0xd9d7cf), paint(new THREE.CylinderGeometry(0.035, 0.035, 2.4, 5).translate(0, 1.2, 0), 0xb9b9b4), paint(new THREE.ConeGeometry(1.45, 0.5, 8).translate(0, 2.45, 0), 0xe6dcc4), paint(new THREE.CylinderGeometry(0.26, 0.3, 0.1, 8).translate(0, 0.05, 0), 0x55524c),
+      ...[0, 1, 2, 3].flatMap((k) => [[0.42, 0.05, 0.42, 0, 0.45, 0.85], [0.42, 0.42, 0.05, 0, 0.72, 1.05], [0.05, 0.45, 0.05, 0.17, 0.22, 0.68], [0.05, 0.45, 0.05, -0.17, 0.22, 1]].map(([w, h, d, x, y, z]) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z).rotateY((k * Math.PI) / 2 + 0.5), 0x8c3b2e)))],
+    kiosco: () => [box(2.2, 2.3, 1.7, 0, 1.15, 0, 0x2f5d4a), box(2.8, 0.16, 2.5, 0, 2.42, -0.2, 0x24483a), box(1.8, 0.95, 0.06, 0, 1.55, -0.86, 0x2a3338), box(2, 0.08, 0.5, 0, 1.02, -1.05, 0xc9c2b2), ...[-0.6, 0, 0.6].map((x, i) => box(0.42, 0.55, 0.03, x, 0.6, -0.87, [0xd9d2c0, 0xc46a4a, 0x6f94b4][i]))],
+    metro: () => [box(0.18, 4.6, 0.18, 0, 2.3, 0, 0x333333), box(1.3, 1.3, 0.2, 0, 4.9, 0, 0x2f7d4a)],
+  };
+  const group = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), m = new THREE.Matrix4();
+  const place = (kind: string, spots: Spot[], limit = 170) => {
+    if (!spots.length) return;
+    const geo = merge(MODELS[kind]());
+    for (const part of chunks(spots, (s) => [s[0], s[1]])) {
+      const mesh = new THREE.InstancedMesh(geo, mat, part.length);
+      part.forEach(([x, z, a], i) => mesh.setMatrixAt(i, m.makeRotationY(a).setPosition(x, terrain.height(x, z), z)));
+      mesh.computeBoundingSphere();
+      mesh.castShadow = true; mesh.name = kind; mesh.userData.limit = limit;
+      group.add(mesh);
+    }
+  };
+  // los nodos están en el eje de la calle: se llevan al borde derecho
+  const beside = (x: number, z: number, extra: number): Spot => {
+    const n = streets.nearest(x, z, 30);
+    if (!n) return [x, z, 0];
+    const side = n.d > n.e.w / 2 ? Math.sign(n.side) || 1 : 1, p = streets.at(n.e, n.s, side * Math.max(n.e.w / 2 + extra, n.d));
+    return [p.x, p.z, p.a + (side > 0 ? 0 : Math.PI)];
+  };
+  for (const kind of ["bus", "semaforo", "stop", "ceda"])
+    place(kind, info.props.filter((p) => p[0] === kind).map((p) => beside(p[1] / 10, p[2] / 10, kind === "bus" ? 1.3 : 0.5)));
+  for (const kind of ["fuente", "hidrante", "aparcabicis", "contenedor", "banco", "juegos"])
+    place(kind, info.extras.filter((p) => p[0] === kind).map((p) => [p[1] / 10, p[2] / 10, p[3]]));
+  // contenedores inventados, en la banda de aparcamiento de algunas calles
+  const bins: Spot[] = [], paper: Spot[] = [], cans: Spot[] = [], glass: Spot[] = [];
+  for (const e of streets.edges) {
+    if (!/residential|unclassified/.test(e.c) || e.w < 5.6 || e.len < 70 || e.id % 3) continue;
+    // en una de cada dos, isla completa de reciclaje
+    const set = e.id % 2 ? [bins, bins] : [bins, paper, cans, glass];
+    for (const [n, list] of set.entries()) {
+      const o = n * 1.95;
+      const p = streets.at(e, e.len * 0.35 + o, e.w / 2 - 0.75);
+      if (!streets.inside(p.x, p.z)) continue;
+      list.push([p.x, p.z, p.a + Math.PI / 2]);
+      const dx = Math.sin(p.a) * 0.85, dz = Math.cos(p.a) * 0.85;
+      walls.add(p.x - dx, p.z - dz, p.x + dx, p.z + dz, -999, 999);
+    }
+  }
+  place("contenedor", bins); place("papel", paper); place("envases", cans); place("vidrio", glass);
+  const clear = (x: number, z: number) => terrain.surface(x, z) === Surface.Sidewalk && streets.inside(x, z) && terrain.deck(x, z) === -Infinity;
+  // señal en los pasos de cebra de OSM, con bolardos en la esquina de la acera
+  const zebra: Spot[] = [], posts: Spot[] = [];
+  for (const p of info.extras) if (p[0] === "paso") {
+    const n = streets.nearest(p[1] / 10, p[2] / 10, 12);
+    if (!n) continue;
+    for (const side of n.e.o ? [1] : [1, -1]) {
+      const at = streets.at(n.e, n.s - side * 2.4, side * (n.e.w / 2 + 0.45));
+      if (clear(at.x, at.z)) zebra.push([at.x, at.z, at.a + (side > 0 ? 0 : Math.PI)]);
+    }
+    for (const side of [1, -1]) for (const s of [-1.5, 0, 1.5]) { const at = streets.at(n.e, n.s + s, side * (n.e.w / 2 + 0.35)); if (clear(at.x, at.z)) posts.push([at.x, at.z, at.a]); }
+  }
+  place("paso", zebra); place("bolardo", posts, 90);
+  // por las aceras, a ritmo propio de cada calle
+  const small: Record<string, Spot[]> = { papelera: [], armario: [], buzon: [], limite: [], aparcar: [], macetero: [] };
+  for (const e of streets.edges) {
+    if (!/residential|tertiary|secondary|living_street/.test(e.c) || e.len < 25) continue;
+    const drop = (kind: string, s: number, side: number, off: number, turn = 0) => {
+      const p = streets.at(e, s, side * (e.w / 2 + off));
+      if (clear(p.x, p.z)) small[kind].push([p.x, p.z, p.a + (side > 0 ? 0 : Math.PI) + turn]);
+    };
+    for (let s = 16; s < e.len - 8; s += 54) drop("papelera", s, e.id % 2 ? 1 : -1, 0.55, Math.PI / 2);
+    if (e.len > 60 && e.id % 4 === 0) drop("armario", e.len * 0.6, -1, 1.5, -Math.PI / 2);
+    if (e.len > 80 && e.id % 29 === 0) drop("buzon", e.len * 0.45, 1, 0.7, Math.PI / 2);
+    if (e.len > 70 && e.id % 3 === 0) drop(/living/.test(e.c) || e.id % 2 ? "aparcar" : "limite", 12, 1, 0.4);
+    if (e.c === "living_street") for (let s = 11; s < e.len - 6; s += 17) drop("macetero", s, e.id % 2 ? -1 : 1, 0.8);
+  }
+  for (const [kind, list] of Object.entries(small)) place(kind, list);
+  // veladores ante los bares y restaurantes con rótulo, si tienen acera ancha delante
+  const tables: Spot[] = [], wide = (x: number, z: number) => [Surface.Sidewalk, Surface.Plaza].includes(terrain.surface(x, z));
+  for (const s of info.signs) {
+    if (!/bar|cafe|restaurant|pub|fast_food/.test(s.c)) continue;
+    const nx = Math.sin(s.a), nz = Math.cos(s.a);
+    for (const k of [-1.7, 1.7]) {
+      const x = s.x / 10 + nx * 2.6 - nz * k, z = s.z / 10 + nz * 2.6 + nx * k, road = streets.nearest(x, z, 20);
+      if (![[0, 0], [1.3, 0], [-1.3, 0], [0, 1.3], [0, -1.3]].every(([a, b]) => wide(x + a, z + b)) || (road && road.d < road.e.w / 2 + 1.6) || walls.ray(s.x / 10 + nx * 0.4, s.z / 10 + nz * 0.4, x, z) < 1) continue;
+      tables.push([x, z, s.a + k]);
+    }
+  }
+  place("terraza", tables);
+  // un quiosco cerca de cada plaza con nombre
+  place("kiosco", info.parks.flatMap(([, x, z], i): Spot[] => {
+    if (i % 2) return [];
+    for (let r = 4; r < 60; r += 3) for (let a = 0; a < 6.2; a += 0.6) { const px = x / 10 + Math.cos(a) * r, pz = z / 10 + Math.sin(a) * r; if ([[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].every(([u, v]) => terrain.surface(px + u, pz + v) === Surface.Plaza) && streets.inside(px, pz)) return [[px, pz, a]]; }
+    return [];
+  }));
+  const stations = info.metro.filter((s) => s[0] === "station" && streets.inside(s[1] / 10, s[2] / 10));
+  place("metro", stations.map((s) => beside(s[1] / 10, s[2] / 10, 0.8)));
+  return group;
+}

@@ -31,7 +31,7 @@ def settle(osm, walls, limit=2.6):
         cls = tags.get("highway")
         if cls not in DRIVE or cls.startswith("motorway") or tags.get("bridge") or tags.get("tunnel") or tags.get("layer") or tags.get("area") == "yes":
             continue
-        half = 1.7 if tags.get("oneway") in ("yes", "-1") or tags.get("junction") == "roundabout" else 2.5
+        half = 2.4 if tags.get("oneway") in ("yes", "-1") or tags.get("junction") == "roundabout" else 3.2
         for a, b in zip(refs, refs[1:]):
             if a in osm.nodes and b in osm.nodes and a != b:
                 segs.append((a, b, half + 1.8))

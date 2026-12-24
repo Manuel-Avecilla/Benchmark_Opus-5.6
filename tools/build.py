@@ -46,7 +46,7 @@ def trees_job():
 
 def street_job():
     s = STATE
-    return street.build(s["osm"], s["classes"], s["items"], s["playable"], s["pools"], s["rails"], s["road"])
+    return street.build(s["osm"], s["classes"], s["items"], s["playable"], s["pools"], s["rails"], s["road"], s["image"])
 
 
 def sector_job(key):
@@ -56,7 +56,8 @@ def sector_job(key):
     verts = np.zeros(len(pos), dtype=[("p", "<i2", 3), ("k", "<i2"), ("c", "u1", 4)])
     verts["p"] = np.round(pos * 100)
     verts["k"] = cls
-    verts["c"][:, :3], verts["c"][:, 3] = col, 255
+    e, n = E0 + ix * gd.SECTOR + pos[:, 0], N1 - iy * gd.SECTOR - pos[:, 2]
+    verts["c"][:, :3], verts["c"][:, 3] = col, gd.variants(cls, np.column_stack([e, n]), s["road_tree"], s["paving"])
     # vértices repetidos fuera: malla indexada
     uniq, index = np.unique(verts, return_inverse=True)
     head = np.array([len(uniq), len(index)], "<u4").tobytes()
@@ -152,26 +153,32 @@ def main():
         pieces, (te, tn, tr), (fences, extras) = (j.result() for j in jobs)
     special = landmarks.build(pieces, terrain)
 
-    species = looks.trees(street.tree_kinds(osm, te, tn, tr, raster, playable), te, tn, tr)
-    extra = looks.planted(raster)
+    tint = nature.ground_tint(image)
+    dry = lambda e, n: (lambda c: c[:, 0].astype(int) > c[:, 1] + 5)(tint(e, n))
+    species = looks.trees(street.tree_kinds(osm, te, tn, tr, raster, playable, road, dry(te, tn)), te, tn, tr)
+    extra = np.concatenate([looks.planted(raster), street.planting(classes, image, np.column_stack([te, tn]), road)])
     te, tn, tr, species = (np.concatenate([a, extra[:, k]]) for k, a in enumerate((te, tn, tr, species)))
 
     clear = shapely.unary_union([shapely.LineString(sites.utm(w)).buffer(3) for w in decks.FOOTBRIDGE["ways"] + [decks.FOOTBRIDGE["deck"]]] + [b["geom"].buffer(0.5) for b in aerial])
     keep = ~shapely.contains_xy(clear, te, tn)
     te, tn, tr, species = (a[keep] for a in (te, tn, tr, species))
 
+    e, n = np.meshgrid(np.arange(E0, E1) + 0.5, N1 - np.arange(N1 - N0) - 0.5)
+    raster = gd.wild(raster, STATE["roof"], dry(e.ravel(), n.ravel()).reshape(raster.shape))
     cars = parking.cars(slots, np.column_stack([te, tn]), playable, [shapely.LineString([(x / 10 + OX, OZ - z / 10) for x, z in zip(f[::2], f[1::2])]) for _, f in fences], [b["geom"] for b in items], road)
     by_sector = {}
     for p in pieces:
         x, z = p["r"][0][0] / 10 + OX - E0, p["r"][0][1] / 10 + N1 - OZ
         by_sector.setdefault((int(x // gd.SECTOR), int(z // gd.SECTOR)), []).append(p)
-    STATE.update(classes=classes, terrain=terrain, tint=nature.ground_tint(image), pitches=gd.pitch_colors(osm, image), by_sector=by_sector,
+    STATE.update(classes=classes, terrain=terrain, tint=tint, paving=np.array([sum(map(ord, r["name"])) * 13 % 251 for r in road]), pitches=gd.pitch_colors(osm, image), by_sector=by_sector,
                  paint=rd.markings(road, osm, classes[gd.ASPHALT]) + parking.lines(slots), road_tree=shapely.STRtree([r["line"] for r in road]))
     keys = [(i, j) for i in range((E1 - E0) // gd.SECTOR) for j in range((N1 - N0) // gd.SECTOR)]
     with ProcessPoolExecutor() as pool:  # fork: los procesos heredan STATE
         sectors = list(pool.map(sector_job, keys, chunksize=4))
 
     nodes, edges = rd.graph(road, osm)
+    # líneas de alta tensión: apoyos reales a menos de un kilómetro
+    pylons = [[v for ref in refs if ref in osm.nodes and playable.distance(Point(osm.nodes[ref])) < 1000 for v in local(*osm.nodes[ref])] for refs, t in osm.ways.values() if t.get("power") == "line"]
     props = []
     for ref, t in osm.node_tags.items():
         kind = {"bus_stop": "bus", "traffic_signals": "semaforo", "stop": "stop", "give_way": "ceda"}.get(t.get("highway"))
@@ -188,7 +195,7 @@ def main():
     save("cars.bin", cars.tobytes())
     save("world.bin", {
         "origin": [OX, OZ], "west": E0 - OX, "north": OZ - N1, "size": [E1 - E0, N1 - N0], "cell": terrain.CELL, "sector": gd.SECTOR,
-        "fences": fences, "extras": extras, "landmarks": special, "decks": decks.build(osm, road, terrain) + foot, "rails": rails, "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
+        "fences": fences, "extras": extras, "landmarks": special, "decks": decks.build(osm, road, terrain) + foot, "rails": rails, "pylons": [p for p in pylons if len(p) > 2], "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
         "signs": signs(osm, overture_places(), items, playable), "sectors": sectors,
         "parks": [[t["name"], *local(*g.centroid.coords[0])] for g, t in osm.areas(lambda t: "name" in t and (t.get("leisure") == "park" or t.get("place") == "square"))],
     })

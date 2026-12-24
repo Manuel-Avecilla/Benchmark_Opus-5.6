@@ -1,7 +1,8 @@
 import type { World } from "../world/world";
 
 const RES = 2; // metros por píxel del plano
-const COLORS = ["#c3b189", "#f4f0e6", "#d6cbb5", "#93ab66", "#dcc7a4", "#b06a4c", "#5db4cb", "#cbb48c", "#c08a70", "#777"];
+/** Un color por clase de suelo, en el orden de Surface. */
+const COLORS = ["#c3b189", "#f4f0e6", "#d6cbb5", "#93ab66", "#dcc7a4", "#b06a4c", "#5db4cb", "#cbb48c", "#c08a70", "#777", "#fff", "#fff", "#bfb07a"];
 
 /** Plano cenital común al radar y al mapa de pausa. */
 export class MapView {

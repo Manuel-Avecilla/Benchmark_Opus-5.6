@@ -1,14 +1,15 @@
 import * as THREE from "three";
 import { random } from "../core/math";
-import type { Sign, Terrain, WorldInfo, Letters } from "./data";
+import type { Letters, Sign, Terrain } from "./data";
 import { Surface } from "./data";
 import type { Walls } from "./collision";
+import { glowMaterial, glowQuad, joinGlow } from "./lights";
 import type { StreetMap } from "./streets";
 
 const CHUNK = 300;
 
 /** Agrupa posiciones por zonas para que el recorte por cámara y distancia sea eficaz. */
-function chunks<T>(items: T[], at: (t: T) => [number, number]) {
+export function chunks<T>(items: T[], at: (t: T) => [number, number]) {
   const map = new Map<string, T[]>();
   for (const it of items) {
     const [x, z] = at(it), k = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
@@ -18,7 +19,12 @@ function chunks<T>(items: T[], at: (t: T) => [number, number]) {
   return map.values();
 }
 
-const SPECIES = 5; // frondoso, naranjo, pino, palmera y olivo, en el orden de tools/street.py
+/**
+ * Especies en el orden de tools/street.py: frondoso, naranjo, pino, palmera, olivo, jacaranda, plátano de sombra, ciprés,
+ * arbolito con tutor, melia, adelfa, arbusto, lavanda y ciruelo rojo. Ancho por metro de copa, y alto: base y por metro de copa.
+ */
+const SIZES = [[1.25, 2.4, 1.35], [1.25, 1.6, 0.95], [1.2, 3.6, 1.6], [1.2, 4.2, 1.2], [1.25, 1.3, 1], [1.25, 2.8, 1.35], [1.25, 3.2, 1.6], [1.9, 3.4, 1.6], [1.1, 2.2, 0.6], [1.25, 2.4, 1.2], [1.2, 0.5, 1.1], [1.2, 0.3, 0.9], [1.2, 0.15, 0.9], [1.25, 1.8, 1]];
+const SPECIES = SIZES.length, FIRST_BUSH = 10, LAST_BUSH = 12;
 function treeTexture() {
   const c = document.createElement("canvas");
   c.width = 128 * SPECIES; c.height = 128;
@@ -32,9 +38,13 @@ function treeTexture() {
     }
   };
   const trunk = (k: number, x: number, w: number, top: number, color: string) => { g.fillStyle = color; g.fillRect(k * 128 + x, top, w, 128 - top); };
+  const branch = (k: number, x0: number, y0: number, x1: number, y1: number, w: number, color: string) => { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(k * 128 + x0, y0); g.lineTo(k * 128 + x1, y1); g.stroke(); };
+  /** Flores o frutos salpicados por la copa. */
+  const dots = (k: number, cy: number, rx: number, ry: number, n: number, size: number, colors: string[]) => {
+    for (let i = 0; i < n; i++) { const a = rnd() * 6.28, q = Math.sqrt(rnd()); g.fillStyle = colors[i % colors.length]; g.fillRect(k * 128 + 64 + Math.cos(a) * q * rx, cy + Math.sin(a) * q * ry, size, size); }
+  };
   trunk(0, 60, 8, 74, "#5a4330"); crown(0, 48, 46, 42, 420, 10, [0.82, 1.18, 0.5]);
-  trunk(1, 61, 6, 84, "#6b5a45"); crown(1, 56, 44, 40, 460, 9, [0.55, 1.05, 0.38]);
-  for (let i = 0; i < 26; i++) { const a = rnd() * 6.28, q = Math.sqrt(rnd()) * 36; g.fillStyle = "#e08a1e"; g.fillRect(128 + 64 + Math.cos(a) * q, 58 + Math.sin(a) * q * 0.9, 4, 4); }
+  trunk(1, 61, 6, 84, "#6b5a45"); crown(1, 56, 44, 40, 460, 9, [0.55, 1.05, 0.38]); dots(1, 58, 36, 32, 26, 4, ["#e08a1e"]);
   trunk(2, 60, 8, 44, "#6e4a35"); g.fillStyle = "#6e4a35"; g.fillRect(256 + 40, 46, 48, 4); crown(2, 32, 54, 22, 420, 8, [0.62, 1.05, 0.48]);
   trunk(3, 60, 7, 40, "#7a6248"); for (let y = 44; y < 128; y += 6) { g.fillStyle = "#5d4934"; g.fillRect(384 + 60, y, 7, 2); }
   for (let i = 0; i < 15; i++) {
@@ -42,13 +52,26 @@ function treeTexture() {
     for (let t = 0; t < 1; t += 0.03) { const v = 60 + rnd() * 40, x = 64 + Math.cos(a) * l * t, y = 38 + Math.sin(a) * l * t * 0.7 + t * t * 34; g.fillStyle = `rgb(${v * 0.75 | 0},${v * 1.1 | 0},${v * 0.45 | 0})`; g.fillRect(384 + x - 3, y - 2, 6, 7 - t * 3); }
   }
   trunk(4, 57, 14, 76, "#75695a"); crown(4, 54, 48, 34, 440, 8, [0.95, 1.12, 0.82]);
+  // jacaranda: ramas a la vista, copa abierta y flor lila
+  trunk(5, 61, 6, 70, "#6a5a4c"); branch(5, 64, 78, 36, 44, 4, "#6a5a4c"); branch(5, 64, 74, 92, 40, 4, "#6a5a4c"); crown(5, 42, 50, 32, 230, 8, [0.8, 1.12, 0.55]); dots(5, 40, 50, 31, 240, 6, ["#8d74b8", "#a48bc9", "#75609c"]);
+  // plátano: tronco claro a manchas y copa alta
+  trunk(6, 59, 9, 66, "#a59c86"); g.fillStyle = "#7d745f"; for (let y = 76; y < 126; y += 9) g.fillRect(768 + 59 + (y % 5), y, 4, 5); crown(6, 40, 44, 38, 430, 11, [0.98, 1.3, 0.5]);
+  // ciprés
+  trunk(7, 61, 6, 112, "#5a4432"); for (let y = 4; y < 118; y += 3) { const w = 15 * Math.sin(Math.min(1, (y - 2) / 60) * 1.57) * (y > 100 ? 0.9 : 1); for (let x = -w; x < w; x += 5) { const v = 34 + rnd() * 26; g.fillStyle = `rgb(${v * 0.6 | 0},${v * 1.08 | 0},${v * 0.55 | 0})`; g.fillRect(896 + 64 + x, y, 6, 5); } }
+  // arbolito recién plantado, con sus dos tutores
+  trunk(8, 62, 3, 50, "#6b5038"); trunk(8, 50, 3, 74, "#a07a50"); trunk(8, 75, 3, 74, "#a07a50"); g.fillStyle = "#a07a50"; g.fillRect(1024 + 50, 80, 28, 3); crown(8, 34, 27, 28, 170, 8, [0.9, 1.3, 0.5]);
+  trunk(9, 60, 8, 72, "#54443a"); crown(9, 48, 52, 32, 420, 9, [1.05, 1.32, 0.42]); dots(9, 52, 46, 28, 60, 3, ["#c9b25a"]);
+  // matas: la copa llega al suelo
+  crown(10, 74, 50, 50, 420, 9, [0.66, 1.1, 0.5]); dots(10, 62, 46, 42, 90, 6, ["#d9678f", "#f0b6c8", "#c44a72"]);
+  crown(11, 82, 54, 44, 460, 9, [0.75, 1.18, 0.48]);
+  for (let i = 0; i < 150; i++) { const x = 64 + (rnd() - 0.5) * 100, y = 40 + rnd() * 40 + Math.abs(x - 64) * 0.5, v = 80 + rnd() * 40; g.fillStyle = `rgb(${v * 0.85 | 0},${v | 0},${v * 0.72 | 0})`; g.fillRect(1536 + x, y, 3, 128 - y); g.fillStyle = i % 2 ? "#7e6cae" : "#9a88c4"; g.fillRect(1536 + x - 1, y - 8, 5, 12); }
+  trunk(13, 61, 6, 78, "#4a352c"); crown(13, 50, 44, 40, 420, 9, [1.2, 0.62, 0.72]);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
-const TALL = [1, 0.9, 1.35, 1.9, 0.85];
-/** Árboles detectados en la ortofoto: tres planos cruzados, como en la época. */
+/** Árboles detectados en la ortofoto y arbustos plantados: tres planos cruzados, como en la época. */
 export function trees(data: Int16Array, terrain: Terrain) {
   const plane = new THREE.PlaneGeometry(2.2, 2.2);
   plane.translate(0, 1.05, 0);
@@ -74,17 +97,20 @@ export function trees(data: Int16Array, terrain: Terrain) {
   const group = new THREE.Group(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
   const list = Array.from({ length: data.length / 3 }, (_, i) => i * 3);
   const clear = list.filter((i) => terrain.deck(data[i] / 10, data[i + 1] / 10) === -Infinity);
-  for (const part of chunks(clear, (i) => [data[i] / 10, data[i + 1] / 10])) {
+  const bush = (i: number) => { const k = Math.floor(data[i + 2] / 1000); return k >= FIRST_BUSH && k <= LAST_BUSH; }, at = (i: number): [number, number] => [data[i] / 10, data[i + 1] / 10];
+  // las matas son bajas: se dejan de dibujar mucho antes que los árboles
+  for (const [limit, set] of [[620, clear.filter((i) => !bush(i))], [190, clear.filter(bush)]] as const) for (const part of chunks(set, at)) {
     const mesh = new THREE.InstancedMesh(geo.clone(), mat, part.length), species = new Float32Array(part.length);
     mesh.customDepthMaterial = depth;
     part.forEach((i, k) => {
       const kind = Math.floor(data[i + 2] / 1000), x = data[i] / 10, z = data[i + 1] / 10, r = (data[i + 2] % 1000) / 10, rnd = random(i + 1);
       q.setFromAxisAngle(up, rnd() * 3);
-      m.compose(new THREE.Vector3(x, terrain.bare(x, z), z), q, new THREE.Vector3(r * 1.25, (r + 1.7) * (0.95 + rnd() * 0.3) * TALL[kind], r * 1.25));
+      m.compose(new THREE.Vector3(x, terrain.bare(x, z), z), q, new THREE.Vector3(r * SIZES[kind][0], ((SIZES[kind][1] + r * SIZES[kind][2]) * (0.88 + rnd() * 0.28)) / 2.1, r * SIZES[kind][0]));
       species[k] = kind;
       mesh.setMatrixAt(k, m);
       mesh.setColorAt(k, col.setHSL(0.24 + rnd() * 0.06, 0.25, 0.72 + rnd() * 0.2));
     });
+    mesh.userData.limit = limit;
     mesh.geometry.setAttribute("species", new THREE.InstancedBufferAttribute(species, 1));
     mesh.computeBoundingSphere();
     mesh.castShadow = true;
@@ -93,12 +119,13 @@ export function trees(data: Int16Array, terrain: Terrain) {
   return group;
 }
 
-/** Farolas a intervalos regulares por las aceras. Son decorado: su posición exacta no consta en los datos. */
+interface Lamp { mesh: THREE.InstancedMesh; glow: THREE.InstancedMesh; i: number; x: number; y: number; z: number; /** Punto de luz. */ hx: number; hz: number; fallen: boolean }
+/** Farolas por las aceras y de globo en los parques. Son decorado: su posición exacta no consta en los datos. */
 export class Lamps {
   readonly group = new THREE.Group();
-  private grid = new Map<string, { mesh: THREE.InstancedMesh; i: number; x: number; z: number; fallen: boolean }[]>();
+  private grid = new Map<string, Lamp[]>();
 
-  constructor(streets: StreetMap, terrain: Terrain) {
+  constructor(streets: StreetMap, terrain: Terrain, park: [number, number, number][]) {
     const spots: { x: number; z: number; a: number }[] = [];
     for (const e of streets.edges) {
       if (!["residential", "secondary", "tertiary", "unclassified", "living_street"].includes(e.c) || e.len < 14) continue;
@@ -113,22 +140,50 @@ export class Lamps {
     const pole = new THREE.CylinderGeometry(0.05, 0.09, 6, 5).translate(0, 3, 0);
     const arm = new THREE.BoxGeometry(0.08, 0.08, 1.4).translate(0, 6, -0.6);
     const head = new THREE.BoxGeometry(0.28, 0.14, 0.6).translate(0, 5.95, -1.3);
-    const geo = merge([pole, arm, head]);
-    const mat = new THREE.MeshLambertMaterial({ color: 0x4d5652, flatShading: true });
-    const m = new THREE.Matrix4();
+    const post = new THREE.CylinderGeometry(0.05, 0.08, 3.3, 5).translate(0, 1.65, 0), foot = new THREE.CylinderGeometry(0.13, 0.16, 0.5, 6).translate(0, 0.25, 0), globe = new THREE.IcosahedronGeometry(0.24, 1).translate(0, 3.5, 0);
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), light = glowMaterial();
+    light.side = THREE.DoubleSide;
+    const color = (g: THREE.BufferGeometry, hex: number) => { const c = new THREE.Color(hex); g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3)); return g; };
+    // charco de luz en el suelo, y halo en la lámpara
+    const glow = (r: number, y: number, z: number, h: number, k: number) => joinGlow([
+      glowQuad([[-r, 0.1, z - r], [r, 0.1, z - r], [r, 0.1, z + r], [-r, 0.1, z + r]], 0xffc27a, k),
+      glowQuad([[-h, y - h, z], [h, y - h, z], [h, y + h, z], [-h, y + h, z]], 0xffdca8), glowQuad([[0, y - h, z - h], [0, y - h, z + h], [0, y + h, z + h], [0, y + h, z - h]], 0xffdca8),
+    ]);
+    this.place(spots, terrain, merge([color(pole, 0x4d5652), color(arm, 0x4d5652), color(head, 0xc9c6b8)]), mat, glow(8, 5.9, -1.3, 0.75, 0.5), light, 5.9, 1.3);
+    this.place(park.map(([x, z, a]) => ({ x, z, a })), terrain, merge([color(post, 0x2c3a33), color(foot, 0x2c3a33), color(globe, 0xe9e6da)]), mat, glow(5.5, 3.5, 0, 0.7, 0.45), light, 3.5, 0);
+  }
+
+  private place(spots: { x: number; z: number; a: number }[], terrain: Terrain, geo: THREE.BufferGeometry, mat: THREE.Material, glowGeo: THREE.BufferGeometry, light: THREE.Material, high: number, reach: number) {
+    const m = new THREE.Matrix4(), tilt = new THREE.Matrix4(), normal = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
     for (const part of chunks(spots, (s) => [s.x, s.z])) {
-      const mesh = new THREE.InstancedMesh(geo, mat, part.length);
+      const mesh = new THREE.InstancedMesh(geo, mat, part.length), glow = new THREE.InstancedMesh(glowGeo, light, part.length);
       part.forEach((s, i) => {
-        m.makeRotationY(s.a).setPosition(s.x, terrain.height(s.x, s.z), s.z);
+        const y = terrain.height(s.x, s.z);
+        m.makeRotationY(s.a).setPosition(s.x, y, s.z);
         mesh.setMatrixAt(i, m);
+        // el charco sigue la cuesta
+        normal.set(terrain.bare(s.x - 4, s.z) - terrain.bare(s.x + 4, s.z), 8, terrain.bare(s.x, s.z - 4) - terrain.bare(s.x, s.z + 4)).normalize();
+        tilt.makeRotationFromQuaternion(q.setFromUnitVectors(up, normal)).setPosition(s.x, y, s.z);
+        glow.setMatrixAt(i, tilt.multiply(m.makeRotationY(s.a)));
         const k = `${Math.floor(s.x / 10)},${Math.floor(s.z / 10)}`;
-        const cell = this.grid.get(k), item = { mesh, i, x: s.x, z: s.z, fallen: false };
+        const cell = this.grid.get(k), item: Lamp = { mesh, glow, i, x: s.x, y: y + high, z: s.z, hx: s.x - Math.sin(s.a) * reach, hz: s.z - Math.cos(s.a) * reach, fallen: false };
         if (cell) cell.push(item); else this.grid.set(k, [item]);
       });
-      mesh.computeBoundingSphere();
+      mesh.computeBoundingSphere(); glow.computeBoundingSphere();
       mesh.castShadow = true;
-      this.group.add(mesh);
+      mesh.userData.limit = 240; glow.userData.limit = 330; glow.userData.night = true;
+      this.group.add(mesh, glow);
     }
+  }
+
+  /** Farola en pie más próxima, para que alumbre de verdad. */
+  nearest(x: number, z: number) {
+    let best: { x: number; y: number; z: number; d: number } | null = null;
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) for (const l of this.grid.get(`${Math.floor(x / 10) + i},${Math.floor(z / 10) + j}`) ?? []) {
+      const d = Math.hypot(l.hx - x, l.hz - z);
+      if (!l.fallen && (!best || d < best.d)) best = { x: l.hx, y: l.y, z: l.hz, d };
+    }
+    return best;
   }
 
   /** Tumba la farola que toque un vehículo, en la dirección del golpe. */
@@ -144,6 +199,7 @@ export class Lamps {
         m.setPosition(0, 0, 0).premultiply(new THREE.Matrix4().makeRotationAxis(axis, 1.5)).setPosition(p.x, p.y + 0.15, p.z);
         l.mesh.setMatrixAt(l.i, m);
         l.mesh.instanceMatrix.needsUpdate = true;
+        l.glow.setMatrixAt(l.i, m.makeScale(0, 0, 0)); l.glow.instanceMatrix.needsUpdate = true;
         return true;
       }
     }
@@ -225,65 +281,31 @@ export function signs(list: Sign[], terrain: Terrain) {
   return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }));
 }
 
-/** Paradas, semáforos, señales y bocas de metro en su posición de OpenStreetMap. */
-export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: StreetMap, walls: Walls) {
-  const paint = (g: THREE.BufferGeometry, hex: number) => {
-    const c = new THREE.Color(hex), n = g.attributes.position.count;
-    g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3));
-    return g;
+/** Torres de alta tensión con sus cables, en su posición real. */
+export function pylons(lines: number[][], terrain: Terrain) {
+  const pos: number[] = [], bar = (a: number[], b: number[], r: number) => {
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), u = new THREE.Vector3(-d.z, 0, d.x);
+    if (u.lengthSq() < 0.01) u.set(1, 0, 0);
+    u.normalize().multiplyScalar(r);
+    const v = u.clone().cross(d).normalize().multiplyScalar(r);
+    for (const w of [u, v]) pos.push(a[0] - w.x, a[1] - w.y, a[2] - w.z, a[0] + w.x, a[1] + w.y, a[2] + w.z, b[0] + w.x, b[1] + w.y, b[2] + w.z, a[0] - w.x, a[1] - w.y, a[2] - w.z, b[0] + w.x, b[1] + w.y, b[2] + w.z, b[0] - w.x, b[1] - w.y, b[2] - w.z);
   };
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
-  const MODELS: Record<string, () => THREE.BufferGeometry[]> = {
-    bus: () => [box(3.6, 0.1, 1.4, 0, 2.5, 0, 0x2f6b4f), box(3.6, 2.2, 0.06, 0, 1.3, 0.65, 0x9fb8c0), box(0.08, 2.5, 0.08, -1.7, 1.25, -0.5, 0x333333), box(0.08, 2.5, 0.08, 1.7, 1.25, -0.5, 0x333333), box(2.4, 0.08, 0.4, 0, 0.5, 0.35, 0x8a5a33)],
-    semaforo: () => [box(0.12, 3, 0.12, 0, 1.5, 0, 0x2b2b2b), box(0.32, 0.95, 0.28, 0, 3.2, 0, 0x1a1a1a), box(0.2, 0.2, 0.32, 0, 3.5, 0, 0xc22f22), box(0.2, 0.2, 0.32, 0, 3.2, 0, 0xc79a22), box(0.2, 0.2, 0.32, 0, 2.9, 0, 0x2fa04a)],
-    stop: () => [box(0.07, 2.4, 0.07, 0, 1.2, 0, 0x888888), paint(new THREE.CylinderGeometry(0.4, 0.4, 0.05, 8).rotateX(Math.PI / 2).translate(0, 2.4, 0), 0xb8231c)],
-    ceda: () => [box(0.07, 2.4, 0.07, 0, 1.2, 0, 0x888888), paint(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 3).rotateX(Math.PI / 2).rotateZ(Math.PI).translate(0, 2.3, 0), 0xe8e2d6)],
-    fuente: () => [box(0.35, 0.95, 0.35, 0, 0.47, 0, 0x3c5a48), box(0.5, 0.08, 0.5, 0, 0.95, 0, 0x8a8f8c), box(0.6, 0.06, 0.6, 0, 0.03, 0, 0x9a948a)],
-    hidrante: () => [box(0.24, 0.7, 0.24, 0, 0.35, 0, 0xb3261e), box(0.42, 0.14, 0.14, 0, 0.5, 0, 0xb3261e), box(0.2, 0.1, 0.2, 0, 0.75, 0, 0xd8d3c8)],
-    aparcabicis: () => [-1.2, -0.4, 0.4, 1.2].flatMap((x) => [box(0.05, 0.8, 0.05, x, 0.4, -0.35, 0x9aa0a2), box(0.05, 0.8, 0.05, x, 0.4, 0.35, 0x9aa0a2), box(0.05, 0.05, 0.75, x, 0.8, 0, 0x9aa0a2)]),
-    contenedor: () => [box(1.7, 1.15, 1, 0, 0.72, 0, 0x3f5f45), box(1.76, 0.12, 1.06, 0, 1.35, 0, 0x2f4a36), box(0.14, 0.2, 0.9, -0.7, 0.1, 0, 0x222222), box(0.14, 0.2, 0.9, 0.7, 0.1, 0, 0x222222)],
-    banco: () => [box(1.7, 0.06, 0.42, 0, 0.45, 0, 0x7a5236), box(1.7, 0.32, 0.05, 0, 0.72, 0.22, 0x7a5236), box(0.07, 0.45, 0.42, -0.7, 0.22, 0, 0x2b2b2b), box(0.07, 0.45, 0.42, 0.7, 0.22, 0, 0x2b2b2b)],
-    juegos: () => [
-      // columpio y tobogán
-      ...[-1.6, 1.6].flatMap((x) => [box(0.1, 2.3, 0.1, x - 1.4, 1.15, -0.5, 0xc8452f), box(0.1, 2.3, 0.1, x - 1.4, 1.15, 0.5, 0xc8452f)]), box(3.4, 0.1, 0.1, -1.4, 2.3, 0, 0xe0a92e), box(0.5, 0.05, 0.25, -2.2, 0.5, 0, 0x222222), box(0.5, 0.05, 0.25, -0.6, 0.5, 0, 0x222222),
-      ...[-2.4, -2, -0.8, -0.4].map((x) => box(0.02, 1.8, 0.02, x, 1.4, 0, 0x777777)),
-      box(0.9, 0.08, 0.9, 2.4, 1.4, -1, 0x3b7fb5), ...[[2, -1.4], [2.8, -1.4], [2, -0.6], [2.8, -0.6]].map(([x, z]) => box(0.08, 1.9, 0.08, x, 0.95, z, 0x3b7fb5)), paint(new THREE.BoxGeometry(0.6, 0.06, 2.4).rotateX(0.62).translate(2.4, 0.72, 0.45), 0xe0a92e)],
-    metro: () => [box(0.18, 4.6, 0.18, 0, 2.3, 0, 0x333333), box(1.3, 1.3, 0.2, 0, 4.9, 0, 0x2f7d4a)],
-  };
-  const group = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), m = new THREE.Matrix4();
-  const place = (kind: string, spots: [number, number, number][]) => {
-    if (!spots.length) return;
-    const mesh = new THREE.InstancedMesh(merge(MODELS[kind]()), mat, spots.length);
-    spots.forEach(([x, z, a], i) => mesh.setMatrixAt(i, m.makeRotationY(a).setPosition(x, terrain.height(x, z), z)));
-    mesh.computeBoundingSphere();
-    mesh.castShadow = true;
-    group.add(mesh);
-  };
-  // los nodos están en el eje de la calle: se llevan al borde derecho
-  const beside = (x: number, z: number, extra: number): [number, number, number] => {
-    const n = streets.nearest(x, z, 30);
-    if (!n) return [x, z, 0];
-    const side = n.d > n.e.w / 2 ? Math.sign(n.side) || 1 : 1, p = streets.at(n.e, n.s, side * Math.max(n.e.w / 2 + extra, n.d));
-    return [p.x, p.z, p.a + (side > 0 ? 0 : Math.PI)];
-  };
-  for (const kind of ["bus", "semaforo", "stop", "ceda"])
-    place(kind, info.props.filter((p) => p[0] === kind).map((p) => beside(p[1] / 10, p[2] / 10, kind === "bus" ? 1.3 : 0.5)));
-  for (const kind of ["fuente", "hidrante", "aparcabicis", "contenedor", "banco", "juegos"])
-    place(kind, info.extras.filter((p) => p[0] === kind).map((p) => [p[1] / 10, p[2] / 10, p[3]]));
-  // contenedores inventados, en la banda de aparcamiento de algunas calles
-  const bins: [number, number, number][] = [];
-  for (const e of streets.edges) {
-    if (!/residential|unclassified/.test(e.c) || e.w < 5.6 || e.len < 70 || e.id % 3) continue;
-    for (const o of [0, 1.9]) {
-      const p = streets.at(e, e.len * 0.35 + o, e.w / 2 - 0.75);
-      if (!streets.inside(p.x, p.z)) continue;
-      bins.push([p.x, p.z, p.a + Math.PI / 2]);
-      const dx = Math.sin(p.a) * 0.85, dz = Math.cos(p.a) * 0.85;
-      walls.add(p.x - dx, p.z - dz, p.x + dx, p.z + dz, -999, 999);
+  const H = 34, ARMS = [[21, 6], [26, 7], [31, 5]];
+  for (const p of lines) {
+    const n = p.length / 2, at = (i: number) => [p[2 * i] / 10, p[2 * i + 1] / 10], tips: number[][][] = [];
+    for (let i = 0; i < n; i++) {
+      const [x, z] = at(i), [ax, az] = at(Math.max(0, i - 1)), [bx, bz] = at(Math.min(n - 1, i + 1)), l = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / l, nz = (bx - ax) / l, y = terrain.bare(x, z);
+      const leg = (k: number, h: number) => { const w = 2.6 * (1 - h / H) + 0.35, a = (k + 0.5) * Math.PI / 2; return [x + Math.cos(a) * w, y + h, z + Math.sin(a) * w]; };
+      for (let k = 0; k < 4; k++) { bar(leg(k, 0), leg(k, H), 0.13); for (let h = 0; h < 30; h += 6) { bar(leg(k, h), leg(k + 1, h + 6), 0.07); bar(leg(k + 1, h), leg(k, h + 6), 0.07); } }
+      tips.push(ARMS.flatMap(([h, w]) => [-1, 1].map((s) => { const tip = [x + nx * w * s, y + h, z + nz * w * s]; bar([x, y + h, z], tip, 0.12); bar([x, y + h + 2, z], tip, 0.08); return [tip[0], tip[1] - 1.6, tip[2]]; })));
     }
+    for (let i = 0; i + 1 < n; i++) tips[i].forEach((a, k) => {
+      const b = tips[i + 1][k], sag = (t: number) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 28 * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+      for (let s = 0; s < 8; s++) bar(sag(s / 8), sag((s + 1) / 8), 0.045);
+    });
   }
-  place("contenedor", bins);
-  const stations = info.metro.filter((s) => s[0] === "station" && streets.inside(s[1] / 10, s[2] / 10));
-  place("metro", stations.map((s) => beside(s[1] / 10, s[2] / 10, 0.8)));
-  return group;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: 0x8b9092, side: THREE.DoubleSide }));
 }

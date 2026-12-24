@@ -44,7 +44,7 @@ export class Vehicle {
   step(dt: number, c: Controls, world: World) {
     this.impact = 0;
     const s = this.spec, surface = world.terrain.surface(this.x, this.z, this.y);
-    const rough = surface === Surface.Base || surface === Surface.Grass || surface === Surface.Track ? 0.62 : 1;
+    const rough = surface === Surface.Base || surface === Surface.Wild || surface === Surface.Grass || surface === Surface.Track ? 0.62 : 1;
     // en bicicleta, el esfuerzo limita la velocidad: c.gas < 1 es pedalear tranquilo
     const max = s.top * rough * (1 - this.damage * 0.35) * (s.pedal && c.gas > 0 ? c.gas : 1);
     // acelerar, frenar o dar marcha atrás según el sentido de la marcha

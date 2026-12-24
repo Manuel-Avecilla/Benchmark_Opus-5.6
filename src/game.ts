@@ -6,13 +6,14 @@ import { Traffic } from "./actors/traffic";
 import { type Vehicle, VehicleRenderer } from "./actors/vehicle";
 import { Sound } from "./core/audio";
 import { Input } from "./core/input";
-import { clamp, damp, dampAngle, random } from "./core/math";
+import { clamp, damp, dampAngle } from "./core/math";
 import { MapView } from "./ui/map";
+import { Daylight } from "./world/daylight";
+import { NightLights } from "./world/lights";
 import { VIEW, World } from "./world/world";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const STEP = 1 / 60;
-const SKY = 0xb9d4e6;
 
 /** Con rumbo, el sitio exacto; sin él, la acera de la calle más próxima. */
 export interface Start { x: number; z: number; a?: number }
@@ -31,30 +32,26 @@ export class Game {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(62, 1, 0.25, VIEW * 1.5);
-  private sun = new THREE.DirectionalLight(0xfff0d2, 2.5);
+  readonly light = new Daylight(VIEW);
+  private lights = new NightLights();
   private humans = new Humans();
   private vehicles = new VehicleRenderer();
   private smoke = new Smoke();
   private sound = new Sound();
   private focus = new THREE.Vector3();
-  private sky: THREE.Mesh;
 
   constructor(readonly world: World, canvas: HTMLCanvasElement, readonly input = new Input(canvas)) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.scene.fog = new THREE.Fog(SKY, 260, VIEW);
-    this.sky = makeSky();
-    const s = this.sun.shadow;
-    s.mapSize.set(2048, 2048); s.camera.left = s.camera.bottom = -75; s.camera.right = s.camera.top = 75; s.camera.near = 10; s.camera.far = 400; s.bias = -0.0006; s.normalBias = 0.06;
-    this.sun.castShadow = true;
+    this.scene.fog = this.light.fog;
     // terreno que prolonga el paisaje más allá de los datos
     const far = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000).rotateX(-Math.PI / 2).translate(0, 8, 0), new THREE.MeshLambertMaterial({ color: 0xb59f74 }));
-    this.scene.add(world.group, this.humans.group, this.vehicles.group, this.smoke.mesh, this.sun, this.sun.target, new THREE.HemisphereLight(0xd6e6f5, 0xcdb995, 2.1), this.sky, far);
+    this.scene.add(world.group, this.humans.group, this.vehicles.group, this.smoke.mesh, this.light.group, this.lights.group, far);
     this.map = new MapView(world, $("radar"), $("map"));
     world.onBuildings = (r) => this.map.addBuildings(r);
     this.traffic = new Traffic(world);
-    this.scene.add(this.traffic.parked.group);
+    this.scene.add(this.traffic.parked.group, this.traffic.dogs.group);
     this.traffic.onHit = (f) => this.sound.crash(f);
     addEventListener("resize", () => this.resize());
     this.resize();
@@ -95,6 +92,8 @@ export class Game {
       this.acc = Math.min(this.acc + dt, 0.1);
       const jump = this.input.tapped("Space");
       if (this.input.tapped("KeyF")) this.useDoor();
+      if (this.input.tapped("KeyT")) this.light.set(Math.floor(this.light.hour) + 1);
+      this.light.advance(dt);
       // pasos fijos: la física no depende de los FPS
       for (let first = true; this.acc >= STEP; this.acc -= STEP, first = false) this.step(STEP, jump && first);
       this.follow(dt);
@@ -207,6 +206,7 @@ export class Game {
 
   private hud(dt: number) {
     const c = this.car, p = this.player;
+    if ($("clock").textContent !== this.light.clock) $("clock").textContent = this.light.clock;
     this.map.drawRadar(p.x, p.z, this.yaw, !!c);
     this.map.drawMarker(this.yaw - (c ? c.heading : p.heading));
     $("speed").hidden = !c;
@@ -227,11 +227,9 @@ export class Game {
 
   private draw() {
     const f = this.focus;
-    // la sombra acompaña al jugador a saltos de un metro para que no tiemble
-    this.sun.target.position.set(Math.round(f.x), Math.round(f.y), Math.round(f.z));
-    this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(70, 150, 85));
-    this.sky.position.copy(this.camera.position);
-    this.world.cull(this.camera.position);
+    this.light.follow(f, this.camera.position);
+    this.world.draw(this.camera.position);
+    this.lights.draw(this.traffic.cars, this.car, this.world.lamps.nearest(f.x, f.z), this.camera.position);
     this.humans.begin();
     if (this.running && !this.car) this.humans.draw(this.player.x, this.player.y, this.player.z, this.player.heading, HERO, this.player.grounded ? "walk" : "air", this.player.phase, this.player.speed);
     this.traffic.drawPeople(this.humans);
@@ -255,43 +253,4 @@ export class Game {
   }
 
   get stats() { const r = this.renderer.info.render; return { triangles: r.triangles, calls: r.calls, loading: this.world.loading, ...this.traffic.counts }; }
-}
-
-function makeSky() {
-  const g = new THREE.SphereGeometry(VIEW * 1.3, 16, 12), c = [], top = new THREE.Color(0x3f8fd2), low = new THREE.Color(SKY), v = new THREE.Color();
-  for (let i = 0; i < g.attributes.position.count; i++) { const t = clamp(g.attributes.position.getY(i) / (VIEW * 1.3), 0, 1) ** 0.6; v.copy(low).lerp(top, t); c.push(v.r, v.g, v.b); }
-  g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
-  const sky = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
-  sky.add(makeClouds());
-  return sky;
-}
-
-/** Nubes de buen tiempo, quietas: carteles en una sola malla, colgados de la cúpula del cielo. */
-function makeClouds() {
-  const KINDS = 4, W = 256, H = 128, canvas = document.createElement("canvas"), rnd = random(21);
-  canvas.width = W; canvas.height = H * KINDS;
-  const c = canvas.getContext("2d")!;
-  for (let k = 0; k < KINDS; k++) {
-    const puffs = Array.from({ length: 26 }, () => { const x = (rnd() + rnd()) / 2, r = 12 + rnd() * 20 * (1 - Math.abs(x - 0.5) * 1.6); return { x: 34 + x * (W - 68), y: H * 0.7 - rnd() * 46 * (1 - Math.abs(x - 0.5) * 1.9), r }; });
-    // primero la panza en sombra, y encima lo que da el sol
-    for (const [color, drop, size] of [["198,211,226", 7, 1], ["236,241,247", 0, 0.95], ["255,255,255", -6, 0.72]] as const) for (const p of puffs) {
-      const y = k * H + Math.min(p.y + drop, H * 0.78), r = p.r * size, g = c.createRadialGradient(p.x, y, r * 0.25, p.x, y, r);
-      g.addColorStop(0, `rgba(${color},0.85)`); g.addColorStop(1, `rgba(${color},0)`);
-      c.fillStyle = g; c.fillRect(p.x - r, y - r, r * 2, r * 2);
-    }
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const pos: number[] = [], uv: number[] = [], idx: number[] = [], COUNT = 22, R = VIEW * 1.2, m = new THREE.Matrix4(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < COUNT; i++) {
-    const a = ((i + rnd() * 0.8) / COUNT) * Math.PI * 2 * 3, h = 0.13 + rnd() * 0.5, w = (300 + rnd() * 380) * (0.6 + h), at = new THREE.Vector3(Math.cos(a) * Math.cos(h), Math.sin(h), Math.sin(a) * Math.cos(h)).multiplyScalar(R), k = i % KINDS;
-    m.lookAt(new THREE.Vector3(), at, up).setPosition(at);
-    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { v.set((x * w) / 2, (y * w) / 4.6, 0).applyMatrix4(m); pos.push(v.x, v.y, v.z); uv.push((x + 1) / 2, (KINDS - 1 - k + 0.01 + ((y + 1) / 2) * 0.98) / KINDS); }
-    idx.push(4 * i, 4 * i + 1, 4 * i + 2, 4 * i, 4 * i + 2, 4 * i + 3);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx);
-  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide, fog: false, depthWrite: false }));
 }

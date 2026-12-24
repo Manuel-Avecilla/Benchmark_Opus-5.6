@@ -66,6 +66,14 @@ def bridge():
     return shapely.unary_union([shapely.LineString(sites.utm(w)).buffer(3.5) for w in decks.FOOTBRIDGE["ways"] + [decks.FOOTBRIDGE["deck"]]])
 
 
+def unbuilt(r, tree):
+    """¿Calle de un sector urbanizado pero sin edificar? Sus alcorques en fila se confunden con coches aparcados."""
+    if r["cls"] not in ("residential", "tertiary", "secondary", "unclassified") or r["line"].length < 40:
+        return False
+    pts = shapely.line_interpolate_point(r["line"], np.arange(5, r["line"].length, 10))
+    return len(np.unique(tree.query(pts, predicate="dwithin", distance=17)[0])) < 0.15 * len(pts)
+
+
 def bays(osm, roads, items, image):
     """Bandas en batería: lista de (vía, lado, s0, s1). Se descartan parques, pistas, piscinas y jardines de chalés, que también dan rayas."""
     taken = lots(osm) + [g for g, _ in osm.areas(lambda t: t.get("leisure") in ("pitch", "swimming_pool", "park", "playground", "garden") or t.get("landuse") == "grass")]
@@ -78,19 +86,21 @@ def bays(osm, roads, items, image):
     lane_tree, taken = shapely.STRtree(lanes), shapely.STRtree(taken)
     out = []
     for i, r in enumerate(roads):
-        if r["cls"] in SKIP or r["ring"] or r["under"] or r["line"].length < 14 or r["aisle"]:
+        if r["cls"] in SKIP or r["ring"] or r["under"] or r["line"].length < 14 or r["aisle"] or unbuilt(r, tree):
             continue
         gaps = facades(r["line"], tree, geoms)
         s, mid, _, _ = rail(r["line"], [-(r["w"] / 2 + DEPTH / 2), r["w"] / 2 + DEPTH / 2])
         for k, side in enumerate((1, -1)):
             start = r["w"] / 2
             force, leaf = rhythm(grey, green, r["line"], side, start)
-            ok = (force > 13) & (leaf < 0.3) & (gaps[k] > start + DEPTH + 1.2)
+            ok = (force > 13) & (leaf < 0.3)
             spots = shapely.points(mid[:, 1 if side > 0 else 0])
             hit, other = lane_tree.query(spots, predicate="dwithin", distance=DEPTH / 2)
-            ok[hit[other != i]] = False
-            ok[taken.query(spots, predicate="dwithin", distance=1.5)[0]] = False
-            ok = binary_opening(binary_closing(np.pad(ok, 12), iterations=6)[12:-12] & (gaps[k] > start + DEPTH + 1.2), iterations=8)
+            free = gaps[k] > start + DEPTH + 1.2
+            free[hit[other != i]] = False
+            free[taken.query(spots, predicate="dwithin", distance=1.5)[0]] = False
+            # la fila sigue aunque falten coches o los tape un árbol, hasta 9 m
+            ok = binary_opening(binary_closing(np.pad(ok & free, 20), iterations=9)[20:-20] & free, iterations=8)
             cut = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0]))
             out += [(i, side, float(s[a]), float(s[b - 1])) for a, b in zip(cut[::2], cut[1::2]) if b - a >= 15]
     return out

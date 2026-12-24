@@ -29,6 +29,8 @@ export interface WorldInfo {
   extras: [string, number, number, number][];
   landmarks: { solids: Solid[]; basins: { x: number; z: number; r: number; y: number }[]; rounds: Round[]; letters: Letters[] };
   decks: Deck[];
+  /** Líneas de alta tensión: apoyos en decímetros. */
+  pylons: number[][];
   /** Barandillas de la pasarela: x, z, altura del suelo en cada extremo. */
   rails: number[][];
   west: number; north: number; size: [number, number]; cell: number; sector: number; playable: [number, number][];
@@ -56,7 +58,7 @@ export async function loadGround(ix: number, iy: number): Promise<GroundData> {
 export const loadBuildings = (ix: number, iy: number) => json<Building[]>(`b_${ix}_${iy}.bin`);
 
 const RAISE = 0.12;
-export const enum Surface { Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water, Track, Cycle, Rail }
+export const enum Surface { Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water, Track, Cycle, Rail, /** Descampado con hierba seca. */ Wild = 12 }
 
 /** Altura y tipo de suelo en cualquier punto. Interpola igual que la malla generada. */
 export class Terrain {

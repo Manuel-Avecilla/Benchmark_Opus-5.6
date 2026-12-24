@@ -65,7 +65,7 @@
 |---|---|
 | Estética | GTA III puro: texturas de baja resolución, niebla y sombras simples |
 | Color | Luz de Sevilla: sol fuerte, cielo azul, tonos cálidos |
-| Día y noche | Siempre de día |
+| Día y noche | Siempre de día. **Cambiado después por el usuario:** ciclo de día y noche |
 | Clima | Siempre despejado |
 | Assets | Mixto: edificios y calles generados; vehículos, personajes y mobiliario de bibliotecas libres adaptados |
 | Qué se conserva antes | Detalle de edificios |

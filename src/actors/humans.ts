@@ -1,17 +1,29 @@
 import * as THREE from "three";
 import { clamp, lerp, random } from "../core/math";
-import { BONES, bodyGeometry, HIP, NECK, SHIN, SHOULDER, SOLE, THIGH, UPPER_ARM } from "./body";
+import { BONES, bodyGeometry, HIP, NECK, Part, SHIN, SHOULDER, SOLE, THIGH, UPPER_ARM } from "./body";
 
-export interface Look { skin: number; hair: number; top: number; legs: number; shoes: number; tall: number }
-export type Pose = "walk" | "air" | "drive" | "ride" | "pedal" | "fall";
-const MAX = 40, COLORS = 5, WIDTH = BONES * 3 + COLORS;
+export interface Look {
+  skin: number; hair: number; top: number; legs: number; shoes: number; tall: number;
+  /** Antebrazo y pantorrilla, si van al aire; color de gorra, falda y bolsos; complementos (bits de Part); y grosor del tronco. */
+  sleeve?: number; calf?: number; extra?: number; parts?: number; girth?: number;
+}
+export type Pose = "walk" | "air" | "drive" | "ride" | "pedal" | "fall" | "sit";
+const MAX = 60, COLORS = 8, WIDTH = BONES * 3 + COLORS;
 
+const TOPS = [0xb23a2e, 0x2e5fa3, 0xeae6da, 0x3f7a4c, 0xd9a531, 0x5b4a7d, 0x333333, 0xd98a9a, 0x7fa8c4, 0x8c2f45, 0xc9c0ad, 0x2f6f73, 0xe07b45, 0x55603a];
+const BOTTOMS = [0x26324a, 0x4a3c2c, 0x1e1e22, 0x7c7463, 0x5a78a0, 0xb8a888, 0x3c4238, 0x6b2f36];
+const EXTRAS = [0xa8261f, 0x24477a, 0x2a2a2a, 0xd8d3c4, 0x6b4a2a, 0x3c6b4a, 0xc9576f, 0xe0a92e];
+/** Vecinos de toda edad: niños, jóvenes, adultos y mayores, con manga corta o larga, falda, gorra, gafas, mochila… */
 export function randomLook(seed: number): Look {
-  const r = random(seed), pick = (a: number[]) => a[Math.floor(r() * a.length)];
+  const r = random(seed), pick = (a: number[]) => a[Math.floor(r() * a.length)], bit = (part: number, chance: number) => (r() < chance ? 1 << part : 0);
+  const age = r(), child = age < 0.1, old = age > 0.8, she = r() < 0.5, skin = pick([0xe0ac84, 0xc98f66, 0xf0c39c, 0xd8a078, 0x8d5a3b, 0x5f3d28]), legs = pick(BOTTOMS), top = pick(TOPS);
+  const skirt = she && !child ? bit(Part.Skirt, 0.35) : 0, bare = skirt || r() < (child ? 0.6 : old ? 0.08 : 0.3);
   return {
-    skin: pick([0xe0ac84, 0xc98f66, 0xf0c39c, 0x8d5a3b]), hair: pick([0x1d1510, 0x3b2616, 0x6b4a2a, 0x8c8c88]),
-    top: pick([0xb23a2e, 0x2e5fa3, 0xeae6da, 0x3f7a4c, 0xd9a531, 0x5b4a7d, 0x333333]), legs: pick([0x26324a, 0x4a3c2c, 0x1e1e22, 0x7c7463]), tall: 0.93 + r() * 0.14,
-    shoes: pick([0x1c1a19, 0x5a3a22, 0xd8d6cf, 0x33415c]),
+    skin, top, legs: skirt ? skin : legs, tall: child ? 0.68 + r() * 0.14 : (she ? 0.9 : 0.96) + r() * 0.1,
+    hair: old ? pick([0xb9b7b2, 0x8c8c88, 0xd6d4ce]) : pick([0x1d1510, 0x3b2616, 0x6b4a2a, 0xb98d4f, 0x7a3b20, 0x241d1b]),
+    shoes: pick([0x1c1a19, 0x5a3a22, 0xd8d6cf, 0x33415c, 0xb23a2e]), extra: skirt ? pick(BOTTOMS.concat(TOPS)) : pick(EXTRAS),
+    sleeve: r() < 0.6 ? skin : top, calf: bare ? skin : legs, girth: (she ? 0.88 : 0.96) + r() * (old ? 0.3 : 0.2),
+    parts: skirt | (she ? bit(Part.Mane, 0.75) | bit(Part.Bag, child ? 0 : 0.45) : bit(Part.Cap, 0.25) | bit(Part.Beard, child ? 0 : 0.28)) | bit(Part.Glasses, old ? 0.5 : 0.18) | (skirt ? 0 : bit(Part.Backpack, child ? 0.5 : 0.18)),
   };
 }
 
@@ -62,11 +74,15 @@ export class Humans {
       shader.vertexShader = shader.vertexShader
         .replace("void main() {", `uniform highp sampler2D rig;
           attribute vec4 bone; // hueso, segundo hueso, peso del segundo, color
+          attribute float part; // complemento, o 0 si es el propio cuerpo
           mat4 limb(float i) { int c = int(i + 0.5) * 3; vec4 a = texelFetch(rig, ivec2(c, gl_InstanceID), 0), b = texelFetch(rig, ivec2(c + 1, gl_InstanceID), 0), d = texelFetch(rig, ivec2(c + 2, gl_InstanceID), 0);
             return mat4(a.x, b.x, d.x, 0.0, a.y, b.y, d.y, 0.0, a.z, b.z, d.z, 0.0, a.w, b.w, d.w, 1.0); }
-          void main() { mat4 pose = limb(bone.x) * (1.0 - bone.z) + limb(bone.y) * bone.z;`)
+          void main() { mat4 pose = limb(bone.x) * (1.0 - bone.z) + limb(bone.y) * bone.z;
+            float girth = texelFetch(rig, ivec2(${BONES * 3 + 1}, gl_InstanceID), 0).a, wears = texelFetch(rig, ivec2(${BONES * 3}, gl_InstanceID), 0).a;
+            // lo que no lleva puesto se recoge en un punto
+            float worn = part < 0.5 ? 1.0 : mod(floor(wears / exp2(part)), 2.0);`)
         .replace("#include <beginnormal_vertex>", "vec3 objectNormal = mat3(pose) * normal;")
-        .replace("#include <begin_vertex>", "vec3 transformed = (pose * vec4(position, 1.0)).xyz;")
+        .replace("#include <begin_vertex>", "vec3 transformed = (pose * vec4(position * (bone.x < 1.5 ? vec3(girth, 1.0, girth) : vec3(1.0)), 1.0)).xyz * worn;")
         .replace("#include <color_vertex>", color ? `vColor = vec4(texelFetch(rig, ivec2(${BONES * 3} + int(bone.w + 0.5), gl_InstanceID), 0).rgb, 1.0);` : "#include <color_vertex>");
     };
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true }), depth = new THREE.MeshDepthMaterial();
@@ -106,6 +122,7 @@ export class Humans {
       const p = phase + (s > 0 ? 0 : Math.PI), sin = Math.sin(p);
       if (pose === "pedal") { const t = 0.95 + sin * 0.38; return { t, k: t + 0.28 - sin * 0.2, f: 0, a: 0.8, b: 0.16 }; }
       if (pose === "ride") return { t: 1.3, k: 1.75, f: 0, a: 1.05, b: 0.25 };
+      if (pose === "sit") return { t: 1.5, k: 1.5 + s * 0.08, f: 0, a: 0.5, b: 0.75 };
       if (pose === "drive") return { t: 1.32, k: 1.5, f: 0.2, a: 0.8, b: 0.6 };
       if (pose === "air") return { t: s > 0 ? 0.75 : 0.1, k: s > 0 ? 1.1 : 0.7, f: -0.35, a: s > 0 ? -0.5 : 0.7, b: 0.8 };
       if (pose === "fall") return { t: 0.12 + s * 0.14 * down, k: 0.2 + 0.25 * down, f: -0.9 * down, a: 2.3 * down, b: 0.5 };
@@ -116,7 +133,7 @@ export class Humans {
     });
     // en las demás posturas la cadera baja lo justo para que el pie más bajo toque el suelo
     const reach = limb.map((l) => THIGH * Math.cos(l.t) + SHIN * Math.cos(l.t - l.k) + SOLE + Math.max(0, -Math.sin(l.f)) * 0.14);
-    const hip = pose === "drive" ? 0.42 : pose === "ride" || pose === "pedal" ? 0.8 : pose === "walk" ? stand : lerp(Math.max(...reach), HIP, down);
+    const hip = pose === "drive" ? 0.42 : pose === "sit" ? 0.52 / look.tall : pose === "ride" || pose === "pedal" ? 0.8 : pose === "walk" ? stand : lerp(Math.max(...reach), HIP, down);
     const tilt = pose === "pedal" ? -0.45 : pose === "ride" ? -0.25 : pose === "air" ? -0.15 : -0.04 * go - 0.2 * run, spread = pose === "ride" ? 0.32 : 0;
     const pelvis = this.joint(0, this.root, 0, hip, 0, tilt * 0.35, -beat * wide * 0.16, Math.cos(phase) * 0.035 * go);
     const chest = this.joint(1, pelvis, 0, 0.12, 0, tilt * 0.65 + breath * 0.008, beat * wide * 0.42, -Math.cos(phase) * 0.03 * go);
@@ -134,6 +151,8 @@ export class Humans {
       const [ox, oy, oz] = this.origins[i];
       for (let r = 0; r < 3; r++, o += 4) { this.data[o] = m[r]; this.data[o + 1] = m[4 + r]; this.data[o + 2] = m[8 + r]; this.data[o + 3] = m[12 + r] - m[r] * ox - m[4 + r] * oy - m[8 + r] * oz; }
     });
-    for (const hex of [look.skin, look.hair, look.top, look.legs, look.shoes]) { this.c.setHex(hex); this.data[o] = this.c.r; this.data[o + 1] = this.c.g; this.data[o + 2] = this.c.b; o += 4; }
+    const first = o;
+    for (const hex of [look.skin, look.hair, look.top, look.legs, look.shoes, look.extra ?? 0, look.sleeve ?? look.top, look.calf ?? look.legs]) { this.c.setHex(hex); this.data[o] = this.c.r; this.data[o + 1] = this.c.g; this.data[o + 2] = this.c.b; o += 4; }
+    this.data[first + 3] = look.parts ?? 0; this.data[first + 7] = look.girth ?? 1;
   }
 }

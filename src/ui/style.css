@@ -9,6 +9,7 @@ body { margin: 0; overflow: hidden; background: #a9c8e0; color: #fff; font: 16px
 #place.on { opacity: 1; }
 #place b { display: block; font: italic 700 30px Georgia, serif; color: var(--sun); }
 #place span { font-size: 18px; }
+#clock { position: absolute; right: 28px; top: 22px; font: 700 30px Georgia, serif; color: var(--sun); }
 #speed { position: absolute; left: 224px; bottom: 28px; font-size: 18px; }
 #speed b { font-size: 40px; color: var(--sun); }
 #speed small { display: block; }

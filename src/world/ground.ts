@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Surface, type GroundData } from "./data";
+import { groundLayer } from "./textures";
 
 /** Suelo de un sector. Los vértices llegan en centímetros (int16) y se escalan con la matriz del objeto. */
 export function groundMesh(d: GroundData, material: THREE.Material) {
@@ -8,11 +9,13 @@ export function groundMesh(d: GroundData, material: THREE.Material) {
   for (let i = 0; i < d.count; i++) {
     const cls = raw[i * 6 + 3], c = i * 12 + 8;
     pos.set([raw[i * 6], raw[i * 6 + 1], raw[i * 6 + 2], 0], i * 4);
-    layer[i] = cls;
+    layer[i] = groundLayer(cls, bytes[c + 3]);
+    // donde la foto es verde, el césped se aviva; donde está agostado, se queda pajizo
+    const green = Math.max(0, bytes[c + 1] - bytes[c]) * 1.5 + (bytes[c + 1] >= bytes[c] ? 12 : 0);
     for (let k = 0; k < 3; k++) {
       const real = bytes[c + k];
-      // el terreno y las pistas toman su tono de la ortofoto; el césped, solo en parte; el resto, el de su textura
-      tint[i * 3 + k] = cls === Surface.Base || cls === Surface.Pitch ? Math.min(255, real * 1.25 + 12) : cls === Surface.Grass ? Math.min(255, 150 + real * 0.6) : 255;
+      // el terreno, el césped y las pistas toman su tono de la ortofoto; el resto, el de su textura
+      tint[i * 3 + k] = cls === Surface.Base || cls === Surface.Pitch ? Math.min(255, real * 1.25 + 12) : cls === Surface.Grass ? Math.min(255, ((real + (k === 1 ? green : 0)) * 1.35 + 14) * (k === 2 ? 0.66 : 1)) : 255;
     }
   }
   const g = new THREE.BufferGeometry();

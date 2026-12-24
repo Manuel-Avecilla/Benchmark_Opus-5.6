@@ -1,0 +1,4 @@
+{
+ "_": "Parques cerrados con reja. Ni OSM ni la ortofoto dan el cierre: la lista es una estimación por el perímetro que se ve en la foto. Para abrir o cerrar un parque basta con quitar o añadir su nombre.",
+ "fenced": ["Parque de Los Pinos", "Parque de la Colina", "Parque Cuatro Estaciones", "Parque Olivar de Quintos", "Parque Venecia", "Parque Miguel Hernández"]
+}
