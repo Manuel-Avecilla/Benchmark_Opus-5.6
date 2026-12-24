@@ -27,6 +27,8 @@ def surfaces(osm, roads, paths, rails, items, bands):
     walls = u([b["geom"] for b in items]).buffer(WALK, join_style="mitre")
     core = u([r["line"].buffer(min(r["w"] / 2, 1.7 if r["oneway"] else 2.5), cap_style="flat") for r in roads])
     asphalt = asphalt.difference(walls.difference(core)).buffer(-0.7, quad_segs=2).buffer(0.7, quad_segs=2).simplify(0.12)
+    # islotes minúsculos entre calzadas: se asfaltan
+    asphalt = u([shapely.Polygon(g.exterior, [h for h in g.interiors if shapely.Polygon(h).area > 14]) for g in shapely.get_parts(asphalt) if g.area > 12])
     urban = [r["line"].buffer(r["w"] / 2 + (1.5 if r["cls"] == "service" else 1.8 if r["w"] < 6 else 2.4), quad_segs=4) for r in roads
              if not r["cls"].startswith("motorway") and not r["aisle"]]
     urban += [g.buffer(1.8, join_style="mitre") for g in lots + parking.lots(osm, False)]

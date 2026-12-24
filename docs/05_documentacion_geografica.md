@@ -78,6 +78,10 @@ El mismo recorte de 700 × 700 m: ortofoto PNOA (CC BY 4.0 scne.es) a la izquier
 **Qué es aproximado:** altura de 293 edificios, fachadas y su color, ancho de calle (por tipo de vía, recortado con el hueco entre fachadas).
 **Qué es inventado:** farolas, vehículos aparcados, bancos, contenedores, plazas pintadas y especie de los árboles.
 
+**Huellas desplazadas:** cuatro bloques de Cinequinto venían 7 m al este y 6 m al sur de su sitio y pisaban el carril. Se han movido con la ortofoto (`moved` en `tools/looks.json`).
+**Ejes corregidos:** 331 nudos de calle de OSM se apartan entre 0,5 y 2,6 m cuando pasan tan cerca de una fachada que no caben calzada y acera.
+**Ocupación de aparcamientos:** inventada. Bandas junto a la calle, 88 %; aparcamientos, 42 a 60 %; explanadas de tierra, 25 % y solo por los bordes.
+
 ### Edificios emblemáticos
 ![Edificio España y Mercado de Abastos](img/emblematicos.jpg)
 
@@ -89,9 +93,11 @@ Trazados a mano sobre la ortofoto: casetones, terrazas de dos colores, fuente y 
 | Elemento | Origen | Cantidad |
 |---|---|---|
 | Vallas de pistas, colegios, deportivos y juegos | Perímetro real de OSM; tipo de valla supuesto | Pistas 5,4 km, juegos 0,7 km |
-| Muretes delanteros | Deducidos: borde de acera con casa aislada detrás, o patio de adosado con menos de 4,5 m hasta la calzada | 42,8 km |
-| Tapias entre vecinos y en solares | Deducidas: por el punto medio entre casas. **No son los linderos reales** (Catastro no es accesible desde aquí) | 77 km |
-| Setos, malla del metro y quitamiedos de la A-376 | Su sitio sale de datos reales (piscinas, césped, vía, autovía); que exista en cada punto es supuesto | 13,9 km, 0,6 km y 7,4 km |
+| Muretes delanteros | Deducidos: borde de acera con casa aislada detrás, o patio de adosado con menos de 4,5 m hasta la calzada | 42,7 km |
+| Tapias entre vecinos y en solares | Deducidas: por el punto medio entre casas. **No son los linderos reales** (Catastro no es accesible desde aquí). También donde un aparcamiento linda con otra parcela | 79,6 km |
+| Muros vistos en la ortofoto | Trazados uno a uno en `tools/walls.json` | Dos, junto a la piscina y los aparcamientos al sur de la avenida |
+| Setos, malla del metro y quitamiedos de la A-376 | Su sitio sale de datos reales (piscinas, césped, vía, autovía); que exista en cada punto es supuesto | 12,7 km, 0,6 km y 7,4 km |
+| Reja de comunidades con piscina y malla de solares vacíos | Contorno real de la manzana entre aceras; que esté cerrada es supuesto | Incluidas en los 16,3 km de reja y 24,4 km de malla totales |
 | Cierre y césped de piscinas comunitarias | Piscina real de OSM; el jardín se supone a 8 m | 9,5 km, junto con los recintos |
 | Acera hasta la fachada en hileras y bloques | Deducida y contrastada con la ortofoto | — |
 | Tejados a cuatro aguas | Se ven en la ortofoto; pendiente supuesta | Chalés |
@@ -102,6 +108,8 @@ Los muretes ante adosados se quitaron una vez porque la ortofoto mostraba acera 
 
 ### Aceras y aparcamientos
 ![Aceras y aparcamientos](img/aceras_y_aparcamientos.jpg)
+
+![Personajes, muros y nubes](img/personajes_muros_nubes.jpg)
 
 | Qué | Cómo | Medida |
 |---|---|---|

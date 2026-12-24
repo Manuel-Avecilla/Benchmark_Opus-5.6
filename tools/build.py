@@ -127,13 +127,15 @@ def main():
     playable = Polygon(PLAYABLE)
     shapely.prepare(playable)
     osm, terrain, image = Osm(), Mesh10(Terrain()), ortho.load()
-    raw = looks.open_courts(overture_buildings())
+    raw = looks.open_courts(looks.move(overture_buildings()))
     items, aerial = looks.extend(sites.extend(raw)), sites.aerial(raw)
     school = shapely.unary_union([g for g, _ in osm.areas(lambda t: t.get("amenity") == "school")])
+    items = bd.absorb(items)
     bd.classify(items, school)
     looks.apply(items)
     sites.apply(items)
     street.styles(items)
+    print("nudos de calle apartados de fachadas:", rd.settle(osm, [b["geom"] for b in items]))
     road, paths, rails, passages = rd.collect(osm, [b["geom"] for b in items])
     bands = parking.bays(osm, road, items, image)
     classes, pools = gd.surfaces(osm, road, paths, rails, items, bands)
@@ -158,13 +160,13 @@ def main():
     keep = ~shapely.contains_xy(clear, te, tn)
     te, tn, tr, species = (a[keep] for a in (te, tn, tr, species))
 
-    cars = parking.cars(slots, np.column_stack([te, tn]), playable, [shapely.LineString([(x / 10 + OX, OZ - z / 10) for x, z in zip(f[::2], f[1::2])]) for _, f in fences])
+    cars = parking.cars(slots, np.column_stack([te, tn]), playable, [shapely.LineString([(x / 10 + OX, OZ - z / 10) for x, z in zip(f[::2], f[1::2])]) for _, f in fences], [b["geom"] for b in items], road)
     by_sector = {}
     for p in pieces:
         x, z = p["r"][0][0] / 10 + OX - E0, p["r"][0][1] / 10 + N1 - OZ
         by_sector.setdefault((int(x // gd.SECTOR), int(z // gd.SECTOR)), []).append(p)
     STATE.update(classes=classes, terrain=terrain, tint=nature.ground_tint(image), pitches=gd.pitch_colors(osm, image), by_sector=by_sector,
-                 paint=rd.markings(road, osm) + parking.lines(slots), road_tree=shapely.STRtree([r["line"] for r in road]))
+                 paint=rd.markings(road, osm, classes[gd.ASPHALT]) + parking.lines(slots), road_tree=shapely.STRtree([r["line"] for r in road]))
     keys = [(i, j) for i in range((E1 - E0) // gd.SECTOR) for j in range((N1 - N0) // gd.SECTOR)]
     with ProcessPoolExecutor() as pool:  # fork: los procesos heredan STATE
         sectors = list(pool.map(sector_job, keys, chunksize=4))

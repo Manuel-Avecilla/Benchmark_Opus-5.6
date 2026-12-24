@@ -20,6 +20,70 @@ def hidden(tags):
     return tunnel and tags.get("highway") not in DRIVE
 
 
+def settle(osm, walls, limit=2.6):
+    """Aparta de las fachadas los ejes que pasan demasiado cerca para que quepan calzada y acera; entre dos fachadas, los centra.
+
+    Mueve los nodos de OSM, así que calzada, cruces y tráfico siguen encajando. Devuelve cuántos se han movido más de medio metro.
+    """
+    tree = shapely.STRtree(walls)
+    home, segs = {}, []
+    for refs, tags in osm.ways.values():
+        cls = tags.get("highway")
+        if cls not in DRIVE or cls.startswith("motorway") or tags.get("bridge") or tags.get("tunnel") or tags.get("layer") or tags.get("area") == "yes":
+            continue
+        half = 1.7 if tags.get("oneway") in ("yes", "-1") or tags.get("junction") == "roundabout" else 2.5
+        for a, b in zip(refs, refs[1:]):
+            if a in osm.nodes and b in osm.nodes and a != b:
+                segs.append((a, b, half + 1.8))
+                home[a], home[b] = np.array(osm.nodes[a], float), np.array(osm.nodes[b], float)
+    fixed = {r for refs, tags in osm.ways.values() if tags.get("highway") in DRIVE and (tags.get("bridge") or tags.get("tunnel")) for r in refs}
+    now = {k: v.copy() for k, v in home.items()}
+    need = np.array([s[2] for s in segs])
+    for _ in range(14):
+        ends = np.array([(now[a], now[b]) for a, b, _ in segs])
+        lines = shapely.linestrings(ends)
+        i, j = tree.query(lines, predicate="dwithin", distance=need)
+        push = {}
+        for k, w in zip(i, j):
+            a, b, want = segs[k]
+            hit = shapely.shortest_line(walls[w], lines[k])
+            c = shapely.get_coordinates(hit)
+            gap = np.hypot(*(c[1] - c[0]))
+            if gap < 0.05:
+                # el eje pisa la huella: se sale por el lado corto, salvo que la atraviese de verdad (pasajes)
+                inner = lines[k].intersection(walls[w])
+                if inner.is_empty:
+                    continue
+                m = inner.interpolate(0.5, normalized=True) if inner.geom_type == "LineString" else inner.representative_point()
+                edge = shapely.get_coordinates(shapely.shortest_line(m, walls[w].exterior))
+                depth = np.hypot(*(edge[1] - edge[0]))
+                if depth > 2.5:
+                    continue
+                d = ends[k][1] - ends[k][0]
+                out = np.array([d[1], -d[0]]) / max(np.hypot(*d), 1e-6)
+                far = np.array(walls[w].centroid.coords[0])
+                out *= np.sign(out @ (np.array([m.x, m.y]) - far)) or 1
+                at, move = np.array([m.x, m.y]), out * (want + depth)
+            else:
+                at, move = c[1], (c[1] - c[0]) / gap * (want - gap)
+            d = ends[k][1] - ends[k][0]
+            t = float(np.clip((at - ends[k][0]) @ d / max(d @ d, 1e-6), 0, 1))
+            for node, share in ((a, 1 - t), (b, t)):
+                if share > 0.02:
+                    push.setdefault(node, []).append(move * share / ((1 - t) ** 2 + t ** 2))
+        for node, moves in push.items():
+            if node in fixed:
+                continue
+            m = np.array(moves)
+            # lo más que pide cada sentido, y el equilibrio entre ambos
+            step = (m.max(0).clip(0) + m.min(0).clip(None, 0)) * 0.5
+            shift = now[node] + step - home[node]
+            now[node] = home[node] + shift * min(1, limit / max(np.hypot(*shift), 1e-6))
+    for node, p in now.items():
+        osm.nodes[node] = (float(p[0]), float(p[1]))
+    return sum(np.hypot(*(now[k] - home[k])) > 0.5 for k in home)
+
+
 def collect(osm, walls):
     """Vías con su ancho. El ancho por tipo se recorta con el hueco real entre fachadas."""
     tree = shapely.STRtree(walls)
@@ -85,7 +149,7 @@ def graph(roads, osm):
     return nodes, edges
 
 
-def markings(roads, osm):
+def markings(roads, osm, asphalt):
     """Cebras de OSM y líneas discontinuas: lista de cuadriláteros UTM."""
     quads = []
     lines = [r["line"] for r in roads]
@@ -109,6 +173,8 @@ def markings(roads, osm):
         for off in np.arange(-r["w"] / 2 + 0.5, r["w"] / 2 - 0.4, 1.0):
             m = c + side * off
             quads.append([m - d * 1.7 - side * 0.25, m + d * 1.7 - side * 0.25, m + d * 1.7 + side * 0.25, m - d * 1.7 + side * 0.25])
+    # las franjas no se meten en la acera ni en los edificios
+    quads = [q for q, k in zip(quads, shapely.contains_xy(asphalt, *np.array([np.mean(q, 0) for q in quads]).T)) if k]
     clear = shapely.unary_union([p.buffer(4) for p in zebra_pts]) if zebra_pts else None
     if clear is not None:
         shapely.prepare(clear)

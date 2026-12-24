@@ -47,3 +47,7 @@
 | D-043 | Bandas de aparcamiento en batería detectadas en la ortofoto (`tools/parking.py`) | Son muy visibles en el barrio y OSM apenas las recoge | Tomada |
 | D-044 | Los coches de relleno son decorado instanciado y pasan a ser vehículos reales a menos de 16 m del jugador | Miles de coches sin coste de física, y se pueden conducir | Tomada |
 | D-045 | Tapias entre parcelas por el punto medio entre casas | No hay parcelario accesible; se sustituirán si se consigue | Tomada |
+| D-046 | Donde la calle no cabe se mueven los nudos del eje, no solo el asfalto | Calzada, cruces, cebras y tráfico siguen encajando entre sí | Tomada |
+| D-047 | Personas en una sola malla con esqueleto propio, con los huesos en una textura | Articulaciones sin huecos y todas las personas en una llamada de dibujo; sin modelos externos | Tomada |
+| D-048 | Marcha calculada desde la pisada: el pie se fija al suelo y la rodilla se resuelve | Los pies no patinan a ninguna velocidad | Tomada |
+| D-049 | Nubes quietas pintadas en carteles sobre la cúpula del cielo | Una llamada de dibujo; petición del usuario | Tomada |

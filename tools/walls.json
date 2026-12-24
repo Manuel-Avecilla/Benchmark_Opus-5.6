@@ -1,0 +1,7 @@
+{
+ "_": "Muros trazados sobre la ortofoto PNOA. Tipo de tools/street.py y puntos en coordenadas del juego (x este, z sur).",
+ "walls": [
+  {"kind": "WALL", "name": "Entre los dos aparcamientos al sur de la avenida", "points": [[118.5, -215], [113.5, -201], [108, -180.5], [101.5, -176]]},
+  {"kind": "WALL", "name": "Recinto de la piscina contigua", "points": [[89, -145], [101.5, -176], [131, -167]]}
+ ]
+}

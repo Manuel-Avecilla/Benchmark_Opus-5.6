@@ -3,6 +3,7 @@ import json
 
 import numpy as np
 import shapely
+from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon
 
 from config import OX, OZ, ROOT
@@ -12,6 +13,16 @@ DATA = json.loads((ROOT / "tools" / "looks.json").read_text())
 
 def utm(points):
     return [(x + OX, OZ - z) for x, z in points]
+
+
+def move(items):
+    """Lleva a su sitio las huellas que la fuente da desplazadas respecto a la ortofoto."""
+    for m in DATA["moved"]:
+        for at in m["at"]:
+            p = Point(utm([at])[0])
+            b = min(items, key=lambda b: b["geom"].centroid.distance(p))
+            b["geom"] = translate(b["geom"], m["by"][0], -m["by"][1])
+    return items
 
 
 def open_courts(items):

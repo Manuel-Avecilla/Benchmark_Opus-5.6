@@ -67,7 +67,7 @@ def kerbside(world, solid, playable):
 
 def main():
     playable = Polygon(PLAYABLE)
-    items = looks.open_courts(overture_buildings())
+    items = looks.open_courts(looks.move(overture_buildings()))
     gone, ground, aerial = sites.expand(items)
     # los edificios trazados de nuevo sobre la ortofoto se comprueban por sus piezas
     redrawn = {b["id"] for s in sites.DATA["sites"] if s.get("trace") for b in (sites.source(items, *p) for p in s.get("at", []))}

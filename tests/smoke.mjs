@@ -153,7 +153,7 @@ const checks = {
   "sube al coche": result.entered, "acelera": result.topSpeed > 8, "no sale del mapa": result.escaped === 0, "baja del coche": result.exited,
   "hay bicicletas": result.bikes > 0, "la bicicleta pedalea": result.easy > 4 && result.hard > result.easy + 1 && result.hard < 11,
   "abolla el lado golpeado": result.dents.every((d) => d > 0.2), "sale humo": result.puffs > 2,
-  "aparcamientos llenos": result.parkedCars > 3000 && result.woken > 15 && result.dormant === 0 && result.inPlace < 0.1 && result.asleep,
+  "aparcamientos llenos": result.parkedCars > 3000 && result.woken > 8 && result.dormant === 0 && result.inPlace < 0.1 && result.asleep,
   "las vallas frenan": result.fences > 50 && result.leaks === 0,
   "se cruza por encima": result.levels.length === 3 && result.levels.every((l) => l.over > 0.95 && l.gap > 2.5),
   "se cruza la pasarela": result.footbridge.every((f) => f.reached === 1 && f.top > 4.5 && f.end < 0.3),

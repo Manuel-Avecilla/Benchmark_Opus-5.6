@@ -181,3 +181,22 @@ def record(b, poly, base, cuts, tunnel, terrain, image, inside):
     if "site" in b:
         sites.decorate(rec, b, poly, terrain)
     return rec
+
+
+def absorb(items):
+    """Une a su vecino las astillas de menos de 25 m² pegadas a él: sus muros coinciden y parpadean al dibujarse."""
+    tree = shapely.STRtree([b["geom"] for b in items])
+    gone = set()
+    for i, b in enumerate(items):
+        if b["geom"].area > 25 or "site" in b:
+            continue
+        near = b["geom"].buffer(0.15, join_style="mitre")
+        best = max((j for j in tree.query(near, predicate="intersects") if j != i and j not in gone and "site" not in items[j] and items[j]["geom"].area > 60),
+                   key=lambda j: near.intersection(items[j]["geom"]).area, default=None)
+        if best is None or near.intersection(items[best]["geom"]).area < 0.15 * 0.3 * b["geom"].length:
+            continue
+        whole = shapely.unary_union([near, items[best]["geom"]])
+        if whole.geom_type == "Polygon":
+            items[best]["geom"] = whole
+            gone.add(i)
+    return [b for i, b in enumerate(items) if i not in gone]

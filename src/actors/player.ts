@@ -1,9 +1,9 @@
-import { clamp, damp, dampAngle } from "../core/math";
+import { damp, dampAngle } from "../core/math";
 import type { World } from "../world/world";
-import type { Look } from "./humans";
+import { cadence, type Look } from "./humans";
 
 /** Protagonista: hombre con cazadora ocre, original del juego. */
-export const HERO: Look = { skin: 0xc98f66, hair: 0x20160f, top: 0x8a5a24, legs: 0x2b3448, tall: 1.02 };
+export const HERO: Look = { skin: 0xc98f66, hair: 0x20160f, top: 0x8a5a24, legs: 0x2b3448, shoes: 0x4a2f1d, tall: 1.02 };
 const R = 0.34;
 
 export class Player {
@@ -33,8 +33,6 @@ export class Player {
       this.y += this.vy * dt;
       if (this.y <= ground) { this.y = ground; this.vy = 0; this.grounded = true; }
     }
-    this.phase += this.speed * dt * (run ? 1.9 : 2.7);
+    this.phase += this.speed * dt * cadence(this.speed);
   }
-
-  get stride() { return this.grounded ? clamp(this.speed / 6.4, 0, 1) : 0.8; }
 }

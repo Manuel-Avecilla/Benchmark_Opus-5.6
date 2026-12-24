@@ -6,7 +6,7 @@ import { Traffic } from "./actors/traffic";
 import { type Vehicle, VehicleRenderer } from "./actors/vehicle";
 import { Sound } from "./core/audio";
 import { Input } from "./core/input";
-import { clamp, damp, dampAngle } from "./core/math";
+import { clamp, damp, dampAngle, random } from "./core/math";
 import { MapView } from "./ui/map";
 import { VIEW, World } from "./world/world";
 
@@ -227,7 +227,7 @@ export class Game {
     this.sky.position.copy(this.camera.position);
     this.world.cull(this.camera.position);
     this.humans.begin();
-    if (this.running && !this.car) this.humans.draw(this.player.x, this.player.y, this.player.z, this.player.heading, HERO, "walk", this.player.phase, this.player.speed < 0.2 ? 0 : this.player.stride);
+    if (this.running && !this.car) this.humans.draw(this.player.x, this.player.y, this.player.z, this.player.heading, HERO, this.player.grounded ? "walk" : "air", this.player.phase, this.player.speed);
     this.traffic.drawPeople(this.humans);
     this.traffic.parked.draw(this.camera.position);
     this.vehicles.draw(this.traffic.cars, this.humans, this.camera.position);
@@ -255,5 +255,37 @@ function makeSky() {
   const g = new THREE.SphereGeometry(VIEW * 1.3, 16, 12), c = [], top = new THREE.Color(0x3f8fd2), low = new THREE.Color(SKY), v = new THREE.Color();
   for (let i = 0; i < g.attributes.position.count; i++) { const t = clamp(g.attributes.position.getY(i) / (VIEW * 1.3), 0, 1) ** 0.6; v.copy(low).lerp(top, t); c.push(v.r, v.g, v.b); }
   g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
-  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  const sky = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+  sky.add(makeClouds());
+  return sky;
+}
+
+/** Nubes de buen tiempo, quietas: carteles en una sola malla, colgados de la cúpula del cielo. */
+function makeClouds() {
+  const KINDS = 4, W = 256, H = 128, canvas = document.createElement("canvas"), rnd = random(21);
+  canvas.width = W; canvas.height = H * KINDS;
+  const c = canvas.getContext("2d")!;
+  for (let k = 0; k < KINDS; k++) {
+    const puffs = Array.from({ length: 26 }, () => { const x = (rnd() + rnd()) / 2, r = 12 + rnd() * 20 * (1 - Math.abs(x - 0.5) * 1.6); return { x: 34 + x * (W - 68), y: H * 0.7 - rnd() * 46 * (1 - Math.abs(x - 0.5) * 1.9), r }; });
+    // primero la panza en sombra, y encima lo que da el sol
+    for (const [color, drop, size] of [["198,211,226", 7, 1], ["236,241,247", 0, 0.95], ["255,255,255", -6, 0.72]] as const) for (const p of puffs) {
+      const y = k * H + Math.min(p.y + drop, H * 0.78), r = p.r * size, g = c.createRadialGradient(p.x, y, r * 0.25, p.x, y, r);
+      g.addColorStop(0, `rgba(${color},0.85)`); g.addColorStop(1, `rgba(${color},0)`);
+      c.fillStyle = g; c.fillRect(p.x - r, y - r, r * 2, r * 2);
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [], COUNT = 22, R = VIEW * 1.2, m = new THREE.Matrix4(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < COUNT; i++) {
+    const a = ((i + rnd() * 0.8) / COUNT) * Math.PI * 2 * 3, h = 0.13 + rnd() * 0.5, w = (300 + rnd() * 380) * (0.6 + h), at = new THREE.Vector3(Math.cos(a) * Math.cos(h), Math.sin(h), Math.sin(a) * Math.cos(h)).multiplyScalar(R), k = i % KINDS;
+    m.lookAt(new THREE.Vector3(), at, up).setPosition(at);
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { v.set((x * w) / 2, (y * w) / 4.6, 0).applyMatrix4(m); pos.push(v.x, v.y, v.z); uv.push((x + 1) / 2, (KINDS - 1 - k + 0.01 + ((y + 1) / 2) * 0.98) / KINDS); }
+    idx.push(4 * i, 4 * i + 1, 4 * i + 2, 4 * i, 4 * i + 2, 4 * i + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide, fog: false, depthWrite: false }));
 }

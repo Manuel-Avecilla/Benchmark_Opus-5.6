@@ -135,7 +135,7 @@ def grid(area):
 
 
 def stalls(osm, roads, bands, asphalt, items):
-    """Todas las plazas: (centro, a lo ancho, a lo largo, asfaltada)."""
+    """Todas las plazas: (centro, a lo ancho, a lo largo, asfaltada, ocupación)."""
     tree = shapely.STRtree([r["line"] for r in roads])
     out = []
     dirt = lots(osm, False)
@@ -146,11 +146,16 @@ def stalls(osm, roads, bands, asphalt, items):
         for part in shapely.get_parts((area.intersection(asphalt) if paved else area.buffer(-1)).difference(aisles)):
             if part.geom_type == "Polygon" and part.area > 60:
                 shapely.prepare(part)
-                out += [(*s, paved) for s in grid(part)]
+                spots = grid(part)
+                # las explanadas se ven medio vacías; las bandas junto a la calle, llenas
+                if not paved:  # en los de tierra se aparca por los bordes
+                    spots = [s for s in spots if part.exterior.distance(Point(s[0])) < 12]
+                full = 0.42 if len(spots) > 60 else 0.6
+                out += [(*s, paved, full) for s in spots]
     for i, side, s0, s1 in bands:
         r = roads[i]
         _, p, t, n = rail(shapely.ops.substring(r["line"], s0, s1), [side * (r["w"] / 2 + DEPTH / 2)], PITCH)
-        out += [(q[0], a, b * side, True) for q, a, b in zip(p, t, n)]
+        out += [(q[0], a, b * side, True, 0.88) for q, a, b in zip(p, t, n)]
     # fuera las que pisan un paso de cebra, un edificio o a otra plaza
     centre = shapely.points([o[0] for o in out])
     zebra = [Point(osm.nodes[k]) for k, t in osm.node_tags.items() if t.get("highway") == "crossing"]
@@ -165,7 +170,7 @@ def stalls(osm, roads, bands, asphalt, items):
 def lines(slots):
     """Rayas entre plazas, como cuadriláteros."""
     seen, out = set(), []
-    for p, a, b, paved in slots:
+    for p, a, b, paved, _ in slots:
         for x in (-PITCH / 2, PITCH / 2) if paved else ():
             m = p + a * x
             if tuple(np.round(m * 2)) not in seen:
@@ -174,18 +179,22 @@ def lines(slots):
     return out
 
 
-def cars(slots, trees, playable, fences):
-    """Coches que llenan las plazas: x, z (dm), rumbo (milésimas) y semilla. Ocho de cada nueve, ocupadas."""
+def cars(slots, trees, playable, fences, walls, roads):
+    """Coches que llenan las plazas: x, z (dm), rumbo (milésimas) y semilla."""
     centre = shapely.points([s[0] for s in slots])
     ok = shapely.contains(playable, centre)
     ok[shapely.STRtree(shapely.points(trees)).query(centre, predicate="dwithin", distance=1.5)[0]] = False
     ok[shapely.STRtree(fences).query(centre, predicate="dwithin", distance=1.4)[0]] = False
+    ok[shapely.STRtree(walls).query(centre, predicate="dwithin", distance=1.2)[0]] = False
+    ok[shapely.STRtree([r["line"] for r in roads if not r["aisle"]]).query(centre, predicate="dwithin", distance=2.2)[0]] = False
     ok &= ~shapely.dwithin(bridge(), centre, 2)
     rnd = np.random.default_rng(11)
     out = []
-    for (p, _, b, _), k in zip(slots, ok):
+    for (p, _, b, _, full), k in zip(slots, ok):
         free, turn, slip, seed = rnd.random(), rnd.random(), rnd.normal(0, 0.12, 2), rnd.integers(32000)
-        if not k or free < 0.11:
+        # la ocupación varía por zonas de unos 20 m, para que no parezca sal y pimienta
+        wave = 0.14 * np.sin(p[0] / 9) * np.cos(p[1] / 11) if full < 0.8 else 0
+        if not k or free > full + wave:
             continue
         d = b * (1 if turn < 0.7 else -1)
         x, z = p[0] - OX + slip[0], OZ - p[1] + slip[1]

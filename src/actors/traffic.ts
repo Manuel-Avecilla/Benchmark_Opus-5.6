@@ -1,9 +1,9 @@
-import { clamp, random, wrap } from "../core/math";
+import { clamp, damp, random, wrap } from "../core/math";
 import type { Street } from "../world/streets";
 import { Surface } from "../world/data";
 import type { World } from "../world/world";
 import { Parked } from "./parked";
-import { type Humans, type Look, type Pose, randomLook } from "./humans";
+import { cadence, type Humans, type Look, type Pose, randomLook } from "./humans";
 import { crash, type Vehicle, Vehicle as Car } from "./vehicle";
 
 const CARS = 14, PEOPLE = 14, FAR = 230, WAKE = 16;
@@ -11,7 +11,7 @@ const SPEED: Record<string, number> = { motorway: 24, trunk: 20, primary: 15, se
 const NO_PARKING = /motorway|trunk|primary|secondary|tertiary|_link/;
 
 interface Driver { car: Vehicle; e: Street; dir: number; s: number; stuck: number; route: () => number }
-interface Person { x: number; z: number; y: number; a: number; e: Street; dir: number; side: number; s: number; look: Look; phase: number; v: number; down: number; vx: number; vz: number }
+interface Person { x: number; z: number; y: number; a: number; e: Street; dir: number; side: number; s: number; look: Look; phase: number; v: number; down: number; /** Velocidad y caída que se ven, suavizadas. */ go: number; low: number; vx: number; vz: number }
 
 /** Vida en la calle: coches aparcados, tráfico y peatones, solo alrededor del jugador. */
 export class Traffic {
@@ -38,7 +38,7 @@ export class Traffic {
     const d = this.drivers[i], look = car.driver ?? randomLook(1);
     this.drivers.splice(i, 1);
     car.driver = null;
-    this.people.push({ x: car.x - car.fz * -1.5, z: car.z + car.fx * -1.5, y: car.y, a: car.heading, e: d.e, dir: d.dir, side: -1, s: d.s, look, phase: 0, v: 0, down: 2.2, vx: car.fz * 1.5, vz: -car.fx * 1.5 });
+    this.people.push({ x: car.x - car.fz * -1.5, z: car.z + car.fx * -1.5, y: car.y, a: car.heading, e: d.e, dir: d.dir, side: -1, s: d.s, look, phase: 0, v: 0, down: 2.2, go: 0, low: 0.4, vx: car.fz * 1.5, vz: -car.fx * 1.5 });
   }
 
   private lane(d: Driver) {
@@ -118,7 +118,7 @@ export class Traffic {
       const side = this.rnd() < 0.5 ? 1 : -1, s = this.rnd() * e.len, p = streets.at(e, s, side * (e.w / 2 + 1.1));
       const d = Math.hypot(p.x - px, p.z - pz);
       if (d > 110 || (d < 25) || (d < 60 && !hidden(p.x, p.z)) || !streets.inside(p.x, p.z)) continue;
-      this.people.push({ x: p.x, z: p.z, y: this.world.terrain.height(p.x, p.z), a: p.a, e, dir: this.rnd() < 0.5 ? 1 : -1, side, s, look: randomLook(Math.floor(this.rnd() * 1e6)), phase: this.rnd() * 6, v: 1.2 + this.rnd() * 0.5, down: 0, vx: 0, vz: 0 });
+      this.people.push({ x: p.x, z: p.z, y: this.world.terrain.height(p.x, p.z), a: p.a, e, dir: this.rnd() < 0.5 ? 1 : -1, side, s, look: randomLook(Math.floor(this.rnd() * 1e6)), phase: this.rnd() * 6, v: 1.2 + this.rnd() * 0.5, down: 0, go: 0, low: 0, vx: 0, vz: 0 });
     }
   }
 
@@ -200,13 +200,16 @@ export class Traffic {
   private walk(p: Person, dt: number, focus: Vehicle | null) {
     const { streets, terrain, walls } = this.world;
     if (p.down > 0) {
-      p.down -= dt;
+      p.down -= dt; p.go = 0;
+      // cae deprisa y se levanta al final
+      p.low = damp(p.low, p.down > 0.6 ? 1 : 0, p.down > 0.6 ? 11 : 5, dt);
       p.x += p.vx * dt; p.z += p.vz * dt; p.vx *= 1 - 3 * dt; p.vz *= 1 - 3 * dt;
       walls.push(p, 0.3, p.y);
       p.y = terrain.height(p.x, p.z, p.y);
       return;
     }
     let tx = 0, tz = 0, v = p.v;
+    p.low = damp(p.low, 0, 5, dt);
     p.s += p.dir * p.v * dt;
     if (p.s < 0 || p.s > p.e.len) {
       const node = p.s < 0 ? p.e.a : p.e.b, next = this.world.streets.edges.length ? streets.near(p.x, p.z, 12).filter((e) => (e.a === node || e.b === node) && e !== p.e && !/motorway|trunk|primary/.test(e.c)) : [];
@@ -233,14 +236,15 @@ export class Traffic {
     }
     const l = Math.hypot(tx, tz) || 1;
     p.a += wrap(Math.atan2(-tx, -tz) - p.a) * Math.min(1, dt * 9);
-    if (l > 0.3) { p.x += (tx / l) * v * dt; p.z += (tz / l) * v * dt; }
+    p.go = damp(p.go, l > 0.3 ? v : 0, 7, dt);
+    p.x += (tx / l) * p.go * dt; p.z += (tz / l) * p.go * dt;
     walls.push(p, 0.3, p.y);
     p.y = terrain.height(p.x, p.z, p.y);
-    p.phase += v * dt * 2.7;
+    p.phase += p.go * dt * cadence(p.go);
   }
 
   drawPeople(h: Humans) {
-    for (const p of this.people) h.draw(p.x, p.y, p.z, p.a, p.look, (p.down > 0 ? "fall" : "walk") as Pose, p.phase, p.v > 2 ? 0.8 : 0.22);
+    for (const p of this.people) h.draw(p.x, p.y, p.z, p.a, p.look, (p.low > 0.05 ? "fall" : "walk") as Pose, p.phase, p.low > 0.05 ? p.low : p.go);
   }
   get counts() { return { cars: this.cars.length, drivers: this.drivers.length, people: this.people.length }; }
 }
