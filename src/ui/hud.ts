@@ -1,0 +1,45 @@
+import type { Vehicle } from "../actors/vehicle";
+import type { Daylight } from "../world/daylight";
+
+const $ = (id: string) => document.getElementById(id)!;
+const icon = (box: HTMLElement, name: string) => { const use = box.querySelector("use")!, id = `#i-${name}`; if (use.getAttribute("href") !== id) use.setAttribute("href", id); };
+const write = (e: Element, text: string) => { if (e.textContent !== text) e.textContent = text; };
+/** Del blanco al rojo según el daño. */
+const HEALTH = ["#fff", "#f2d27a", "#f29a3a", "#e2452c"];
+
+/** Marcadores en pantalla: solo lo que hace falta en cada momento. */
+export class Hud {
+  private place = ""; private shown = 0; private named = 0; private locate = 0;
+
+  reset() { this.place = ""; this.shown = this.named = this.locate = 0; }
+  /** Al subir se anuncia el modelo. */
+  boarded(v: Vehicle) { $("car").textContent = v.spec.name; this.named = 3.5; }
+
+  update(dt: number, light: Daylight, car: Vehicle | null, near: Vehicle | null, where: () => { street: string; zone: string }) {
+    write($("clock").lastElementChild!, light.clock);
+    icon($("clock"), light.hour >= 7 && light.hour < 21 ? "sun" : "moon");
+
+    $("speed").hidden = !car;
+    if (car) {
+      icon($("speed"), kindOf(car));
+      write($("speed").children[1], String(Math.round(car.speed * 3.6)));
+      ($("speed").firstElementChild as SVGElement).style.color = HEALTH[Math.min(3, Math.floor(car.damage * 4))];
+    }
+    $("hint").hidden = !near;
+    if (near) { write($("hint").children[0], "F"); write($("hint").children[1], near.driver ? `Quitar ${near.spec.name}` : near.spec.name); }
+
+    if ((this.locate -= dt) <= 0) {
+      this.locate = 0.4;
+      const { street, zone } = where(), name = street || zone;
+      if (name !== this.place && (street || !this.place)) {
+        this.place = name; this.shown = 4;
+        $("street").textContent = name; $("zone").textContent = street ? zone : "";
+      }
+    }
+    const on = (this.shown -= dt) > 0;
+    $("street").classList.toggle("on", on); $("zone").classList.toggle("on", on);
+    $("car").classList.toggle("on", (this.named -= dt) > 0 && !!car);
+  }
+}
+
+function kindOf(v: Vehicle) { return v.spec.pose === "pedal" || v.spec.pose === "scoot" ? "bici" : v.spec.bike ? "moto" : "coche"; }

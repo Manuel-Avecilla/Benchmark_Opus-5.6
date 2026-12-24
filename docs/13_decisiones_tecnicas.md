@@ -60,3 +60,7 @@
 | D-056 | Catorce especies de árbol y arbusto, una por calle; copas de hasta 3,7 m de radio | La especie real no consta; el tamaño sale de la ortofoto, recortado | Tomada |
 | D-057 | Pavimento y asfalto variados por calle; papeleras, bolardos, terrazas, quioscos y reciclaje repartidos por reglas | No constan en los datos. Sí son reales la posición de los pasos de peatones y de las torres eléctricas | Tomada |
 | D-058 | Vecinos generados por semilla sobre la misma malla: edad, estatura, ropa y complementos | Más variedad sin más llamadas de dibujo | Tomada |
+| D-059 | Diecisiete vehículos conducibles, con taxi, autobús y camión | Petición del usuario; sustituye a la exclusión de autobús y taxi | Tomada |
+| D-060 | Carrocerías generadas por secciones desde una ficha, con versión de cerca (interior y cristales) y de lejos | Mismo nivel que los personajes sin modelos externos ni licencias | Tomada |
+| D-061 | Todos los modelos en `BatchedMesh`: detalle, cristales y lejanos, una llamada cada uno | Con diecisiete tipos, una llamada por tipo y pieza no cabría en el presupuesto. En navegadores sin multidibujo Three.js los dibuja uno a uno: **sin medir en Firefox** | Tomada |
+| D-062 | Letra Bowlby One con contorno negro, iconos SVG y marcadores que solo aparecen al hacer falta | Petición del usuario; Pricedown no es de licencia abierta | Tomada |

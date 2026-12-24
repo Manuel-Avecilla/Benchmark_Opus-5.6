@@ -1,3 +1,4 @@
+import { SPECS } from "./actors/specs";
 import { Game, type Start } from "./game";
 import { Intro } from "./ui/intro";
 import { World } from "./world/world";
@@ -12,9 +13,11 @@ const intro = new Intro();
 async function boot() {
   // la carga ocupa el hilo principal: que empiece con la primera lámina ya en pantalla
   await intro.shown;
+  // el radar y el mapa escriben en un lienzo: la letra tiene que estar antes
+  await Promise.all(['400 17px "Bowlby One"', '600 15px "Barlow Condensed"'].map((f) => document.fonts.load(f))).catch(() => {});
   const world = await World.load();
   const game = new Game(world, canvas);
-  Object.assign(window, { game });
+  Object.assign(window, { game, VEHICLES: Object.keys(SPECS) });
   world.prefer(START.x, START.z);
   void world.loadAll();
 
@@ -26,6 +29,10 @@ async function boot() {
   begin.onclick = () => { begin.blur(); intro.hush(); game.begin(START); show(null); lock(); };
   $("resume").onclick = () => { game.running = true; show(null); lock(); };
   $("quit").onclick = () => { game.car = null; game.traffic.reset(); show("menu"); };
+  // en el menú solo hay un panel abierto a la vez
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>("[data-panel]")];
+  for (const t of tabs) t.onclick = () => { for (const o of tabs) { const open = o === t && $(o.dataset.panel!).hidden; $(o.dataset.panel!).hidden = !open; o.setAttribute("aria-expanded", String(open)); } };
+  for (const z of document.querySelectorAll<HTMLButtonElement>("[data-zoom]")) z.onclick = () => game.map.scale({ "1": 1.4, "-1": 1 / 1.4 }[z.dataset.zoom!] ?? 0);
   document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement) pause(); });
   addEventListener("keydown", (e) => { if (e.code === "Escape" || e.code === "KeyP") pause(); });
   canvas.addEventListener("click", () => { if (game.running) lock(); });

@@ -28,7 +28,9 @@ Las capturas aportadas por el usuario se usaron como referencia visual (plantas,
 ## Assets candidatos
 **Intro (`public/intro/`):** música y nueve láminas aportadas por el usuario; las láminas están hechas con IA (Gemini) a partir de capturas del juego. Convertidas a MP3 (1,2 MB) y WebP (1,8 MB en total).
 
-Kenney Car Kit, PSX Style Cars (GGBotNet) y personajes de Quaternius figuran como CC0 en los resultados de búsqueda. Antes de incorporar cada uno se comprobará su licencia y formato y se anotará aquí. No he encontrado un pack único que cubra motos, coches y personajes con el mismo estilo.
+**Tipografías (`public/fonts/`):** Bowlby One y Barlow Condensed, SIL Open Font License 1.1, con su licencia al lado. Pricedown, la letra asociada a GTA, no es de licencia abierta y no se usa. **Iconos:** SVG propios. **Vehículos y personas:** modelos propios generados por código.
+
+Descartados: Kenney Car Kit, PSX Style Cars (GGBotNet) y personajes de Quaternius figuran como CC0 en los resultados de búsqueda. Antes de incorporar cada uno se comprobará su licencia y formato y se anotará aquí. No he encontrado un pack único que cubra motos, coches y personajes con el mismo estilo.
 
 ## Atribución obligatoria en el juego
 «© colaboradores de OpenStreetMap (ODbL)», «Overture Maps Foundation» y «PNOA/MDT, CC BY 4.0 scne.es», en los créditos del menú.

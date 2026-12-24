@@ -7,16 +7,16 @@ export interface Look {
   /** Antebrazo y pantorrilla, si van al aire; color de gorra, falda y bolsos; complementos (bits de Part); y grosor del tronco. */
   sleeve?: number; calf?: number; extra?: number; parts?: number; girth?: number;
 }
-export type Pose = "walk" | "air" | "drive" | "ride" | "pedal" | "fall" | "sit";
+export type Pose = "walk" | "air" | "drive" | "ride" | "pedal" | "scoot" | "fall" | "sit";
 const MAX = 60, COLORS = 8, WIDTH = BONES * 3 + COLORS;
 
 const TOPS = [0xb23a2e, 0x2e5fa3, 0xeae6da, 0x3f7a4c, 0xd9a531, 0x5b4a7d, 0x333333, 0xd98a9a, 0x7fa8c4, 0x8c2f45, 0xc9c0ad, 0x2f6f73, 0xe07b45, 0x55603a];
 const BOTTOMS = [0x26324a, 0x4a3c2c, 0x1e1e22, 0x7c7463, 0x5a78a0, 0xb8a888, 0x3c4238, 0x6b2f36];
 const EXTRAS = [0xa8261f, 0x24477a, 0x2a2a2a, 0xd8d3c4, 0x6b4a2a, 0x3c6b4a, 0xc9576f, 0xe0a92e];
 /** Vecinos de toda edad: niños, jóvenes, adultos y mayores, con manga corta o larga, falda, gorra, gafas, mochila… */
-export function randomLook(seed: number): Look {
+export function randomLook(seed: number, adult = false): Look {
   const r = random(seed), pick = (a: number[]) => a[Math.floor(r() * a.length)], bit = (part: number, chance: number) => (r() < chance ? 1 << part : 0);
-  const age = r(), child = age < 0.1, old = age > 0.8, she = r() < 0.5, skin = pick([0xe0ac84, 0xc98f66, 0xf0c39c, 0xd8a078, 0x8d5a3b, 0x5f3d28]), legs = pick(BOTTOMS), top = pick(TOPS);
+  const age = r(), child = !adult && age < 0.1, old = age > 0.8, she = r() < 0.5, skin = pick([0xe0ac84, 0xc98f66, 0xf0c39c, 0xd8a078, 0x8d5a3b, 0x5f3d28]), legs = pick(BOTTOMS), top = pick(TOPS);
   const skirt = she && !child ? bit(Part.Skirt, 0.35) : 0, bare = skirt || r() < (child ? 0.6 : old ? 0.08 : 0.3);
   return {
     skin, top, legs: skirt ? skin : legs, tall: child ? 0.68 + r() * 0.14 : (she ? 0.9 : 0.96) + r() * 0.1,
@@ -121,6 +121,7 @@ export class Humans {
     const limb = [-1, 1].map((s) => {
       const p = phase + (s > 0 ? 0 : Math.PI), sin = Math.sin(p);
       if (pose === "pedal") { const t = 0.95 + sin * 0.38; return { t, k: t + 0.28 - sin * 0.2, f: 0, a: 0.8, b: 0.16 }; }
+      if (pose === "scoot") return { t: s > 0 ? 0.2 : 0.02, k: s > 0 ? 0.3 : 0.06, f: 0, a: 0.72, b: 0.42 };
       if (pose === "ride") return { t: 1.3, k: 1.75, f: 0, a: 1.05, b: 0.25 };
       if (pose === "sit") return { t: 1.5, k: 1.5 + s * 0.08, f: 0, a: 0.5, b: 0.75 };
       if (pose === "drive") return { t: 1.32, k: 1.5, f: 0.2, a: 0.8, b: 0.6 };

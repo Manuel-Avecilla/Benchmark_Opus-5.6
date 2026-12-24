@@ -1,5 +1,12 @@
 import type { World } from "../world/world";
 
+const DISPLAY = '"Bowlby One", Impact, sans-serif', TEXT = '"Barlow Condensed", "Arial Narrow", sans-serif', OUTSIDE = "#6b5f4a";
+/** Texto con contorno negro, como el del resto de la interfaz. */
+function lettering(g: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, fill: string) {
+  g.font = font; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+  g.strokeStyle = "#000"; g.lineWidth = 5; g.strokeText(text, x, y); g.fillStyle = fill; g.fillText(text, x, y);
+}
+
 const RES = 2; // metros por píxel del plano
 /** Un color por clase de suelo, en el orden de Surface. */
 const COLORS = ["#c3b189", "#f4f0e6", "#d6cbb5", "#93ab66", "#dcc7a4", "#b06a4c", "#5db4cb", "#cbb48c", "#c08a70", "#777", "#fff", "#fff", "#bfb07a"];
@@ -33,28 +40,22 @@ export class MapView {
     g.fill("evenodd");
   }
 
-  drawRadar(x: number, z: number, yaw: number, driving: boolean) {
+  drawRadar(x: number, z: number, yaw: number, marker: number, driving: boolean) {
     const g = this.radar, R = 100, scale = driving ? 0.62 : 0.95, { info } = this.world;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, 200, 200);
+    // el lienzo tiene el doble de puntos que las unidades en que se dibuja
+    g.setTransform(2, 0, 0, 2, 0, 0);
     g.save();
     g.beginPath(); g.arc(R, R, R, 0, 7); g.clip();
-    g.fillStyle = "#6b5f4a"; g.fillRect(0, 0, 200, 200);
+    g.fillStyle = OUTSIDE; g.fillRect(0, 0, 200, 200);
     g.translate(R, R); g.rotate(yaw); g.scale(scale, scale); g.translate(-x, -z);
     g.drawImage(this.plan, info.west, info.north, info.size[0], info.size[1]);
     g.restore();
-    // norte y jugador
-    const nx = R + Math.sin(yaw) * 86, ny = R - Math.cos(yaw) * 86;
-    g.fillStyle = "#111"; g.beginPath(); g.arc(nx, ny, 11, 0, 7); g.fill();
-    g.fillStyle = "#fff"; g.font = "700 15px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("N", nx, ny + 1);
-  }
-  drawMarker(rot: number) {
-    const g = this.radar;
-    g.save(); g.translate(100, 100); g.rotate(rot); this.arrow(g, 9); g.restore();
+    lettering(g, "N", R + Math.sin(yaw) * 84, R - Math.cos(yaw) * 84, `400 17px ${DISPLAY}`, "#fff");
+    g.save(); g.translate(R, R); g.rotate(marker); this.arrow(g, 9); g.restore();
   }
   private arrow(g: CanvasRenderingContext2D, s: number) {
     g.beginPath(); g.moveTo(0, -s * 1.3); g.lineTo(s, s); g.lineTo(0, s * 0.5); g.lineTo(-s, s); g.closePath();
-    g.fillStyle = "#f2b134"; g.strokeStyle = "#111"; g.lineWidth = 2; g.fill(); g.stroke();
+    g.fillStyle = "#fff"; g.strokeStyle = "#000"; g.lineWidth = 4; g.lineJoin = "round"; g.stroke(); g.fill();
   }
 
   private controls() {
@@ -63,7 +64,14 @@ export class MapView {
     this.big.addEventListener("pointerdown", (e) => { drag = [e.clientX, e.clientY]; this.big.setPointerCapture(e.pointerId); });
     this.big.addEventListener("pointerup", () => (drag = null));
     this.big.addEventListener("pointermove", (e) => { if (!drag) return; this.cx -= (e.clientX - drag[0]) / this.zoom; this.cz -= (e.clientY - drag[1]) / this.zoom; drag = [e.clientX, e.clientY]; redraw(); });
-    this.big.addEventListener("wheel", (e) => { e.preventDefault(); this.zoom = Math.min(5, Math.max(0.2, this.zoom * (e.deltaY < 0 ? 1.2 : 1 / 1.2))); redraw(); }, { passive: false });
+    this.big.addEventListener("wheel", (e) => { e.preventDefault(); this.scale(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
+    addEventListener("resize", () => { if (this.big.clientWidth) redraw(); });
+  }
+
+  /** Amplía o reduce; con 0 vuelve a centrar en el jugador. */
+  scale(k: number) {
+    if (k) this.zoom = Math.min(5, Math.max(0.2, this.zoom * k)); else { this.cx = this.me.x; this.cz = this.me.z; }
+    this.drawBig();
   }
 
   private me = { x: 0, z: 0, a: 0 };
@@ -73,13 +81,13 @@ export class MapView {
     const c = this.big, dpr = devicePixelRatio, w = c.clientWidth, h = c.clientHeight, g = c.getContext("2d")!, { info, streets } = this.world, k = this.zoom;
     c.width = w * dpr; c.height = h * dpr;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = "#6b5f4a"; g.fillRect(0, 0, w, h);
+    g.fillStyle = OUTSIDE; g.fillRect(0, 0, w, h);
     const sx = (x: number) => (x - this.cx) * k + w / 2, sy = (z: number) => (z - this.cz) * k + h / 2;
     g.drawImage(this.plan, sx(info.west), sy(info.north), info.size[0] * k, info.size[1] * k);
     // nombres: primero las calles largas, sin solaparse
     const boxes: number[][] = [], best = new Map<string, (typeof streets.edges)[number]>();
     for (const e of streets.edges) if (e.n && (best.get(e.n)?.len ?? 0) < e.len) best.set(e.n, e);
-    g.font = "600 12px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+    g.font = `600 15px ${TEXT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
     const label = (text: string, x: number, y: number, a: number, fill: string) => {
       const tw = g.measureText(text).width / 2 + 4, bx = Math.abs(Math.cos(a)) * tw + 7, by = Math.abs(Math.sin(a)) * tw + 7;
       if (x < -50 || y < -50 || x > w + 50 || y > h + 50 || boxes.some((b) => Math.abs(b[0] - x) < b[2] + bx && Math.abs(b[1] - y) < b[3] + by)) return;

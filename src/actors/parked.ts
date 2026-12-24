@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { random } from "../core/math";
 import type { Terrain } from "../world/data";
-import { PAINTS, parkedGeometry, SPECS } from "./models";
+import { distantFleet } from "./fleet";
+import { inLot, paintOf, SPECS } from "./specs";
 
-const KINDS = ["utilitario", "berlina", "deportivo", "furgoneta"], FAR = 170, SHADOW = 85, MAX = 420, CELL = 30;
+const FAR = 170, MAX = 1000, CELL = 30;
 
 export interface Slot { id: number; x: number; z: number; a: number; kind: string; paint: number }
 
@@ -12,35 +13,21 @@ export interface Slot { id: number; x: number; z: number; a: number; kind: strin
  * Traffic los cambia por vehículos de verdad y aquí se dejan de dibujar.
  */
 export class Parked {
-  readonly group = new THREE.Group();
+  private fleet = distantFleet(MAX);
+  readonly group = this.fleet.mesh;
   readonly taken = new Set<number>();
   private slots: Slot[] = [];
   private grid = new Map<string, Slot[]>();
-  private meshes = new Map<string, THREE.InstancedMesh>();
   private matrix = new Map<number, THREE.Matrix4>();
-  private close = new Map<string, number>();
-  private shown = new Map<string, number>();
   private at = new THREE.Vector2(Infinity, 0);
-  private color = new THREE.Color();
 
   constructor(data: Int16Array, private terrain: Terrain) {
     for (let i = 0; i < data.length / 4; i++) {
-      const [x, z, a, seed] = data.subarray(i * 4, i * 4 + 4), r = random(seed + 1), k = r();
-      const slot: Slot = { id: i, x: x / 10, z: z / 10, a: a / 1000, kind: KINDS[k < 0.48 ? 0 : k < 0.86 ? 1 : k < 0.92 ? 2 : 3], paint: Math.floor(r() * PAINTS.length) };
+      const [x, z, a, seed] = data.subarray(i * 4, i * 4 + 4), r = random(seed + 1);
+      const slot: Slot = { id: i, x: x / 10, z: z / 10, a: a / 1000, kind: inLot(seed + 1), paint: Math.floor(r() * 1e4) };
       const key = `${Math.floor(slot.x / CELL)},${Math.floor(slot.z / CELL)}`, cell = this.grid.get(key);
       this.slots.push(slot);
       if (cell) cell.push(slot); else this.grid.set(key, [slot]);
-    }
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-    for (const kind of KINDS) {
-      const mesh = new THREE.InstancedMesh(parkedGeometry(kind), mat, MAX);
-      mesh.setColorAt(0, this.color);
-      mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = true;
-      // solo proyectan sombra los que caben en su mapa: son los primeros de la lista
-      mesh.onBeforeShadow = () => { mesh.count = this.close.get(kind) ?? 0; };
-      mesh.onAfterShadow = () => { mesh.count = this.shown.get(kind) ?? 0; };
-      this.meshes.set(kind, mesh);
-      this.group.add(mesh);
     }
   }
 
@@ -73,17 +60,8 @@ export class Parked {
   draw(eye: THREE.Vector3) {
     if (Math.hypot(eye.x - this.at.x, eye.z - this.at.y) < 10) return;
     this.at.set(eye.x, eye.z);
-    for (const m of this.meshes.values()) m.count = 0;
-    const all = this.near(eye.x, eye.z, FAR), close = (s: Slot) => Math.hypot(s.x - eye.x, s.z - eye.z) < SHADOW;
-    const lit = all.filter(close);
-    for (const [i, s] of [...lit, ...all.filter((s) => !close(s))].entries()) {
-      if (i === lit.length) for (const [k, m] of this.meshes) this.close.set(k, m.count);
-      const m = this.meshes.get(s.kind)!;
-      if (this.taken.has(s.id) || m.count >= MAX) continue;
-      m.setMatrixAt(m.count, this.pose(s));
-      m.setColorAt(m.count++, this.color.setHex(PAINTS[s.paint]));
-    }
-    if (lit.length === all.length) for (const [k, m] of this.meshes) this.close.set(k, m.count);
-    for (const [k, m] of this.meshes) { this.shown.set(k, m.count); m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; m.visible = m.count > 0; }
+    this.fleet.begin();
+    for (const s of this.near(eye.x, eye.z, FAR)) if (!this.taken.has(s.id)) this.fleet.put(s.kind, this.pose(s), paintOf(s.kind, s.paint));
+    this.fleet.end();
   }
 }

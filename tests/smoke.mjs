@@ -152,6 +152,23 @@ const result = await page.evaluate(() => {
   out.inPlace = Math.max(...g.traffic.cars.filter((c) => lot.near(c.x, c.z, 0.2).length).map((c) => c.speed));
   g.player.place(home.x + 120, home.z - 160, 0, g.world); g.simulate(1);
   out.asleep = !lot.taken.has(home.id);
+  // cada tipo de vehículo se coge, acelera, gira, frena y se deja sin quedar dentro de él
+  out.fleet = {};
+  const Any = g.traffic.cars[0].constructor, free = g.traffic.constructor.prototype.update;
+  for (const kind of window.VEHICLES) {
+    start(-410, 175); g.traffic.update = () => {}; g.traffic.cars.length = g.traffic.people.length = 0;
+    const v = new Any(kind, 1, -410, 175, Math.PI / 2); v.settle(g.world, 0); g.traffic.cars.push(v);
+    g.player.place(v.x, v.z - v.spec.width / 2 - 0.6, 0, g.world); g.simulate(0.2); g.useDoor();
+    const r = out.fleet[kind] = { in: g.car === v, top: 0 }, h = v.heading, limit = v.spec.top;
+    key("KeyW", 1); for (let i = 0; i < 40; i++) { g.simulate(0.05); r.top = Math.max(r.top, v.speed); }
+    key("KeyA", 1); g.simulate(0.6); key("KeyA", 0); key("KeyW", 0); r.turn = Math.abs(v.heading - h);
+    key("KeyS", 1); for (let i = 0; i < 60 && v.speed > 0.6; i++) g.simulate(0.05); key("KeyS", 0); v.fwd = 0; r.stop = v.speed;
+    g.simulate(0.3); g.useDoor(); g.simulate(0.2);
+    const dx = g.player.x - v.x, dz = g.player.z - v.z;
+    r.out = !g.car && Math.abs(dx * v.fz - dz * v.fx) > v.spec.width / 2; r.limit = limit;
+    g.vehicles.draw(g.traffic.cars, g.humans, g.camera.position);
+  }
+  delete g.traffic.update; out.restored = g.traffic.update === free;
   // tráfico: casi todos los coches deben seguir en marcha tras un minuto
   start(-60, -340); const t0 = performance.now(); g.simulate(60);
   out.msPerStep = (performance.now() - t0) / 3600;
@@ -168,16 +185,23 @@ const result = await page.evaluate(() => {
 await page.waitForFunction(() => !document.getElementById("menu").hidden && !document.getElementById("intro"), null, { timeout: 60000 });
 result.intro = (Date.now() - intro) / 1000;
 result.entrance = await page.evaluate(() => {
-  const { game: g } = window, buttons = document.querySelectorAll("#menu button");
+  const { game: g } = window, buttons = document.querySelectorAll("#menu button.start");
   buttons[0].click(); g.running = false;
   const s = g.world.info.landmarks.letters[0];
   return { buttons: buttons.length, toSign: Math.hypot(g.player.x - (s.a[0] + s.b[0]) / 2, g.player.z - (s.a[1] + s.b[1]) / 2), surface: g.world.terrain.surface(g.player.x, g.player.z) };
 });
+result.ui = await page.evaluate(() => ({
+  fonts: ["400 20px 'Bowlby One'", "600 20px 'Barlow Condensed'"].every((f) => document.fonts.check(f)),
+  emoji: /\p{Extended_Pictographic}/u.test(document.body.innerText + [...document.querySelectorAll(".panel")].map((e) => e.textContent).join("").replace("©", "")),
+  icons: [...document.querySelectorAll("svg use")].filter((u) => !document.querySelector(u.getAttribute("href"))).length,
+}));
 console.log(JSON.stringify(result, null, 1), errors);
 const checks = {
   "sin errores": !errors.length, "intro de 30 segundos": result.intro >= 30, "empieza junto al cartel": result.entrance.buttons === 1 && result.entrance.toSign < 14 && result.entrance.surface !== 0, "camina": result.walked > 5, "no atraviesa muros": result.crossed === 0, "pisa el suelo": result.onGround < 0.3,
   "sube al coche": result.entered, "acelera": result.topSpeed > 8, "no sale del mapa": result.escaped === 0, "baja del coche": result.exited,
   "hay bicicletas": result.bikes > 0, "la bicicleta pedalea": result.easy > 4 && result.hard > result.easy + 1 && result.hard < 11,
+  "todos los vehículos se conducen": Object.keys(result.fleet).length === 17 && result.restored && Object.values(result.fleet).every((v) => v.in && v.out && v.top > Math.min(3, v.limit * 0.2) && v.turn > 0.1 && v.stop < 1),
+  "letra propia, iconos y sin emojis": result.ui.fonts && !result.ui.emoji && result.ui.icons === 0,
   "abolla el lado golpeado": result.dents.every((d) => d > 0.2), "sale humo": result.puffs > 2,
   "aparcamientos llenos": result.parkedCars > 3000 && result.woken > 8 && result.dormant === 0 && result.inPlace < 0.1 && result.asleep,
   "las vallas frenan": result.fences > 50 && result.leaks === 0,

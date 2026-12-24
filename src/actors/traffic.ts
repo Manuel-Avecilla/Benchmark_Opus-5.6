@@ -5,10 +5,12 @@ import type { World } from "../world/world";
 import { Parked } from "./parked";
 import { Dogs } from "./dogs";
 import { cadence, type Humans, type Look, type Pose, randomLook } from "./humans";
+import { atKerb, LARGE, onRoad, SPECS } from "./specs";
 import { crash, type Vehicle, Vehicle as Car } from "./vehicle";
 
 const CARS = 14, PEOPLE = 20, SEATED = 7, FAR = 230, WAKE = 16;
 const SPEED: Record<string, number> = { motorway: 24, trunk: 20, primary: 15, secondary: 13, tertiary: 12, residential: 7.5, living_street: 5 };
+const WIDE = /^(primary|secondary|tertiary)$/;
 const NO_PARKING = /motorway|trunk|primary|secondary|tertiary|_link/;
 
 interface Driver { car: Vehicle; e: Street; dir: number; s: number; stuck: number; route: () => number }
@@ -106,8 +108,8 @@ export class Traffic {
       if (this.rnd() > weight(e)) continue;
       const dir = e.o || this.rnd() < 0.5 ? 1 : -1, s = this.rnd() * e.len, p = streets.at(e, s);
       if (!hidden(p.x, p.z) || !streets.inside(p.x, p.z) || this.cars.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 10)) continue;
-      const seed = Math.floor(this.rnd() * 1e6), car = new Car(this.model(seed), seed, p.x, p.z, p.a + (dir > 0 ? 0 : Math.PI));
-      car.driver = randomLook(seed); car.parked = false; car.vf = SPEED[e.c] * 0.6;
+      const seed = Math.floor(this.rnd() * 1e6), car = new Car(onRoad(seed, WIDE.test(e.c)), seed, p.x, p.z, p.a + (dir > 0 ? 0 : Math.PI));
+      car.driver = randomLook(seed, true); car.parked = false; car.vf = SPEED[e.c] * 0.6;
       const d: Driver = { car, e, dir, s, stuck: 0, route: random(seed) }, q = streets.at(e, s, dir * this.lane(d));
       car.x = q.x; car.z = q.z;
       // en un cruce a dos niveles, los pasos inferiores nacen abajo y el resto arriba
@@ -138,11 +140,6 @@ export class Traffic {
     this.people.push({ x, z, y: this.world.terrain.height(b.x, b.z), a: b.a, e: near.e, dir: 1, side: Math.sign(near.side) || 1, s: near.s, look: randomLook(Math.floor(this.rnd() * 1e6)), phase: 0, v: 1.3, down: 0, go: 0, low: 0, vx: 0, vz: 0, seat: at });
   }
 
-  private model(seed: number) {
-    const r = random(seed + 3)();
-    return r < 0.36 ? "utilitario" : r < 0.66 ? "berlina" : r < 0.75 ? "deportivo" : r < 0.88 ? "furgoneta" : r < 0.95 ? "ciclomotor" : "moto";
-  }
-
   /** Coches aparcados en línea. La semilla depende de la calle: al volver, siguen los mismos. */
   private park(e: Street, px: number, pz: number) {
     const list: Vehicle[] = [];
@@ -150,19 +147,19 @@ export class Traffic {
     if (/motorway|trunk|_link/.test(e.c) || e.len < 20) return;
     const rnd = random(e.id * 31 + 7), { streets } = this.world;
     const put = (kind: string, seed: number, x: number, z: number, a: number, room: number, wall: number) => {
-      if (!streets.inside(x, z) || Math.hypot(x - px, z - pz) < 3 || this.cars.length - this.woken.size > 80 || this.parked.near(x, z, 4.3).length || (kind !== "bicicleta" && this.world.terrain.surface(x, z) !== Surface.Asphalt)) return;
+      if (!streets.inside(x, z) || Math.hypot(x - px, z - pz) < 3 || this.cars.length - this.woken.size > 80 || this.parked.near(x, z, 4.3).length || (!SPECS[kind].pedal && this.world.terrain.surface(x, z) !== Surface.Asphalt)) return;
       // si al salir de un cruce no cabe, se deja libre el hueco
       if (this.world.walls.push({ x, z }, wall, this.world.terrain.bare(x, z)) || this.cars.some((c) => Math.hypot(c.x - x, c.z - z) < room)) return;
       const v = new Car(kind, seed, x, z, a);
       v.settle(this.world, 0);
       list.push(v); this.cars.push(v);
     };
-    // alguna bicicleta en la acera
-    if (rnd() < 0.45) { const p = streets.at(e, e.len * (0.25 + rnd() * 0.5), e.w / 2 + 1.05); put("bicicleta", Math.floor(rnd() * 1e6), p.x, p.z, p.a + 0.12, 1.6, 0.4); }
+    // alguna bicicleta o patinete en la acera
+    if (rnd() < 0.45) { const p = streets.at(e, e.len * (0.25 + rnd() * 0.5), e.w / 2 + 1.05); put(rnd() < 0.72 ? "bicicleta" : "patinete", Math.floor(rnd() * 1e6), p.x, p.z, p.a + 0.12, 1.6, 0.4); }
     if (NO_PARKING.test(e.c) || e.c === "service" || e.w < 5.6) return;
     for (let s = 9; s < e.len - 9; s += 5.6) {
       if (rnd() > 0.42) continue;
-      const seed = Math.floor(rnd() * 1e6), kind = this.model(seed), p = streets.at(e, s, e.w / 2 - 1);
+      const seed = Math.floor(rnd() * 1e6), kind = atKerb(seed), p = streets.at(e, s, e.w / 2 - 1);
       put(kind, seed, p.x, p.z, p.a + (rnd() - 0.5) * 0.05, 4.6, 1);
     }
   }
@@ -206,6 +203,8 @@ export class Traffic {
     // se prefiere seguir recto y no abandonar las avenidas
     const h = d.car.heading, scored = options.map((e) => {
       const dir = e.a === node ? 1 : -1, a = streets.at(e, dir > 0 ? 1 : e.len - 1).a + (dir > 0 ? 0 : Math.PI);
+      // los grandes no se meten por las calles estrechas si hay otra salida
+      if (LARGE.has(d.car.kind) && !WIDE.test(e.c)) return { e, dir, w: 0.001 };
       return { e, dir, w: 0.15 + Math.max(0, Math.cos(wrap(a - h))) + (SPEED[e.c] >= SPEED[d.e.c] ? 0.4 : 0) };
     });
     let r = d.route() * scored.reduce((a, o) => a + o.w, 0);

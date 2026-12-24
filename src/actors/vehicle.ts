@@ -1,9 +1,8 @@
-import * as THREE from "three";
 import { clamp, damp, lerp } from "../core/math";
 import type { World } from "../world/world";
 import { Surface } from "../world/data";
-import type { Humans, Look } from "./humans";
-import { PAINTS, SPECS, type Spec, spokedWheelGeometry, vehicleGeometry, wheelGeometry } from "./models";
+import type { Look } from "./humans";
+import { SPECS, type Spec } from "./specs";
 
 export interface Controls { gas: number; steer: number; brake: boolean }
 
@@ -24,11 +23,15 @@ export class Vehicle {
   player = false;
   parked = true;
   touched = false;
+  private offsets: number[];
   impact = 0; // golpe del último paso, para sonido y daños
 
   constructor(readonly kind: string, readonly paint: number, public x: number, public z: number, heading: number) {
     this.spec = SPECS[kind];
     this.heading = heading;
+    // tantos como hagan falta para no dejar huecos en los vehículos largos
+    const o = this.spec.length / 2 - this.radius, n = Math.max(this.spec.bike ? 2 : 3, Math.ceil(this.spec.length / (this.radius * 2)));
+    this.offsets = Array.from({ length: n }, (_, i) => o - (2 * o * i) / (n - 1));
   }
 
   get fx() { return -Math.sin(this.heading); }
@@ -37,8 +40,7 @@ export class Vehicle {
   get speed() { return Math.hypot(this.vf, this.vl); }
   /** Centros de los círculos con los que choca, de delante a atrás. */
   circles() {
-    const o = this.spec.length / 2 - this.radius;
-    return this.spec.bike ? [o, -o] : [o, 0, -o];
+    return this.offsets;
   }
 
   step(dt: number, c: Controls, world: World) {
@@ -97,7 +99,8 @@ export class Vehicle {
     this.heading += clamp((nx * rx + nz * rz) * -offset * -into * 0.006, -0.06, 0.06);
     this.impact = Math.max(this.impact, -into);
     if (-into < 4 || this.spec.pedal) return;
-    this.damage = Math.min(1, this.damage + (-into - 4) * 0.016);
+    // cuanto más pesado, más aguanta
+    this.damage = Math.min(1, this.damage + ((-into - 4) * 0.016) / Math.max(1, this.spec.mass * 0.6));
     // la normal apunta desde el obstáculo hacia el coche: el lado golpeado es el contrario
     const f = nx * this.fx + nz * this.fz, r = nx * rx + nz * rz, side = Math.abs(f) > 0.6 ? (f < 0 ? 0 : 1) : r > 0 ? 2 : 3;
     this.dents[side] = Math.min(1, this.dents[side] + (-into - 3) * 0.05);
@@ -132,85 +135,5 @@ export function crash(a: Vehicle, b: Vehicle) {
     const mean = (va * a.spec.mass + vb * b.spec.mass) / (a.spec.mass + b.spec.mass);
     a.bounce(nx, nz, i, 0.1, mean); b.bounce(-nx, -nz, j, 0.1, -mean);
     b.touched = a.touched = true;
-  }
-}
-
-const MAX = 90, FAR = 170;
-/** Hunde la chapa en el vertex shader según las abolladuras de cada vehículo. */
-function dentable(m: THREE.Material) {
-  m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec4 dent;\nvoid main() {").replace("#include <begin_vertex>", `#include <begin_vertex>
-      vec3 bump = sin(position.yzx * 7.3 + position.zxy * 5.1);
-      float front = smoothstep(0.4, 1.0, -position.z / 2.1) * dent.x, back = smoothstep(0.4, 1.0, position.z / 2.1) * dent.y;
-      float left = smoothstep(0.5, 1.0, -position.x / 0.85) * dent.z, right = smoothstep(0.5, 1.0, position.x / 0.85) * dent.w;
-      transformed.z += front * (0.3 + 0.2 * bump.x) - back * (0.3 + 0.2 * bump.x);
-      transformed.y += (front + back) * 0.12 * bump.y;
-      transformed.x += (left - right) * (0.15 + 0.1 * bump.z);`);
-  };
-  return m;
-}
-
-/** Dibuja todos los vehículos con dos mallas instanciadas por modelo y una para las ruedas. */
-export class VehicleRenderer {
-  readonly group = new THREE.Group();
-  private sets = new Map<string, { paint: THREE.InstancedMesh; bent: THREE.InstancedMesh | null; trim: THREE.InstancedMesh; dent: THREE.InstancedBufferAttribute; bentDent: THREE.InstancedBufferAttribute; n: number; np: number; nb: number }>();
-  private wheels: THREE.InstancedMesh;
-  private spoked: THREE.InstancedMesh;
-  private nw = 0; private ns = 0;
-  private m = new THREE.Matrix4(); private w = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, "YXZ");
-  private p = new THREE.Vector3(); private s = new THREE.Vector3(1, 1, 1); private c = new THREE.Color();
-
-  constructor() {
-    const add = (g: THREE.BufferGeometry, mat: THREE.Material, n: number) => {
-      const mesh = new THREE.InstancedMesh(g, mat, n);
-      mesh.frustumCulled = false; mesh.castShadow = true;
-      this.group.add(mesh);
-      return mesh;
-    };
-    const paint = dentable(new THREE.MeshPhongMaterial({ flatShading: true, shininess: 60, specular: 0x444444 })), plain = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), trim = dentable(plain());
-    for (const kind of Object.keys(SPECS)) {
-      const g = vehicleGeometry(kind), dent = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4), bentDent = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4);
-      g.paint.setAttribute("dent", new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4)); g.bent?.setAttribute("dent", bentDent); g.trim.setAttribute("dent", dent);
-      const set = { dent, bentDent, bent: g.bent ? add(g.bent, paint, MAX) : null, nb: 0, np: 0, paint: add(g.paint, paint, MAX), trim: add(g.trim, trim, MAX), n: 0 };
-      set.paint.setColorAt(0, this.c); set.bent?.setColorAt(0, this.c);
-      this.sets.set(kind, set);
-    }
-    this.wheels = add(wheelGeometry(), plain(), MAX * 4);
-    this.wheels.castShadow = false; // la chapa ya da la sombra
-    for (const s of this.sets.values()) s.trim.castShadow = false;
-    this.spoked = add(spokedWheelGeometry(), plain(), MAX * 2);
-  }
-
-  draw(list: Vehicle[], humans: Humans, eye: THREE.Vector3) {
-    this.nw = this.ns = 0;
-    for (const s of this.sets.values()) s.n = s.nb = s.np = 0;
-    for (const v of list) {
-      const set = this.sets.get(v.kind)!, s = v.spec;
-      if (set.n >= MAX || Math.hypot(v.x - eye.x, v.z - eye.z) > FAR) continue;
-      this.e.set(v.pitch, v.heading, v.roll + v.lean);
-      this.m.compose(this.p.set(v.x, v.y, v.z), this.q.setFromEuler(this.e), this.s.set(1, 1, 1));
-      // la malla subdividida solo se usa si hay algo que hundir
-      const bent = set.bent && v.dents.some((d) => d > 0), body = bent ? set.bent! : set.paint, k = bent ? set.nb++ : set.np++;
-      this.c.setHex(PAINTS[v.paint % PAINTS.length]).multiplyScalar(1 - v.damage * 0.35);
-      body.setMatrixAt(k, this.m); body.setColorAt(k, this.c);
-      if (bent) set.bentDent.setXYZW(k, ...v.dents);
-      set.dent.setXYZW(set.n, ...v.dents);
-      set.trim.setMatrixAt(set.n++, this.m);
-      for (const z of [-s.axle, s.axle]) for (const x of s.bike ? [0] : [0.08 - s.width / 2, s.width / 2 - 0.08]) {
-        this.w.makeRotationFromEuler(new THREE.Euler(-v.spin, z < 0 ? -v.steer * 0.45 : 0, 0, "YXZ")).scale(this.s.set(s.pedal ? 0.045 : s.bike ? 0.12 : 0.2, s.wheel, s.wheel)).setPosition(x, s.wheel, z).premultiply(this.m);
-        if (s.pedal) this.spoked.setMatrixAt(this.ns++, this.w); else this.wheels.setMatrixAt(this.nw++, this.w);
-      }
-      if (v.driver) {
-        const [sx, sy, sz] = s.seat;
-        this.p.set(sx, sy, sz).applyMatrix4(this.m);
-        humans.draw(this.p.x, this.p.y, this.p.z, v.heading, v.driver, s.pedal ? "pedal" : s.bike ? "ride" : "drive", v.crank, 0, s.bike ? v.lean : 0);
-      }
-    }
-    for (const s of this.sets.values()) {
-      s.dent.needsUpdate = s.bentDent.needsUpdate = true;
-      for (const [mesh, n] of [[s.paint, s.np], [s.bent, s.nb], [s.trim, s.n]] as const) if (mesh) { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
-    }
-    this.spoked.count = this.ns; this.spoked.instanceMatrix.needsUpdate = true;
-    this.wheels.count = this.nw; this.wheels.instanceMatrix.needsUpdate = true;
   }
 }

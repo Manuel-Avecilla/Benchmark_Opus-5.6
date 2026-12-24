@@ -61,7 +61,7 @@ export class NightLights {
     let n = 0;
     if (night > 0.02) for (const v of list) {
       if (!v.driver || v.spec.pedal || n >= MAX || Math.hypot(v.x - eye.x, v.z - eye.z) > FAR) continue;
-      this.m.compose(this.p.set(v.x, v.y, v.z), this.q.setFromEuler(this.e.set(v.pitch, v.heading, 0)), this.s.set(v.spec.width, 1, v.spec.length));
+      this.m.compose(this.p.set(v.x, v.y, v.z), this.q.setFromEuler(this.e.set(v.pitch, v.heading, 0)), this.s.set(v.spec.width, (v.spec.lamp ?? 0.62) / 0.62, v.spec.length));
       this.cars.setMatrixAt(n++, this.m);
     }
     this.cars.count = n; this.cars.visible = n > 0; this.cars.instanceMatrix.needsUpdate = true;

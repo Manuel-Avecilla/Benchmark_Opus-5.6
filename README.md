@@ -25,5 +25,6 @@ La documentación del proyecto está en [docs/](docs/README.md).
 ## Licencias
 - Código: ver [LICENSE](LICENSE).
 - Datos del mapa (`public/world/`): [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). © colaboradores de OpenStreetMap, Overture Maps Foundation. Relieve y colores derivados de MDT y PNOA, CC BY 4.0 scne.es.
+- Tipografías (`public/fonts/`): Bowlby One y Barlow Condensed, SIL Open Font License 1.1.
 
 Proyecto sin relación con Rockstar Games ni Take-Two.

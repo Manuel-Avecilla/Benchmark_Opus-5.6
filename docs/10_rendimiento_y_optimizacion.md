@@ -41,8 +41,9 @@ Sectores de 200 m con geometría fusionada, volumen base lejano y detalle cercan
 |---|---|
 | Datos del mapa completo | 11,5 MB |
 | Código | 0,6 MB (0,16 MB comprimido) |
-| Triángulos por fotograma a pie de calle, sombras incluidas | 300.000-500.000 |
-| Draw calls | 140-180 |
+| Triángulos por fotograma, sombras incluidas (220 calles) | mediana 388.000; 95 % por debajo de 500.000; máximo 555.000 |
+| Draw calls (220 calles) | mediana 165; 95 % por debajo de 192; máximo 206 |
+| Un coche de cerca / de lejos | 2.500 / 400 triángulos |
 | Simulación (14 coches y 14 peatones) | 0,1-0,2 ms por paso |
 
 Como el mapa entero pesa 10 MB, no se descargan sectores: se cargan todos al empezar y se dejan de dibujar por distancia. Simplifica D-025.

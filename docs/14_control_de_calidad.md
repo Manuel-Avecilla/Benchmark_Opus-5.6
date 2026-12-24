@@ -12,7 +12,7 @@ Nada se marca como terminado sin haberse implementado y comprobado en el navegad
 
 ## Pruebas automáticas
 - `tools/verify.py`: huellas, calles, desfase y relieve frente a las fuentes, y que cada promoción y cada pieza de edificio singular esté en su sitio; aceras en los bordes de calle, muros que cortan un paso y coches aparcados mal puestos.
-- `npm test`: intro de 30 segundos, comienzo junto al cartel, aparcamientos llenos, carga, caminar, muros, subir y bajar, conducir, límite del mapa, tráfico, peatones y cruce de puentes y de la pasarela del metro, por encima y por debajo; luces solo de noche, paso del tiempo, descampados con hierba y sin muros, y vecinos distintos.
+- `npm test`: intro de 30 segundos, comienzo junto al cartel, aparcamientos llenos, carga, caminar, muros, subir y bajar, conducir, límite del mapa, tráfico, peatones y cruce de puentes y de la pasarela del metro, por encima y por debajo; luces solo de noche, paso del tiempo, descampados con hierba y sin muros, vecinos distintos, los diecisiete vehículos (coger, acelerar, girar, frenar y bajar) y la interfaz (letra cargada, iconos presentes y sin emojis).
 
 **Personas, medido en el navegador:** la suela queda a menos de 1,5 cm del suelo al estar de pie y al andar, y el pie apoyado retrocede entre el 102 y el 107 % (mediana) de lo que avanza el cuerpo.
 

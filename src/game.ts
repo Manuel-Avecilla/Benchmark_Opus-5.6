@@ -3,10 +3,12 @@ import { HERO, Player } from "./actors/player";
 import { Humans } from "./actors/humans";
 import { Smoke } from "./actors/smoke";
 import { Traffic } from "./actors/traffic";
-import { type Vehicle, VehicleRenderer } from "./actors/vehicle";
+import type { Vehicle } from "./actors/vehicle";
+import { VehicleRenderer } from "./actors/fleet";
 import { Sound } from "./core/audio";
 import { Input } from "./core/input";
 import { clamp, damp, dampAngle } from "./core/math";
+import { Hud } from "./ui/hud";
 import { MapView } from "./ui/map";
 import { Daylight } from "./world/daylight";
 import { NightLights } from "./world/lights";
@@ -28,7 +30,7 @@ export class Game {
   private tour = 0; private unseen = 0;
   private yaw = 0; private pitch = 0.28; private idle = 9; private dist = 5;
   private acc = 0; private scale = 1; private frame = 16; private foot = 0;
-  private placeName = ""; private placeTimer = 0; private hintTimer = 0; private locate = 0;
+  private readonly hudView = new Hud();
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(62, 1, 0.25, VIEW * 1.5);
@@ -73,7 +75,7 @@ export class Game {
     this.car = null;
     this.traffic.reset();
     this.player.place(p.x, p.z, p.a, this.world);
-    this.yaw = p.a; this.pitch = 0.22; this.idle = 9; this.placeName = "";
+    this.yaw = p.a; this.pitch = 0.22; this.idle = 9; this.hudView.reset();
     this.sound.start();
     this.running = true;
   }
@@ -92,6 +94,7 @@ export class Game {
       this.acc = Math.min(this.acc + dt, 0.1);
       const jump = this.input.tapped("Space");
       if (this.input.tapped("KeyF")) this.useDoor();
+      if (this.input.tapped("KeyI")) $("fps").hidden = !$("fps").hidden;
       if (this.input.tapped("KeyT")) this.light.set(Math.floor(this.light.hour) + 1);
       this.light.advance(dt);
       // pasos fijos: la física no depende de los FPS
@@ -130,7 +133,7 @@ export class Game {
       p.step(dt, -sin * fwd + cos * side, -cos * fwd - sin * side, i.held("ShiftLeft", "ShiftRight"), jump, this.world);
       // los coches son sólidos para quien va a pie
       for (const v of this.traffic.cars) {
-        if (Math.abs(v.y - p.y) > 2 || Math.hypot(v.x - p.x, v.z - p.z) > 4) continue;
+        if (Math.abs(v.y - p.y) > 2 || Math.hypot(v.x - p.x, v.z - p.z) > v.spec.length / 2 + 2) continue;
         for (const o of v.circles()) {
           const ddx = p.x - v.x - v.fx * o, ddz = p.z - v.z - v.fz * o, d = Math.hypot(ddx, ddz), r = v.radius + 0.32;
           if (d < r && d > 1e-3) { p.x += (ddx / d) * (r - d); p.z += (ddz / d) * (r - d); }
@@ -162,10 +165,10 @@ export class Game {
       const c = this.car;
       if (c.speed > 5) return;
       // sale por la izquierda; si hay un muro, por la derecha
-      const side = this.world.walls.ray(c.x, c.z, c.x + c.fz * 1.8, c.z - c.fx * 1.8) < 1 ? -1 : 1;
+      const out = c.spec.width / 2 + 0.55, side = this.world.walls.ray(c.x, c.z, c.x + c.fz * (out + 0.35), c.z - c.fx * (out + 0.35)) < 1 ? -1 : 1, door = c.spec.length > 6 ? -c.spec.seat[2] : 0;
       c.driver = null; c.player = false; c.vf *= 0.3; c.parked = true;
       this.car = null;
-      p.place(c.x + c.fz * 1.45 * side, c.z - c.fx * 1.45 * side, c.heading, this.world, c.y);
+      p.place(c.x + c.fz * out * side + c.fx * door, c.z - c.fx * out * side + c.fz * door, c.heading, this.world, c.y);
       this.sound.door(); this.sound.silence();
       return;
     }
@@ -175,7 +178,7 @@ export class Game {
     v.driver = HERO; v.player = true; v.parked = false;
     this.car = v; this.idle = 9;
     this.sound.door();
-    this.say(v.spec.name);
+    this.hudView.boarded(v);
   }
 
   private follow(dt: number) {
@@ -185,7 +188,7 @@ export class Game {
       this.yaw = dampAngle(this.yaw, c.heading + (c.vf < -3 ? Math.PI : 0), 3.2, dt);
       this.pitch = damp(this.pitch, 0.2, 2, dt);
     }
-    const want = c ? (c.spec.bike ? 5 : 6.4) + Math.abs(c.vf) * 0.05 : 4.2, h = c ? 1.35 : 1.55;
+    const want = c ? (c.spec.bike ? 5 : Math.max(6.4, c.spec.length * 1.25 + 0.6)) + Math.abs(c.vf) * 0.05 : 4.2, h = c ? 1.35 : 1.55;
     const y = damp(this.focus.y || p.y + h, p.y + h, 14, dt);
     this.focus.set(p.x, Math.abs(y - p.y) > 6 ? p.y + h : y, p.z);
     const cp = Math.cos(this.pitch), ox = Math.sin(this.yaw) * cp, oz = Math.cos(this.yaw) * cp;
@@ -202,27 +205,13 @@ export class Game {
     if (this.input.tapped("KeyH") && c?.spec.pedal) this.sound.bell();
   }
 
-  say(text: string) { $("hint").textContent = text; this.hintTimer = 2.5; }
-
   private hud(dt: number) {
-    const c = this.car, p = this.player;
-    if ($("clock").textContent !== this.light.clock) $("clock").textContent = this.light.clock;
-    this.map.drawRadar(p.x, p.z, this.yaw, !!c);
-    this.map.drawMarker(this.yaw - (c ? c.heading : p.heading));
-    $("speed").hidden = !c;
-    if (c) { $("speed").firstElementChild!.textContent = String(Math.round(c.speed * 3.6)); $("speed").lastElementChild!.textContent = c.spec.name; }
-    if ((this.hintTimer -= dt) <= 0) $("hint").textContent = !c && this.reachable() ? "F para subir" : "";
-    if ((this.locate -= dt) <= 0) {
-      this.locate = 0.4;
-      const n = this.world.streets.nearest(p.x, p.z, 30, (e) => !!e.n), name = n && n.d < n.e.w / 2 + 12 ? n.e.n : "", zone = this.world.streets.zone(p.x, p.z);
-      if ((name || zone) !== this.placeName && (name || !this.placeName)) {
-        this.placeName = name || zone;
-        $("place").children[0].textContent = this.placeName;
-        $("place").children[1].textContent = name ? zone : "";
-        this.placeTimer = 4;
-      }
-    }
-    $("place").classList.toggle("on", (this.placeTimer -= dt) > 0);
+    const c = this.car, p = this.player, { streets } = this.world;
+    this.map.drawRadar(p.x, p.z, this.yaw, this.yaw - (c ? c.heading : p.heading), !!c);
+    this.hudView.update(dt, this.light, c, c ? null : this.reachable(), () => {
+      const n = streets.nearest(p.x, p.z, 30, (e) => !!e.n);
+      return { street: n && n.d < n.e.w / 2 + 12 ? n.e.n : "", zone: streets.zone(p.x, p.z) };
+    });
   }
 
   private draw() {

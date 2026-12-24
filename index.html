@@ -9,30 +9,48 @@
 </head>
 <body>
 <canvas id="game"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><path d="M3 6h18a1 1 0 011 1v10a1 1 0 01-1 1H3a1 1 0 01-1-1V7a1 1 0 011-1zm2 3v2h2V9zm4 0v2h2V9zm4 0v2h2V9zm4 0v2h2V9zM7 13v2h10v-2z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm-1.300 5h2.600v2.500h-2.600zm0 4h2.600v6.500h-2.600z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-exit" viewBox="0 0 24 24"><path d="M4 3h9v3H7v12h6v3H4zM15 7l6 5-6 5v-3.500h-5v-3h5z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M4 10h16v4H4z"/></symbol>
+  <symbol id="i-centre" viewBox="0 0 24 24"><path d="M11 1h2v3.100A8 8 0 0119.900 11H23v2h-3.100A8 8 0 0113 19.900V23h-2v-3.100A8 8 0 014.100 13H1v-2h3.100A8 8 0 0111 4.100zM12 6.500a5.500 5.500 0 100 11 5.500 5.500 0 000-11zm0 3a2.500 2.500 0 110 5 2.500 2.500 0 010-5z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.600"/><path d="M11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM4.900 3.500l2.800 2.800-1.400 1.400-2.800-2.800zM17.700 16.300l2.800 2.800-1.400 1.400-2.800-2.800zM19.100 3.500l1.400 1.400-2.800 2.800-1.400-1.400zM6.300 16.300l1.400 1.400-2.800 2.800-1.400-1.400z"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M14.500 2.500A10 10 0 1021.500 15 8.500 8.500 0 0114.500 2.500z"/></symbol>
+  <symbol id="i-coche" viewBox="0 0 24 24"><path d="M6.200 6h9.300l3.300 4.500 3.200 1V17h-2.100a2.900 2.900 0 01-5.700 0H9.800a2.900 2.900 0 01-5.700 0H2v-5.500l2-1zm1.300 1.800L6 10.500h4.500V7.800zm4.800 0v2.700h4.200l-2-2.700zM7 14.800a1.700 1.700 0 100 3.400 1.700 1.700 0 000-3.400zm10 0a1.700 1.700 0 100 3.400 1.700 1.700 0 000-3.400z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-moto" viewBox="0 0 24 24"><path d="M14 5h4v2h-1.300l1.200 3.100A4 4 0 1115 12.200L14.300 11 11 15H9.900a4 4 0 11-1.700-4H9L7 9H4V7h5l2 2h2.700l-.6-2H14zM5.900 12.300a2 2 0 100 4 2 2 0 000-4zm12.600 0a2 2 0 100 4 2 2 0 000-4z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-bici" viewBox="0 0 24 24"><path d="M5.500 10.500a4.500 4.500 0 100 9 4.500 4.500 0 000-9zm0 1.700a2.800 2.800 0 110 5.600 2.800 2.800 0 010-5.600zm13-1.700a4.500 4.500 0 100 9 4.500 4.500 0 000-9zm0 1.700a2.800 2.800 0 110 5.600 2.800 2.800 0 010-5.600z" fill-rule="evenodd"/><path d="M14 5h3.200l2.100 9.600-1.600.4-.9-4.300-4.300 5H5.500l3.300-6.300L8 7.600H6.300V6h4v1.600h-.5l.6 1.400h5.900l-.5-2.400H14zM9.500 10.600L8.200 14h2.900zm1.600 0l1.500 2.900 2.600-2.900z" fill-rule="evenodd"/></symbol>
+</defs></svg>
 <div id="hud" hidden>
-  <div id="place"><b></b><span></span></div>
-  <div id="hint"></div>
-  <div id="clock"></div>
-  <div id="speed" hidden><b>0</b> km/h<small></small></div>
-  <canvas id="radar" width="200" height="200"></canvas>
-  <div id="fps"></div>
+  <div id="clock"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><b></b></div>
+  <div id="fps" hidden></div>
+  <div id="hint" hidden><kbd></kbd><span></span></div>
+  <canvas id="radar" width="400" height="400"></canvas>
+  <div id="speed" hidden><svg class="icon" aria-hidden="true"><use href="#i-coche"/></svg><b>0</b><small>km/h</small></div>
+  <div id="names"><span id="car"></span><b id="street"></b><span id="zone"></span></div>
 </div>
 <div id="menu" class="screen" hidden>
   <h1>Quinto City</h1>
-  <p class="sub">Montequinto, Dos Hermanas</p>
-  <button id="begin" disabled>Empezar en la entrada de Montequinto</button>
+  <nav>
+    <button id="begin" class="start" disabled><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Empezar</button>
+    <button data-panel="controls" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-keys"/></svg>Controles</button>
+    <button data-panel="credits" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Créditos</button>
+  </nav>
   <p id="status"></p>
-  <dl class="keys">
-    <dt>WASD</dt><dd>Moverse y conducir</dd><dt>Ratón</dt><dd>Cámara</dd><dt>F</dt><dd>Entrar o salir</dd>
-    <dt>Mayús</dt><dd>Correr o pedalear fuerte</dd><dt>Espacio</dt><dd>Saltar o freno de mano</dd><dt>H</dt><dd>Claxon o timbre</dd><dt>T</dt><dd>Adelantar una hora</dd><dt>Esc</dt><dd>Pausa y mapa</dd>
+  <dl id="controls" class="panel" hidden>
+    <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Moverse y conducir</dd><dt><kbd>Ratón</kbd></dt><dd>Cámara</dd><dt><kbd>F</kbd></dt><dd>Entrar o salir</dd>
+    <dt><kbd>Mayús</kbd></dt><dd>Correr o pedalear fuerte</dd><dt><kbd>Espacio</kbd></dt><dd>Saltar o freno de mano</dd><dt><kbd>H</kbd></dt><dd>Claxon o timbre</dd>
+    <dt><kbd>T</kbd></dt><dd>Adelantar una hora</dd><dt><kbd>I</kbd></dt><dd>Ver los FPS</dd><dt><kbd>Esc</kbd></dt><dd>Pausa y mapa</dd>
   </dl>
-  <p class="credits">Mapa: © colaboradores de OpenStreetMap (ODbL), Overture Maps Foundation e Instituto Geográfico Nacional. Relieve y ortofoto: PNOA y MDT, CC BY 4.0 scne.es. Alturas de parte de los edificios, fachadas y farolas: aproximadas.</p>
+  <p id="credits" class="panel" hidden>Mapa: © colaboradores de OpenStreetMap (ODbL), Overture Maps Foundation e Instituto Geográfico Nacional. Relieve y ortofoto: PNOA y MDT, CC BY 4.0 scne.es. Alturas de parte de los edificios, fachadas y farolas: aproximadas. Tipografías Bowlby One y Barlow Condensed, SIL Open Font License.</p>
 </div>
 <div id="pause" class="screen" hidden>
-  <h2>Pausa</h2>
   <canvas id="map"></canvas>
-  <p>Arrastra para mover el mapa, rueda para ampliar.</p>
-  <div class="row"><button id="resume">Continuar</button><button id="quit">Menú principal</button></div>
+  <h2>Pausa</h2>
+  <nav><button id="resume"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Continuar</button><button id="quit"><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg>Salir al menú</button></nav>
+  <div id="zoom"><button data-zoom="1" aria-label="Acercar"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button><button data-zoom="-1" aria-label="Alejar"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button><button data-zoom="0" aria-label="Centrar en ti"><svg class="icon" aria-hidden="true"><use href="#i-centre"/></svg></button></div>
 </div>
 <div id="intro">
   <div id="slides"></div>
