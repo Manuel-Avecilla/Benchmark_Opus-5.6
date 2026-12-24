@@ -21,13 +21,17 @@ export interface Solid { r: number[]; y: number; h: number; c: [number, number, 
 /** Cuerpo de revolución elíptico: perfil de [escala, altura]. */
 export interface Round { x: number; z: number; y: number; a: number; rx: number; rz: number; tex: string; c: [number, number, number]; p: [number, number][] }
 /** Muro con letras, visto de a (izquierda) a b (derecha). */
-export interface Letters { t: string; a: [number, number]; b: [number, number]; h: number; y: number }
+export interface Letters { t: string; /** Color del muro y línea pequeña al pie. */ c: string; s?: string; a: [number, number]; b: [number, number]; h: number; y: number }
 export interface WorldInfo {
   /** Cerramientos: tipo y polilínea en decímetros. */
   fences: [number, number[]][];
   /** Mobiliario suelto: tipo, x, z (dm) y ángulo. */
   extras: [string, number, number, number][];
   landmarks: { solids: Solid[]; basins: { x: number; z: number; r: number; y: number }[]; rounds: Round[]; letters: Letters[] };
+  /** Pantallas pintadas: x, z y suelo de cada extremo. */
+  murals: number[][];
+  /** Letras sueltas sobre una fachada, vistas de a (izquierda) a b (derecha). */
+  words: { t: string; a: [number, number]; b: [number, number]; y: number; h: number; c: string }[];
   decks: Deck[];
   /** Líneas de alta tensión: apoyos en decímetros. */
   pylons: number[][];
@@ -58,7 +62,7 @@ export async function loadGround(ix: number, iy: number): Promise<GroundData> {
 export const loadBuildings = (ix: number, iy: number) => json<Building[]>(`b_${ix}_${iy}.bin`);
 
 const RAISE = 0.12;
-export const enum Surface { Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water, Track, Cycle, Rail, /** Descampado con hierba seca. */ Wild = 12 }
+export const enum Surface { Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water, Track, Cycle, Rail, /** Marcas viales y canto del bordillo: solo en la malla. */ Paint, Kerb, /** Descampado con hierba seca. */ Wild = 12 }
 
 /** Altura y tipo de suelo en cualquier punto. Interpola igual que la malla generada. */
 export class Terrain {

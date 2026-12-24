@@ -10,15 +10,16 @@ export const enum Tex {
   WinSmall, Glazed, DarkBay, OpenBay, WinPanel, Awning, Lattice, Strips, DarkBase, WinRed, BrickTrim, Pavilion, TallWindow,
   Solar, Ribbon, Louvre, Colonnade, PairWin, Pilaster, Curtain, Slits, Panel, BrickWall, Gate,
   BlockUpB, BlockUpC, HouseUpD, ShopE, ShopF,
-  SidewalkB, SidewalkC, SidewalkD, AsphaltB, AsphaltC, PlazaB, PlazaC, DryGrass, Count,
+  SidewalkB, SidewalkC, SidewalkD, AsphaltB, AsphaltC, PlazaB, PlazaC, DryGrass,
+  Stone, StoneWin, Banded, Porthole, GreenWin, GreyStone, SidewalkE, Count,
 }
 /** Metros que cubre cada repetición de las capas de suelo. */
 const GROUND_SCALE: Partial<Record<Tex, number>> = {
   [Tex.Base]: 9, [Tex.Asphalt]: 6, [Tex.Sidewalk]: 2.4, [Tex.Grass]: 7, [Tex.Plaza]: 3, [Tex.Pitch]: 8, [Tex.Water]: 6, [Tex.Track]: 5, [Tex.Cycle]: 3, [Tex.Rail]: 3,
-  [Tex.SidewalkB]: 1.6, [Tex.SidewalkC]: 3.2, [Tex.SidewalkD]: 2, [Tex.AsphaltB]: 9, [Tex.AsphaltC]: 7, [Tex.PlazaB]: 3.6, [Tex.PlazaC]: 2.6,
+  [Tex.SidewalkB]: 1.6, [Tex.SidewalkC]: 3.2, [Tex.SidewalkD]: 2, [Tex.SidewalkE]: 1.6, [Tex.AsphaltB]: 9, [Tex.AsphaltC]: 7, [Tex.PlazaB]: 3.6, [Tex.PlazaC]: 2.6,
 };
 const PAVING: Record<number, Tex[]> = {
-  [Tex.Asphalt]: [Tex.Asphalt, Tex.Asphalt, Tex.AsphaltB, Tex.AsphaltC], [Tex.Sidewalk]: [Tex.Sidewalk, Tex.SidewalkB, Tex.Sidewalk, Tex.SidewalkC, Tex.SidewalkD], [Tex.Plaza]: [Tex.Plaza, Tex.PlazaB, Tex.PlazaC],
+  [Tex.Asphalt]: [Tex.Asphalt, Tex.Asphalt, Tex.AsphaltB, Tex.AsphaltC], [Tex.Sidewalk]: [Tex.SidewalkE, Tex.SidewalkB, Tex.Sidewalk, Tex.SidewalkC, Tex.SidewalkE, Tex.SidewalkD, Tex.SidewalkE], [Tex.Plaza]: [Tex.Plaza, Tex.PlazaB, Tex.PlazaC],
 };
 /** Capa de una clase de suelo. `variant` es propio de cada calle. */
 export const groundLayer = (cls: number, variant: number) => PAVING[cls]?.[variant % PAVING[cls].length] ?? cls;
@@ -323,18 +324,40 @@ const PAINTERS: Painter[] = [
   (g, rnd) => { noise(g, rnd, 74, 14); },
   // plaza: adoquín en hiladas y losa clara
   (g, rnd, f) => { flat("#a9a49a", 24)(g, rnd, f); g.fillStyle = "#7f7a70"; for (let y = 0, r = 0; y < S; y += 8, r++) { g.fillRect(0, y, S, 1); for (let x = r % 2 ? 6 : 0; x < S; x += 13) g.fillRect(x, y, 1, 8); } },
-  (g, rnd, f) => { tiles("#d8cdb8", 32, "#b3a68f")(g, rnd, f); g.fillStyle = "#b7705a"; g.fillRect(0, 0, S, 5); g.fillRect(0, 0, 5, S); },
+  (g, rnd, f) => { tiles("#cfc8bb", 16, "#a9a192")(g, rnd, f); g.fillStyle = "#a79a88"; g.fillRect(0, 0, S, 3); g.fillRect(0, 0, 3, S); },
   // hierba seca vista desde arriba
   (g, rnd) => {
     g.fillStyle = "#d8c594"; g.fillRect(0, 0, S, S);
     for (let i = 0; i < 520; i++) { const v = 150 + rnd() * 105, x = rnd() * S, y = rnd() * S, a = rnd() * 6.28; g.strokeStyle = `rgb(${v | 0},${v * 0.9 | 0},${v * 0.62 | 0})`; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 5, y + Math.sin(a) * 5); g.stroke(); }
   },
+  // aplacado de piedra: ciego, y con hueco cuadrado a haces interiores
+  (g, rnd) => cladding(g, rnd),
+  (g, rnd, f) => {
+    cladding(g, rnd); g.fillStyle = "#b9ab8e"; g.fillRect(17, 14, 30, 30); g.fillStyle = "#27343d"; g.fillRect(20, 17, 27, 27); g.fillStyle = "#6f8ea3"; g.fillRect(24, 20, 9, 20); g.fillStyle = "#d8d3c6"; g.fillRect(35, 17, 1, 27); f.push([17, 14, 30, 30]);
+  },
+  // nave blanca con banda negra
+  (g, rnd, f) => { wall(g, rnd, f); g.fillStyle = "#26282a"; g.fillRect(0, 3, S, 9); f.push([0, 3, S, 9]); g.fillStyle = "rgba(60,64,70,.2)"; g.fillRect(0, 0, 1, S); },
+  // testero de ladrillo con ojo de buey
+  (g, rnd, f) => { brick(g, rnd); g.fillStyle = "#e9e4da"; g.beginPath(); g.arc(32, 30, 11, 0, 7); g.fill(); g.fillStyle = "#33464f"; g.beginPath(); g.arc(32, 30, 8, 0, 7); g.fill(); g.fillStyle = "#6d8b98"; g.fillRect(27, 25, 4, 9); f.push([21, 19, 23, 23]); },
+  // carpintería verde y aire acondicionado
+  (g, rnd, f) => {
+    wall(g, rnd, f);
+    for (const [x, w, b] of [[8, 19, 0.5], [40, 14, 0.2]]) { g.fillStyle = "#2f6b4a"; g.fillRect(x - 2, 15, w + 4, 27); f.push([x - 2, 15, w + 4, 27]); windowBox(g, x, 17, w, 22, f, b, "#2f6b4a"); }
+    g.fillStyle = "#d9d9d4"; g.fillRect(41, 45, 12, 8); g.fillStyle = "#8a8d8c"; g.fillRect(43, 46, 6, 6); f.push([41, 45, 12, 8]); shade(g, 61, 3);
+  },
+  // piedra gris con persiana echada
+  (g, rnd, f) => {
+    cladding(g, rnd); g.fillStyle = "#4a4d4f"; g.fillRect(12, 22, 38, 20); g.fillStyle = "#33363a"; for (let i = 24; i < 42; i += 3) g.fillRect(12, i, 38, 1); f.push([12, 22, 38, 20]); g.fillStyle = "rgba(40,40,40,.4)"; g.fillRect(0, 54, S, 10);
+  },
+  // baldosa hidráulica de dos tonos, en damero
+  (g, rnd, f) => { tiles("#c6b9a4", 16, "#978b79")(g, rnd, f); g.fillStyle = "rgba(112,98,84,.34)"; for (let x = 0; x < 4; x++) for (let y = x % 2; y < 4; y += 2) g.fillRect(x * 16 + 1, y * 16 + 1, 15, 15); },
 ];
 function shade(g: Ctx, y: number, h: number) { g.fillStyle = "rgba(70,55,45,.28)"; g.fillRect(0, y, S, h); }
 function brick(g: Ctx, rnd: () => number) {
   g.fillStyle = "#c9c4ba"; g.fillRect(0, 0, S, S);
   for (let y = 0, r = 0; y < S; y += 4, r++) for (let x = r % 2 ? -4 : 0; x < S; x += 8) { const v = 215 + rnd() * 38 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 7, 3); }
 }
+function cladding(g: Ctx, rnd: () => number) { noise(g, rnd, 246, 10, 2); g.fillStyle = "rgba(90,80,64,.17)"; for (let y = 0, r = 0; y < S; y += 8, r++) { g.fillRect(0, y, S, 1); for (let x = r % 2 ? 16 : 0; x < S; x += 32) g.fillRect(x, y, 1, 8); } }
 function noise2(g: Ctx, rnd: () => number) {
   for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(60,40,20,${rnd() * 0.2})`; g.fillRect(rnd() * S, rnd() * S, 4, 2); }
 }

@@ -295,13 +295,13 @@ function lookFacade(batch: Batch, look: Look, wall: THREE.Color, b: Building, rn
   const strip = (i: number, j: number, lo: number, hi: number, u: number, v: number) => batch.wall(ax + tx * w * i, az + tz * w * i, ax + tx * w * j, az + tz * w * j, lo, hi, u, v);
   const trim = look.trim ? srgb(look.trim) : wall;
   batch.paint(trim, Tex.Plain).wall(ax, az, bx, bz, y2, b.t, len / 3, 0.3);
-  if (look.side && Math.abs(nz) > 0.7) {
+  if (look.side && (look.ends ? len < look.ends : Math.abs(nz) > 0.7)) {
     const color = srgb(look.side[b.s % look.side.length]), half = len > 9 ? 1.5 / len : 0;
     const part = (s: number, e: number) => batch.wall(ax + (bx - ax) * s, az + (bz - az) * s, ax + (bx - ax) * e, az + (bz - az) * e, y0, y2, len * (e - s) / 3, (y2 - y0) / 3);
     batch.paint(color, Tex.Plain);
     if (!half) return part(0, 1);
     part(0, 0.5 - half); part(0.5 + half, 1);
-    batch.paint(color, Tex.Lattice); part(0.5 - half, 0.5 + half);
+    batch.paint(look.stripWall ? srgb(look.stripWall) : color, look.strip ?? Tex.Lattice); part(0.5 - half, 0.5 + half);
     return;
   }
   if (b.b === undefined) {

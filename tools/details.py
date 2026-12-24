@@ -1,0 +1,188 @@
+"""Detalles de calle: lo leído en capturas (details.json) y lo que se repite en todos los cruces del barrio.
+
+Observado en todas las capturas y extendido por regla: bordillo amarillo en las esquinas y pavimento rojizo en los pasos.
+"""
+import json
+
+import numpy as np
+import shapely
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import substring
+
+from config import OX, OZ, ROOT
+
+DATA = json.loads((ROOT / "tools" / "details.json").read_text())
+WHITE, YELLOW, BLACK, RED, BRICK = (255, 255, 255), (226, 176, 44), (44, 44, 46), (176, 62, 58), (172, 98, 82)
+RAISE = 0.12
+FLAT, LOW = 0.045, 0.03  # las marcas blancas van por encima de las manchas de color
+
+
+def utm(points):
+    return [(x + OX, OZ - z) for x, z in points]
+
+
+def zone(kind):
+    """Isletas de tierra (`dirt`) o de césped (`lawn`)."""
+    return shapely.unary_union([Polygon(utm(r)) for r in DATA[kind]])
+
+
+def soft():
+    """Isletas sin pavimentar, que por regla general serían acera."""
+    return zone("dirt").union(zone("lawn"))
+
+
+def fences(found):
+    """Añade los cerramientos de details.json, cambia el modelo de los que se ven en capturas y abre las puertas."""
+    zones = [(Polygon(utm(z["r"])), z) for z in DATA["restyle"]]
+    gates = shapely.unary_union([Point(utm([(x, z)])[0]).buffer(r) for x, z, r in DATA["gaps"]])
+    out = []
+    for kind, line in found + [(f["k"], LineString(utm(f["line"]))) for f in DATA["fences"]]:
+        rest = line.difference(gates)
+        for area, z in zones:
+            if kind in z["from"]:
+                out += [(z["to"], g) for g in shapely.get_parts(rest.intersection(area)) if g.length > 0.3]
+                rest = rest.difference(area)
+        out += [(kind, g) for g in shapely.get_parts(rest) if g.length > 0.3]
+    return out
+
+
+def trees(e, n, r, species):
+    """Corrige especies por zona y planta los árboles señalados, quitando lo que haya debajo y en las isletas de tierra."""
+    for s in DATA["species"]:
+        species[shapely.contains_xy(Polygon(utm(s["r"])), e, n) & np.isin(species, s["from"])] = s["kind"]
+    new = np.array([(*utm([p])[0], t["radius"], t["kind"]) for t in DATA["trees"] for p in t["points"]])
+    far = np.hypot(e[:, None] - new[:, 0], n[:, None] - new[:, 1]).min(1) > 2.6
+    far &= ~shapely.contains_xy(soft(), e, n)
+    return [np.concatenate([a[far], new[:, k]]) for k, a in enumerate((e, n, r, species))]
+
+
+def corners(roads, osm):
+    """Entorno de cada cruce de calles, sin glorietas."""
+    use, wide, ring = {}, {}, set()
+    for r in roads:
+        if r["cls"] == "service" or r["cls"].startswith(("motorway", "trunk")):
+            continue
+        for k, ref in enumerate(r["refs"]):
+            use[ref] = use.get(ref, 0) + (1 if k in (0, len(r["refs"]) - 1) else 2)
+            wide[ref] = max(wide.get(ref, 0), r["w"])
+            if r["ring"]:
+                ring.add(ref)
+    return shapely.unary_union([Point(osm.nodes[k]).buffer(wide[k] / 2 + 7) for k, v in use.items() if v > 2 and k not in ring])
+
+
+def ribbon(line, width):
+    """Cinta recta por tramos."""
+    c = shapely.get_coordinates(line)
+    for a, b in zip(c, c[1:]):
+        d = b - a
+        l = np.hypot(*d)
+        if l > 0.05:
+            s = np.array([-d[1], d[0]]) / l * width / 2
+            yield [a - s, b - s, b + s, a + s]
+
+
+def paint(roads, paths, osm, classes, near):
+    """Marcas de color: cuadrilátero UTM, color y altura sobre la rasante. `near` son las esquinas."""
+    asphalt, walk = classes[1], classes[2]
+    shapely.prepare(asphalt)
+    shapely.prepare(walk)
+    out = []
+    # canto de los bordillos amarillos
+    for part in shapely.get_parts(shapely.segmentize(asphalt.boundary.intersection(near), 3)):
+        c = shapely.get_coordinates(part)
+        for a, b in zip(c, c[1:]):
+            d = b - a
+            l = np.hypot(*d)
+            if l < 0.1:
+                continue
+            s = np.array([-d[1], d[0]]) / l * 0.2
+            mid = (a + b) / 2
+            for side in (s, -s):
+                if shapely.contains_xy(walk, *(mid + side)):
+                    out.append(([a, b, b + side, a + side], YELLOW, RAISE + 0.012))
+    # rebaje rojizo a cada lado de los pasos de peatones
+    tree = shapely.STRtree([r["line"] for r in roads])
+    for ref, tags in osm.node_tags.items():
+        if tags.get("highway") != "crossing" or tags.get("crossing") == "unmarked":
+            continue
+        p = Point(osm.nodes[ref])
+        i = tree.query_nearest(p, max_distance=3)
+        if not len(i):
+            continue
+        line = roads[int(i[0])]["line"]
+        s = line.project(p)
+        a, b = (np.array(line.interpolate(np.clip(s + k, 0, line.length)).coords[0]) for k in (-1, 1))
+        d = (b - a) / (np.hypot(*(b - a)) or 1)
+        for side in (np.array([-d[1], d[0]]), np.array([d[1], -d[0]])):
+            for off in np.arange(1.5, 11, 0.25):
+                m = np.array([p.x, p.y]) + side * off
+                if shapely.contains_xy(walk, *m):
+                    quad = [m - d * 1.6 + side * 0.1, m + d * 1.6 + side * 0.1, m + d * 1.6 + side * 1.3, m - d * 1.6 + side * 1.3]
+                    if all(shapely.contains_xy(walk, *q) for q in quad):
+                        out.append((quad, BRICK, RAISE + 0.01))
+                    break
+    # el carril bici sigue en rojo al cruzar la calzada
+    zebra = shapely.unary_union([Point(osm.nodes[k]).buffer(2.4) for k, t in osm.node_tags.items() if t.get("highway") == "crossing"])
+    for w in paths:
+        if w["cls"] == "cycleway":
+            for g in shapely.get_parts(w["line"].intersection(asphalt).difference(zebra)):
+                if g.geom_type == "LineString" and 1 < g.length < 40:
+                    out += [(q, RED, LOW) for q in ribbon(shapely.segmentize(g, 5), w["w"])]
+    for b in DATA["boxes"]:
+        area = Polygon(utm(b["r"])).intersection(asphalt)
+        out += hatch(area, 2.2, 0.16, YELLOW, (0.7854, 2.3562)) + [(q, YELLOW, FLAT) for g in shapely.get_parts(area) for q in ribbon(g.exterior, 0.18)]
+    for h in DATA["humps"]:
+        line = LineString(utm([h["a"], h["b"]]))
+        for k in range(round(line.length / 0.5)):
+            piece = substring(line, k * 0.5, (k + 1) * 0.5)
+            out += [(q, YELLOW if k % 2 else BLACK, FLAT + 0.01) for q in ribbon(piece, 0.9)]
+    for i in DATA["islets"]:
+        area = Polygon(utm(i["r"])).intersection(asphalt)
+        out += hatch(area, 1.7, 0.6, WHITE, (0.5,)) + [(q, WHITE, FLAT) for g in shapely.get_parts(area) if g.geom_type == "Polygon" for q in ribbon(g.exterior, 0.15)]
+    return out
+
+
+def hatch(area, step, width, color, angles):
+    """Rayado de un polígono."""
+    out, c, R = [], np.array(area.centroid.coords[0]), 40
+    for ang in angles:
+        t, n = np.array([np.cos(ang), np.sin(ang)]), np.array([-np.sin(ang), np.cos(ang)])
+        for o in np.arange(-R, R, step):
+            cut = area.intersection(LineString([c + n * o - t * R, c + n * o + t * R]))
+            out += [(q, color, FLAT) for g in shapely.get_parts(cut) if g.geom_type == "LineString" and g.length > 0.6 for q in ribbon(g, width)]
+    return out
+
+
+def spots(classes):
+    """Mobiliario colocado a mano, en el formato de street.props."""
+    out = [[s["k"], round(x * 10), round(z * 10), s["a"]] for s in DATA["spots"] for x, z in s["at"]]
+    edge = classes[1].boundary
+
+    def along(geom, step, kind, inward):
+        for part in shapely.get_parts(geom):
+            if part.geom_type != "LineString" and part.geom_type != "LinearRing":
+                continue
+            for s in np.arange(step / 2, part.length, step):
+                a, b = (np.array(part.interpolate(np.clip(s + k, 0, part.length)).coords[0]) for k in (-0.3, 0.3))
+                d = (b - a) / (np.hypot(*(b - a)) or 1)
+                for side in (np.array([-d[1], d[0]]), np.array([d[1], -d[0]])):
+                    m = (a + b) / 2 + side * 0.4
+                    if inward.contains(Point(m)):
+                        out.append([kind, round((m[0] - OX) * 10), round((OZ - m[1]) * 10), round(float(np.arctan2(d[1], d[0])), 2)])
+                        break
+    for x, z, r in DATA["domes"]:
+        along(shapely.line_merge(edge.intersection(Point(utm([(x, z)])[0]).buffer(r))), 1.6, "media_esfera", classes[2])
+    for i in DATA["islets"]:
+        ring = Polygon(utm(i["r"])).intersection(classes[1])
+        ring = max(shapely.get_parts(ring), key=lambda g: g.area)
+        along(ring.exterior, 4.4, "hito", ring)
+        if i.get("blocks"):
+            along(substring(ring.exterior, 2.2, ring.exterior.length), 4.4, "separador", ring)
+    return out
+
+
+def extras(terrain):
+    """Murales y letras sobre fachada, con la altura del terreno."""
+    ground = lambda p: round(float(terrain.height(p[0] + OX, OZ - p[1])), 2)
+    return {"murals": [[*w["a"], ground(w["a"]), *w["b"], ground(w["b"])] for w in DATA["walls"]],
+            "words": [{**w, "y": round(ground(w["a"]) + w["y"], 2)} for w in DATA["letters"]]}

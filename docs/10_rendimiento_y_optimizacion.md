@@ -39,10 +39,10 @@ Sectores de 200 m con geometría fusionada, volumen base lejano y detalle cercan
 ## Medido en el juego
 | | Valor |
 |---|---|
-| Datos del mapa completo | 11,5 MB |
-| Código | 0,6 MB (0,16 MB comprimido) |
-| Triángulos por fotograma, sombras incluidas (220 calles) | mediana 388.000; 95 % por debajo de 500.000; máximo 555.000 |
-| Draw calls (220 calles) | mediana 165; 95 % por debajo de 192; máximo 206 |
+| Datos del mapa completo | 12,4 MB |
+| Código | 0,8 MB (0,22 MB comprimido) |
+| Triángulos por fotograma, sombras incluidas (256 calles) | mediana 399.000; 95 % por debajo de 504.000; máximo 570.000 |
+| Draw calls (256 calles) | mediana 168; 95 % por debajo de 199; máximo 217 |
 | Un coche de cerca / de lejos | 2.500 / 400 triángulos |
 | Simulación (14 coches y 14 peatones) | 0,1-0,2 ms por paso |
 

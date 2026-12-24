@@ -1,0 +1,64 @@
+{"_": "Detalles de calle leídos en capturas a pie de calle aportadas por el usuario y colocados sobre la ortofoto PNOA (CC BY 4.0 scne.es). Metros locales, z hacia el sur. Tipos de cerramiento: orden de street.py. Posición aproximada donde lo dice la nota.",
+"fences": [
+ {"_": "pantalla acústica de la A-376; el corte es la salida a San José de Calasanz", "k": 7, "line": [[250,-377],[285,-356],[313,-334.5]]},
+ {"k": 8, "line": [[313,-334.5],[331,-318]]},
+ {"k": 7, "line": [[331,-318],[352,-298]]},
+ {"k": 8, "line": [[352,-298],[366,-284.5]]},
+ {"k": 7, "line": [[366,-284.5],[383,-268],[397,-252],[405,-242.5]]},
+ {"k": 7, "line": [[441,-209],[449,-196],[461,-175.5],[474,-160],[487,-143]]},
+ {"k": 8, "line": [[487,-143],[500,-121.5]]},
+ {"k": 7, "line": [[500,-121.5],[519,-89],[538,-58],[550,-38]]},
+ {"_": "pista del colegio de Condequinto: muro de bloque y malla", "k": 10, "line": [[-376,-808],[-392.4,-824.4],[-394.6,-806],[-397.4,-782]]},
+ {"_": "reja de la gasolinera", "k": 1, "line": [[-252,-783],[-234,-767.8]]},
+ {"_": "pilares y reja del instituto", "k": 1, "line": [[-280.6,-271],[-279.6,-265.8]]}, {"k": 1, "line": [[-278.6,-261.6],[-276.4,-254.4],[-266,-250.6]]},
+ {"_": "setos de la glorieta de Los Pinos", "k": 5, "line": [[-117.4,221],[-114.6,219.4],[-111.6,222.4]]}, {"k": 5, "line": [[-116.4,225],[-113.6,229.6]]}
+],
+"restyle": [
+ {"_": "colegio de Los Pinos: verja verde sobre ladrillo con banda blanca", "from": [1,2,4], "to": 9, "r": [[-108,20],[20,66],[16,110],[-10,220],[-36,256],[-106,224]]},
+ {"_": "colegio de Condequinto: malla verde sobre muro de piedra", "from": [0,1,4], "to": 10, "r": [[-402,-835],[-340,-790],[-350,-690],[-412,-700]]},
+ {"_": "parque de Venecia: malla verde baja", "from": [1], "to": 11, "r": [[196,-222],[240,-300],[322,-215],[285,-170]]}
+],
+"gaps": [[80.5,336.5,5.5]],
+"trees": [
+ {"_": "palmeras de abanico con la falda seca", "kind": 14, "radius": 2.3, "points": [[-127,-731],[-124.5,-727],[-121,-722.5],[-115.5,-718],[-112.5,-715.5]]},
+ {"kind": 14, "radius": 2.1, "points": [[-115.5,221.5],[-110.3,232],[151,-160],[441,-213],[78,349],[92,352]]},
+ {"_": "eucalipto junto al aparcamiento", "kind": 0, "radius": 5.2, "points": [[-310,-388]]}
+],
+"species": [
+ {"_": "parque de Venecia: copas ligeras, sin jacarandas", "kind": 9, "from": [2,5,6,0], "r": [[196,-222],[240,-300],[330,-220],[285,-170]]},
+ {"_": "borde de San José de Calasanz: melias y alguna palmera", "kind": 9, "from": [2,5,4], "r": [[262,-340],[300,-345],[400,-240],[400,-205],[375,-215]]}
+],
+"dirt": [
+ [[-165,-778],[-128,-762],[-88,-738],[-92,-713],[-131,-711],[-134,-735],[-150,-752]]
+],
+"lawn": [
+ [[-121,217],[-114,213],[-108,218],[-102,236],[-108,241],[-114,236]]
+],
+"boxes": [
+ {"_": "cuadrícula amarilla", "r": [[-292,-408],[-279,-410],[-279,-397],[-291,-396]]}
+],
+"humps": [
+ {"_": "badenes de caucho", "a": [-305,-262], "b": [-291,-260]}, {"a": [205,-242], "b": [212,-238]}, {"a": [184,-222], "b": [193,-217]}
+],
+"islets": [
+ {"_": "isleta pintada con hitos azules en la embocadura de Messina", "r": [[-293.5,-252],[-284,-240],[-286,-233],[-294.5,-233.5]], "blocks": 1},
+ {"_": "nariz de la salida de la autovía", "r": [[425,-193],[431.5,-201],[433.5,-187]]}
+],
+"domes": [[-103,207,13],[-126,234,9]],
+"walls": [
+ {"_": "murales de autoría propia sobre la pantalla: solo se imita que hay murales", "a": [366,-284.5], "b": [383,-268]}, {"a": [383,-268], "b": [397,-252]}, {"a": [397,-252], "b": [405,-242.5]}, {"a": [441,-209], "b": [449,-196]}, {"a": [449,-196], "b": [461,-175.5]}, {"a": [461,-175.5], "b": [474,-160]}
+],
+"signs": {"Clínica Dental RM": [-409.5,-828], "Bodega Luciana": [-416,-826]},
+"spots": [
+ {"_": "puerta del parque: sitio aproximado", "k": "portada", "at": [[80.5,336.8]], "a": -0.38},
+ {"k": "surtidor", "at": [[-222,-783],[-226.5,-787]], "a": 0.87},
+ {"k": "envases", "at": [[-259,-780.5]], "a": 0.87}, {"k": "papel", "at": [[-261,-782.2]], "a": 0.87}, {"k": "contenedor", "at": [[-263,-783.9],[-265,-785.6]], "a": 0.87},
+ {"k": "terraza", "at": [[397,-101],[399,-104.5],[395.5,-98]], "a": 0.4}
+],
+"letters": [
+ {"t": "CENTRO SOCIAL Y CULTURAL", "a": [47.9,69.3], "b": [53.9,56.1], "y": 3.9, "h": 0.8, "c": "#6d6250"},
+ {"t": "MERCADONA", "a": [432.1,-85.85], "b": [420.6,-91.15], "y": 5.2, "h": 1.15, "c": "#2f7d4a"},
+ {"t": "MERCADONA", "a": [417.8,-91.65], "b": [412.7,-85], "y": 5.2, "h": 1, "c": "#2f7d4a"},
+ {"t": "MERCADONA", "a": [381.3,-39.9], "b": [390.6,-33.15], "y": 3.8, "h": 0.85, "c": "#2f7d4a"},
+ {"t": "I.E.S. MARIANA DE PINEDA", "a": [-274.95,-265.15], "b": [-272.3,-258.65], "y": 3.3, "h": 0.5, "c": "#f2efe8"}
+]}

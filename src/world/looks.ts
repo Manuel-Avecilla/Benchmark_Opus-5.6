@@ -8,6 +8,10 @@ export interface Look {
   bay?: Tex; bayWall?: string; every?: number; /** Vuelo de la terraza en metros. */ out?: number;
   /** Testeros ciegos (caras norte y sur) con franja de celosía. */
   side?: string[];
+  /** Franja del testero, si no es de celosía, y su color cuando no es el del testero. */
+  strip?: Tex; stripWall?: string;
+  /** Si se da, los testeros no son las caras norte y sur, sino las de menos de tantos metros. */
+  ends?: number;
   ground: Tex; groundWall?: string; shops?: boolean;
   /** Color de la cornisa o del pretil. */
   trim?: string;
@@ -30,9 +34,8 @@ export const LOOKS: Record<string, Look> = {
   blanco_patio: { wall: ["#eceae6"], win: Tex.WinSmall, step: 4.5, bay: Tex.Glazed, bayWall: "#b9a59b", every: 3, ground: Tex.BlockPortal, shops: true, caps: "#f3f1ec", court: "#c8913f" },
   blanco_bajo: { wall: ["#efece6"], win: Tex.BlockUp, step: 5, bay: Tex.Glazed, bayWall: "#efece6", every: 3, out: 0.6, ground: Tex.BlockPortal, shops: true, caps: "#f3f1ec" },
   crema: { wall: ["#e3d3b2", "#e6d9bf", "#dfbf98"], win: Tex.BlockUp, step: 5, bay: Tex.OpenBay, every: 4, ground: Tex.BlockPortal, shops: true, caps: "#f0ebe0" },
-  bicolor: { wall: ["#ddd6cc", "#c98f6b", "#ddd6cc", "#cf8a5c"], win: Tex.BlockUp, step: 5, bay: Tex.Glazed, every: 3, ground: Tex.BlockPortal, shops: true, caps: "#f0ede6" },
-  espana: { wall: ["#ddcfae", "#ddcfae", "#e4d8bb", "#b9795a"], win: Tex.BlockUp, step: 5, bay: Tex.OpenBay, every: 3, ground: Tex.BlockPortal, groundWall: "#c08a66", shops: true, trim: "#b9795a" },
-  ladrillo_galerias: { wall: ["#bf8468"], win: Tex.BrickUp, step: 5, bay: Tex.Glazed, bayWall: "#dedbd6", every: 3, out: 0.8, ground: Tex.BrickPortal, caps: "#f0ede8" },
+  bicolor: { wall: ["#e9e4dc", "#e2c3ab", "#e9e4dc", "#d3a07e"], win: Tex.BlockUp, step: 5, bay: Tex.Glazed, every: 3, ground: Tex.BlockPortal, shops: true, caps: "#f0ede6" },
+  espana: { wall: ["#cf9a78", "#ddcfae", "#ece5d5", "#e4d8bb"], win: Tex.BlockUp, step: 5, bay: Tex.OpenBay, every: 3, ground: Tex.BlockPortal, groundWall: "#c08a66", shops: true, trim: "#b9795a" },
   ladrillo_oscuro: { wall: ["#a86f5b"], win: Tex.BrickUpB, step: 5, bay: Tex.DarkBay, every: 2, out: 0.7, ground: Tex.BrickPortal, caps: "#b87058" },
   ladrillo_bandas: { wall: ["#b5644a"], win: Tex.BrickUp, step: 5, bay: Tex.Glazed, bayWall: "#e9e5df", every: 3, ground: Tex.BrickPortal, caps: "#efece6" },
   avenida: { wall: ["#bf7a62"], win: Tex.BrickUp, step: 5, bay: Tex.OpenBay, every: 3, out: 0.8, ground: Tex.BrickPortal, groundWall: "#9c5a46", shops: true, caps: "#eeeae4" },
@@ -41,18 +44,26 @@ export const LOOKS: Record<string, Look> = {
   hacienda: { wall: ["#f6f4ee"], win: Tex.HouseUp, step: 6, ground: Tex.HouseDoor },
   pabellon: { wall: ["#ead08e"], win: Tex.Pavilion, step: 5, ground: Tex.Pavilion },
   portada: { wall: ["#f0ece2"], win: Tex.Plain, step: 13, ground: Tex.Gate },
+  verdeladrillo: { wall: ["#dcbd9c", "#d8b896"], win: Tex.BrickUp, step: 5, bay: Tex.Glazed, every: 4, side: ["#8ba04c"], ends: 18, stripWall: "#eceae2", ground: Tex.BrickUpB, trim: "#7d9a50", caps: "#e8e4dc" },
+  torre_parda: { wall: ["#ece8df"], win: Tex.WinSmall, step: 4.5, bay: Tex.OpenBay, bayWall: "#7a5140", every: 2, out: 0.8, side: ["#dcc6a3"], strip: Tex.Plain, ground: Tex.DarkBase, groundWall: "#8a5a46", shops: true, trim: "#7a5140", caps: "#e4d6bd" },
+  ladrillo_ojos: { wall: ["#d79a78"], win: Tex.BrickUp, step: 5, bay: Tex.Glazed, bayWall: "#ece9e2", every: 2, out: 0.8, side: ["#d79a78"], ends: 18, strip: Tex.Porthole, ground: Tex.BrickPortal, groundWall: "#e4e0d6", trim: "#ece9e2", caps: "#f0ede8" },
+  blanco_verde: { wall: ["#f1eee7"], win: Tex.GreenWin, step: 5, bay: Tex.Glazed, bayWall: "#f1eee7", every: 4, out: 0.6, ground: Tex.BlockPortal, shops: true, trim: "#e4dfd3", caps: "#f3f1ec" },
+  esquina_fronton: { wall: ["#d2a183"], win: Tex.BrickUp, step: 4, ground: Tex.DarkBase, groundWall: "#8d5f4a", shops: true, trim: "#e4d8bb" },
   // edificios singulares (tools/sites.json)
+  gasolinera: { wall: ["#e6e4df"], win: Tex.Curtain, step: 6, ground: Tex.Plain, trim: "#d9d7d1" },
+  pabellon_piedra: { wall: ["#a39d93"], win: Tex.GreyStone, step: 4.5, ground: Tex.GreyStone, trim: "#8b867e" },
+  caseta: { wall: ["#efeeea"], win: Tex.Plain, step: 3, ground: Tex.Louvre },
   metro_condequinto: { wall: ["#c3c7c9"], win: Tex.Panel, step: 5, ground: Tex.Colonnade, trim: "#a9aeb1" },
   metro_olivar: { wall: ["#f1f0eb"], win: Tex.WinSmall, step: 8, ground: Tex.DarkBase, trim: "#8d9296" },
   metro_caja: { wall: ["#7b8084"], win: Tex.Louvre, step: 3, ground: Tex.Louvre },
   metro_entrada: { wall: ["#7b8084"], win: Tex.Curtain, step: 4, ground: Tex.Curtain },
   mampara: { wall: ["#ffffff"], win: Tex.Curtain, step: 6, ground: Tex.Curtain },
   mastil: { wall: ["#e8e6e0"], win: Tex.Plain, step: 4, ground: Tex.Plain },
-  instituto_gris: { wall: ["#cfd0ce"], win: Tex.PairWin, step: 4.5, ground: Tex.PairWin, trim: "#d08a50" },
+  instituto_gris: { wall: ["#bdbbb4"], win: Tex.PairWin, step: 4.5, ground: Tex.PairWin, groundWall: "#a3a29d", trim: "#d08a50" },
   torre_escuela: { wall: ["#b8694a"], win: Tex.BrickUp, step: 5, ground: Tex.BrickWall, trim: "#d08a50" },
   gimnasio_gris: { wall: ["#dcdcd8"], win: Tex.Ribbon, step: 5, ground: Tex.Plain },
   ladrillo_liso: { wall: ["#b5654a"], win: Tex.BrickWall, step: 3, ground: Tex.BrickWall },
-  colegio_claro: { wall: ["#e4e3de"], win: Tex.PairWin, step: 4.5, ground: Tex.PairWin, trim: "#c9b9a4" },
+  colegio_claro: { wall: ["#c4c3bd"], win: Tex.PairWin, step: 4.5, ground: Tex.PairWin, trim: "#c9b9a4" },
   colegio_blanco: { wall: ["#f2f1ec"], win: Tex.PairWin, step: 5, ground: Tex.PairWin },
   colegio_crema: { wall: ["#e8dec6"], win: Tex.PairWin, step: 5, ground: Tex.PairWin },
   colegio_pilotis: { wall: ["#f3f2ee"], win: Tex.Ribbon, step: 5, ground: Tex.Colonnade },
@@ -72,11 +83,11 @@ export const LOOKS: Record<string, Look> = {
   gimnasio_blanco: { wall: ["#efefeb"], win: Tex.Ribbon, step: 6, ground: Tex.Panel },
   gimnasio_verde: { wall: ["#dccfac"], win: Tex.Plain, step: 6, ground: Tex.Plain },
   gimnasio_pizarra: { wall: ["#e6e2d8"], win: Tex.Slits, step: 6, ground: Tex.Slits },
-  biblioteca: { wall: ["#e2e3e1"], win: Tex.WinSmall, step: 8, ground: Tex.WinSmall },
-  biblioteca_baja: { wall: ["#d5d6d4"], win: Tex.Curtain, step: 5, ground: Tex.Curtain },
-  central_ladrillo: { wall: ["#b9694c"], win: Tex.Pilaster, step: 6, ground: Tex.Pilaster },
-  supermercado: { wall: ["#f1f0ec"], win: Tex.Panel, step: 6, ground: Tex.Curtain },
-  supermercado_nave: { wall: ["#efeeea"], win: Tex.Panel, step: 6, ground: Tex.Panel },
+  biblioteca: { wall: ["#f7f1e2"], win: Tex.StoneWin, step: 4.5, ground: Tex.StoneWin },
+  biblioteca_baja: { wall: ["#f7f1e2"], win: Tex.Stone, step: 5, ground: Tex.Stone },
+  central_ladrillo: { wall: ["#b89274"], win: Tex.Pilaster, step: 6, ground: Tex.Pilaster },
+  supermercado: { wall: ["#f1f0ec"], win: Tex.Banded, step: 6, ground: Tex.Banded, trim: "#f1f0ec" },
+  supermercado_nave: { wall: ["#efeeea"], win: Tex.Banded, step: 6, ground: Tex.Banded },
   instituto_blanco: { wall: ["#f3f2ee"], win: Tex.Ribbon, step: 5, ground: Tex.Ribbon },
   escalera_acristalada: { wall: ["#f3f2ee"], win: Tex.Curtain, step: 4, ground: Tex.Curtain },
   acuatico_ladrillo: { wall: ["#bb6c4c"], win: Tex.BrickUp, step: 6, ground: Tex.BrickWall, trim: "#d5d0c6" },
@@ -90,7 +101,7 @@ export const LOOKS: Record<string, Look> = {
   mas_golf: { wall: ["#ece8da"], win: Tex.Curtain, step: 6, ground: Tex.Curtain, trim: "#b9c456" },
   club_blanco: { wall: ["#f4f3ef"], win: Tex.Slits, step: 5, ground: Tex.Slits },
   nave_ocre: { wall: ["#cb8457"], win: Tex.Pilaster, step: 6, ground: Tex.Pilaster, trim: "#d9d4c8" },
-  metroquinto: { wall: ["#c27a58"], win: Tex.BrickUp, step: 5, ground: Tex.BrickPortal, trim: "#d9834f" },
+  metroquinto: { wall: ["#b9714f"], win: Tex.Ribbon, step: 5, ground: Tex.BrickPortal, shops: true, trim: "#d9834f" },
   cine_gris: { wall: ["#9c9a96"], win: Tex.Panel, step: 6, ground: Tex.DarkBase, groundWall: "#5b5754", shops: true },
   cine_blanco: { wall: ["#ebeae6"], win: Tex.Panel, step: 6, ground: Tex.Panel, trim: "#3a4a66" },
   mercado: { wall: ["#dcb891"], win: Tex.Plain, step: 5, ground: Tex.DarkBase, shops: true, trim: "#ecebe6" },

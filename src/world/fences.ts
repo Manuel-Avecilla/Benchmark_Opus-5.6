@@ -12,6 +12,11 @@ const KINDS = [
   { h: 1.9, solid: 1.9, thick: 0.2, span: 3 }, // tapia encalada
   { h: 1.3, solid: 1.3, thick: 0.7, span: 2 }, // seto
   { h: 0.75, solid: 0, thick: 0, span: 2 }, // quitamiedos
+  { h: 3.6, solid: 3.6, thick: 0.22, span: 4 }, // pantalla acústica de hormigón
+  { h: 3.6, solid: 0.9, thick: 0.22, span: 4 }, // pantalla acústica transparente
+  { h: 2.1, solid: 0.85, thick: 0.28, span: 2 }, // verja verde sobre ladrillo y banda blanca
+  { h: 3.6, solid: 1.8, thick: 0.25, span: 2 }, // malla verde sobre muro de bloque
+  { h: 1.9, solid: 0, thick: 0, span: 2 }, // malla baja de parque
 ];
 const S = 64, CHUNK = 200;
 
@@ -36,6 +41,15 @@ function texture() {
   masonry(4, 1, 222); g.fillStyle = "rgba(120,104,84,0.35)"; for (let i = 0; i < 26; i++) g.fillRect(rnd() * S, 4 * S + 40 + rnd() * 24, 2 + rnd() * 5, 2);
   for (let i = 0; i < S; i += 4) for (let x = 0; x < S; x += 4) { const v = 34 + rnd() * 38; g.fillStyle = `rgb(${v * 0.72 | 0},${v * 1.35 | 0},${v * 0.5 | 0})`; g.fillRect(x, 5 * S + i, 4, 4); }
   bars(6, 32, 5, 20, ["#7d8386"]); rail(6, 3, 24, "#a9afb1"); rail(6, 9, 3, "#7b8184"); rail(6, 18, 3, "#7b8184");
+  // pantallas acústicas: hormigón entre postes de acero, y paño transparente con las rayas que ven las aves
+  const steel = (row: number) => { g.fillStyle = "#8b9296"; g.fillRect(0, row * S, 3, S); g.fillStyle = "#6c7377"; g.fillRect(3, row * S, 1, S); };
+  masonry(7, 1, 176); for (const y of [16, 32, 48]) rail(7, y, 1, "#8f8a80"); steel(7);
+  for (let y = 5; y < 48; y += 5) rail(8, y, 1, "#b9c8cb");
+  rail(8, 0, 2, "#8b9296"); masonry(8, 0.25, 176); steel(8);
+  const blocks = (row: number, from: number, color: string, joint: string, w: number, h: number) => { rail(row, from, S - from, color); g.fillStyle = joint; for (let y = from, r = 0; y < S; y += h, r++) { g.fillRect(0, row * S + y, S, 1); for (let x = r % 2 ? w / 2 : 0; x < S; x += w) g.fillRect(x, row * S + y, 1, h); } };
+  bars(9, 7, 2, 1, ["#1f6b4a"]); rail(9, 4, 2, "#1f6b4a"); rail(9, 34, 2, "#1f6b4a"); blocks(9, 38, "#a5492f", "#8a3b26", 8, 3); rail(9, 53, 11, "#e6e2d8");
+  const mesh = (row: number, to: number) => { g.save(); g.beginPath(); g.rect(0, row * S, S, to); g.clip(); g.strokeStyle = "#2f7a56"; for (let i = -S; i < S; i += 6) { g.beginPath(); g.moveTo(i, row * S); g.lineTo(i + S, row * S + S); g.moveTo(i + S, row * S); g.lineTo(i, row * S + S); g.stroke(); } g.restore(); bars(row, S, 3, 0, ["#1f5f42"]); rail(row, 0, 2, "#1f5f42"); };
+  mesh(10, 32); blocks(10, 32, "#c9ad84", "#a98f69", 16, 6); mesh(11, S);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = THREE.RepeatWrapping;

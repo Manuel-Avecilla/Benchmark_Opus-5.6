@@ -155,6 +155,25 @@ El usuario aportó otras 25 capturas de zonas difíciles: estaciones de metro, i
 
 Las escaleras de la pasarela se recorren como una rampa y no tienen peldaños dibujados.
 
+### Capturas a pie de calle
+![Antes y ahora](img/pie_de_calle.jpg)
+
+El usuario aportó 18 capturas de Street View. El uso es el mismo: solo **para mirar**. Lo que se ha añadido está en `tools/details.json`, `tools/sites.json` y `tools/looks.json`, colocado sobre la ortofoto.
+
+| Qué | Certeza |
+|---|---|
+| Gasolinera de San José de Calasanz: edificio y marquesina separados | Planta buena (ortofoto), alturas a ojo |
+| Pabellón de la clínica dental y la bodega, centro social y cultural, central telefónica, supermercado, marquesina azul del colegio Gloria Fuertes | Planta de la fuente; materiales y alturas a ojo |
+| Instituto Mariana de Pineda: torre de ladrillo entre alas grises. La fuente daba por edificada la explanada de la esquina | Buena |
+| Pantalla acústica de la A-376 | Trazado leído en la ortofoto; **principio, final y paños transparentes, aproximados** |
+| Puerta del parque de Los Pinos | **Sitio aproximado** |
+| Palmeras de la entrada y de la glorieta de Los Pinos | Las de la glorieta, en su sitio; las de la entrada, aproximadas |
+| Hitos y separadores azules, cuadrícula amarilla, badenes | Aproximados |
+| Bordillos amarillos, rebajes rojizos y baldosa de dos tonos | Reales donde hay captura; en el resto del barrio, **por analogía** |
+| Murales | Inventados: solo se imita que los hay |
+
+No se han recogido los aires acondicionados y toldos de cada vivienda, el poste de madera con cables de la avenida de Los Pinos ni la franja verde pintada de la avenida de Montequinto.
+
 ### Método descartado
 Se probó a medir alturas por la longitud de las sombras en la ortofoto. Solo distinguía torres de 9 plantas o más; entre 2 y 7 plantas el ruido superaba a la señal.
 

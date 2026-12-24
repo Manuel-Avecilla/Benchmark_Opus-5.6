@@ -68,3 +68,7 @@
 | D-064 | Sin niños en la calle | Se puede disparar a cualquier peatón | Tomada |
 | D-065 | Balas trazadas contra cajas, cápsulas y muros en planta con altura; sin motor de física | Reutiliza las colisiones existentes. Los edificios paran balas a cualquier altura, árboles y farolas no | Tomada |
 | D-066 | Fogonazos y explosiones usan la luz de la farola más próxima | Una luz más encarecería todos los materiales | Tomada |
+| D-067 | Lo leído en capturas a pie de calle va en datos (`tools/details.json`) y se coloca sobre la ortofoto | Las capturas de Street View son solo referencia visual, como en D-037: no se calcan ni se guardan | Tomada |
+| D-068 | Bordillo amarillo en todas las esquinas, rebaje rojizo en los pasos y baldosa de dos tonos en buena parte de las calles | Se repiten en casi todas las capturas; extenderlo al resto del barrio es una **generalización** | Tomada |
+| D-069 | Los murales de la A-376 son pinturas inventadas | Son obra de otras personas; solo se imita que las pantallas están pintadas | Tomada |
+| D-070 | Los testeros de una promoción pueden ser las caras cortas y no solo las norte y sur | Hay bloques orientados de las dos maneras | Tomada |

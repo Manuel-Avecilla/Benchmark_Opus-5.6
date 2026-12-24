@@ -14,8 +14,8 @@ export function groundMesh(d: GroundData, material: THREE.Material) {
     const green = Math.max(0, bytes[c + 1] - bytes[c]) * 1.5 + (bytes[c + 1] >= bytes[c] ? 12 : 0);
     for (let k = 0; k < 3; k++) {
       const real = bytes[c + k];
-      // el terreno, el césped y las pistas toman su tono de la ortofoto; el resto, el de su textura
-      tint[i * 3 + k] = cls === Surface.Base || cls === Surface.Pitch ? Math.min(255, real * 1.25 + 12) : cls === Surface.Grass ? Math.min(255, ((real + (k === 1 ? green : 0)) * 1.35 + 14) * (k === 2 ? 0.66 : 1)) : 255;
+      // el terreno, el césped y las pistas toman su tono de la ortofoto; el resto, el de su textura; marcas y bordillos traen el suyo
+      tint[i * 3 + k] = cls === Surface.Base || cls === Surface.Pitch ? Math.min(255, real * 1.25 + 12) : cls === Surface.Grass ? Math.min(255, ((real + (k === 1 ? green : 0)) * 1.35 + 14) * (k === 2 ? 0.66 : 1)) : cls === Surface.Paint || cls === Surface.Kerb ? real : 255;
     }
   }
   const g = new THREE.BufferGeometry();

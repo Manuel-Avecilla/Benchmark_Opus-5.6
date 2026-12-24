@@ -54,7 +54,8 @@ def apply(items):
             # el punto es el centroide: en los edificios en U puede caer en el patio
             near = min((items[i] for i in tree.query(p.buffer(60))), key=lambda b: b["geom"].centroid.distance(p) - (5 if b["geom"].area > 400 else 0))
             if near["geom"].centroid.distance(p) > 8:
-                print("aviso: ningún edificio en", x, z)
+                c = near["geom"].centroid
+                print("aviso: ningún edificio en", x, z, "; el más próximo está en", round(c.x - OX), round(OZ - c.y))
                 continue
             near["look"] = rule["look"]
             near["kind"] = rule.get("kind", 1)

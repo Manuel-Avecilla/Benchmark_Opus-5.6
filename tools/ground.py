@@ -4,6 +4,7 @@ import shapely
 from PIL import Image, ImageDraw
 from shapely.geometry import box
 
+import details
 import landmarks
 import parking
 import street
@@ -48,7 +49,7 @@ def surfaces(osm, roads, paths, rails, items, bands):
     asphalt = u(lane + lots)
     # se rellenan las rendijas entre calzadas casi pegadas
     asphalt = asphalt.buffer(0.8, quad_segs=2).buffer(-0.8, quad_segs=2)
-    island = medians(roads)
+    island = medians(roads).difference(details.soft())
     asphalt = asphalt.difference(island)
     # ante una fachada siempre queda acera: el asfalto solo pasa de ahí por el carril imprescindible
     walls = u([b["geom"] for b in items]).buffer(WALK, join_style="mitre")
@@ -61,7 +62,7 @@ def surfaces(osm, roads, paths, rails, items, bands):
              if not r["cls"].startswith("motorway") and not r["aisle"]]
     urban += [g.buffer(1.8, join_style="mitre") for g in lots + parking.lots(osm, False)]
     urban.append(island)
-    field = u(parking.lots(osm, False))
+    field = u([*parking.lots(osm, False), details.soft()])
 
     def ways(*cls):
         return u([p["line"].buffer(p["w"] / 2, quad_segs=3) for p in paths if p["cls"] in cls and not p["area"]])
@@ -80,8 +81,8 @@ def surfaces(osm, roads, paths, rails, items, bands):
         (SIDEWALK, u(urban).difference(field).simplify(0.15)),
         (PITCH, area(lambda t: t.get("leisure") == "pitch")),
         (PLAZA, u([plaza, ways("footway", "pedestrian", "steps")])),
-        (TRACK, u([ways("track", "path"), dirt, *parking.lots(osm, False)])),
-        (GRASS, area(lambda t: t.get("leisure") in ("park", "garden", "golf_course") or t.get("landuse") == "grass" or t.get("natural") in ("grassland", "scrub")).union(lawn)),
+        (TRACK, u([ways("track", "path"), dirt, details.zone("dirt"), *parking.lots(osm, False)])),
+        (GRASS, area(lambda t: t.get("leisure") in ("park", "garden", "golf_course") or t.get("landuse") == "grass" or t.get("natural") in ("grassland", "scrub")).union(lawn).union(details.zone("lawn"))),
     ]
     used, out = shapely.Polygon(), {}
     for cls, geom in layers:
@@ -145,7 +146,7 @@ def pitch_colors(osm, image):
     return shapely.STRtree(geoms), color.clip(0, 255).astype(np.uint8)
 
 
-def sector_mesh(ix, iy, classes, paint, terrain, tint, pitches):
+def sector_mesh(ix, iy, classes, paint, terrain, tint, pitches, corner):
     """Vértices (x, y, z, clase) y color de un sector de 200 m. x, z relativos a su esquina noroeste."""
     e0, n1 = E0 + ix * SECTOR, N1 - iy * SECTOR
     zone = box(e0, n1 - SECTOR, e0 + SECTOR, n1)
@@ -175,16 +176,22 @@ def sector_mesh(ix, iy, classes, paint, terrain, tint, pitches):
     y = terrain.height(pts[:, 0], pts[:, 1]) + np.where((cls == ASPHALT) | (cls == RAIL), 0, RAISE)
     y -= np.where(cls == WATER, 0.25, 0)
 
-    quads = [np.array(q) for q in paint if zone.contains(shapely.Point(q[0]))]
+    # marcas y bordillos: blancos salvo que traigan color
+    quads = [p for p in paint if zone.contains(shapely.Point(p[0][0]))]
+    shade = np.full((0, 3), 255, np.uint8)
     if quads:
-        q = np.array(quads)[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 2)
+        q = np.array([p[0] for p in quads])[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 2)
         pts, cls = np.concatenate([pts, q]), np.concatenate([cls, np.full(len(q), PAINT, np.uint8)])
-        y = np.concatenate([y, terrain.height(q[:, 0], q[:, 1]) + 0.045])
+        y = np.concatenate([y, terrain.height(q[:, 0], q[:, 1]) + np.repeat([p[2] for p in quads], 6)])
+        shade = np.repeat(np.array([p[1] for p in quads], np.uint8), 6, 0)
     kp, ky = kerbs(classes[ASPHALT], zone, terrain)
     if len(kp):
         pts, y = np.concatenate([pts, kp]), np.concatenate([y, ky])
         cls = np.concatenate([cls, np.full(len(kp), KERB, np.uint8)])
+        yellow = np.repeat(shapely.contains_xy(corner, kp.reshape(-1, 6, 2)[:, :2].mean(1)), 6)
+        shade = np.concatenate([shade, np.where(yellow[:, None], details.YELLOW, details.WHITE).astype(np.uint8)])
     color = tint(pts[:, 0], pts[:, 1])
+    color[len(color) - len(shade):] = shade
     play = np.nonzero(cls == PITCH)[0]
     if len(play):
         # por triángulo, para que el color no se mezcle entre pistas vecinas

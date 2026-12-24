@@ -14,6 +14,10 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
   };
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
   const disc = (r: number, y: number, z: number, hex: number) => paint(new THREE.CylinderGeometry(r, r, 0.04, 12).rotateX(Math.PI / 2).translate(0, y, z), hex);
+  /** Contenedor de carga lateral: tapa a dos aguas y barras de acero a los lados. */
+  const skip = (body: number, lid: number) => [box(1.9, 1.25, 1.2, 0, 0.74, 0, body), box(1.98, 0.1, 1.28, 0, 1.4, 0, lid), paint(new THREE.CylinderGeometry(0.7, 0.7, 1.94, 4, 1).rotateZ(Math.PI / 2).rotateX(Math.PI / 4).scale(1, 0.62, 0.9).translate(0, 1.4, 0), lid),
+    ...[-1, 1].flatMap((s) => [box(0.05, 1.1, 0.1, s * 1.02, 0.95, 0.3, 0xb4b8ba), box(0.05, 0.1, 0.7, s * 1.02, 1.45, 0, 0xb4b8ba)]), box(1.1, 0.16, 0.04, 0, 1.2, -0.62, 0x1a1a1a), box(1.7, 0.14, 1, 0, 0.07, 0, 0x26282a)];
+  const cone = (r0: number, r1: number, h: number, y: number, n: number, hex: number, x = 0, z = 0) => paint(new THREE.CylinderGeometry(r0, r1, h, n).translate(x, y, z), hex);
   const MODELS: Record<string, () => THREE.BufferGeometry[]> = {
     bus: () => [box(3.6, 0.1, 1.4, 0, 2.5, 0, 0x2f6b4f), box(3.6, 2.2, 0.06, 0, 1.3, 0.65, 0x9fb8c0), box(0.08, 2.5, 0.08, -1.7, 1.25, -0.5, 0x333333), box(0.08, 2.5, 0.08, 1.7, 1.25, -0.5, 0x333333), box(2.4, 0.08, 0.4, 0, 0.5, 0.35, 0x8a5a33)],
     semaforo: () => [box(0.12, 3, 0.12, 0, 1.5, 0, 0x2b2b2b), box(0.32, 0.95, 0.28, 0, 3.2, 0, 0x1a1a1a), box(0.2, 0.2, 0.32, 0, 3.5, 0, 0xc22f22), box(0.2, 0.2, 0.32, 0, 3.2, 0, 0xc79a22), box(0.2, 0.2, 0.32, 0, 2.9, 0, 0x2fa04a)],
@@ -22,7 +26,7 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
     fuente: () => [box(0.35, 0.95, 0.35, 0, 0.47, 0, 0x3c5a48), box(0.5, 0.08, 0.5, 0, 0.95, 0, 0x8a8f8c), box(0.6, 0.06, 0.6, 0, 0.03, 0, 0x9a948a)],
     hidrante: () => [box(0.24, 0.7, 0.24, 0, 0.35, 0, 0xb3261e), box(0.42, 0.14, 0.14, 0, 0.5, 0, 0xb3261e), box(0.2, 0.1, 0.2, 0, 0.75, 0, 0xd8d3c8)],
     aparcabicis: () => [-1.2, -0.4, 0.4, 1.2].flatMap((x) => [box(0.05, 0.8, 0.05, x, 0.4, -0.35, 0x9aa0a2), box(0.05, 0.8, 0.05, x, 0.4, 0.35, 0x9aa0a2), box(0.05, 0.05, 0.75, x, 0.8, 0, 0x9aa0a2)]),
-    contenedor: () => [box(1.7, 1.15, 1, 0, 0.72, 0, 0x3f5f45), box(1.76, 0.12, 1.06, 0, 1.35, 0, 0x2f4a36), box(0.14, 0.2, 0.9, -0.7, 0.1, 0, 0x222222), box(0.14, 0.2, 0.9, 0.7, 0.1, 0, 0x222222)],
+    contenedor: () => skip(0x4d9a3c, 0x3f8431),
     banco: () => [box(1.7, 0.06, 0.42, 0, 0.45, 0, 0x7a5236), box(1.7, 0.32, 0.05, 0, 0.72, 0.22, 0x7a5236), box(0.07, 0.45, 0.42, -0.7, 0.22, 0, 0x2b2b2b), box(0.07, 0.45, 0.42, 0.7, 0.22, 0, 0x2b2b2b)],
     juegos: () => [
       // columpio y tobogán
@@ -36,9 +40,20 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
     bolardo: () => [paint(new THREE.CylinderGeometry(0.06, 0.07, 0.85, 6).translate(0, 0.42, 0), 0x2f3a36), paint(new THREE.CylinderGeometry(0.065, 0.065, 0.06, 6).translate(0, 0.74, 0), 0xd9d9d2)],
     armario: () => [box(0.9, 1.25, 0.38, 0, 0.7, 0, 0xb9bbb4), box(0.94, 0.08, 0.42, 0, 1.34, 0, 0x9da09a), box(0.02, 1.05, 0.4, 0, 0.7, 0, 0x8a8d87), box(0.96, 0.12, 0.44, 0, 0.06, 0, 0x85837c)],
     buzon: () => [box(0.52, 0.85, 0.42, 0, 0.88, 0, 0xe3b51f), paint(new THREE.CylinderGeometry(0.21, 0.21, 0.52, 8, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(-Math.PI / 2).translate(0, 1.3, 0), 0xe3b51f), box(0.36, 0.05, 0.02, 0, 1.18, -0.215, 0x2a2a2a), box(0.4, 0.46, 0.34, 0, 0.23, 0, 0x6d6a62)],
-    vidrio: () => [paint(new THREE.CylinderGeometry(0.62, 0.66, 1.3, 10).translate(0, 0.68, 0), 0x2f7a48), paint(new THREE.SphereGeometry(0.62, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.32, 0), 0x3a8d55), box(0.3, 0.3, 0.1, 0, 1.45, -0.5, 0x1c1c1c)],
-    papel: () => [box(1.7, 1.2, 1, 0, 0.72, 0, 0x2d5fa0), box(1.76, 0.12, 1.06, 0, 1.38, 0, 0x224a7e), box(0.9, 0.14, 0.04, 0, 1.1, -0.51, 0x1a1a1a)],
-    envases: () => [box(1.7, 1.2, 1, 0, 0.72, 0, 0xd8b22a), box(1.76, 0.12, 1.06, 0, 1.38, 0, 0xb18f1b), box(0.9, 0.14, 0.04, 0, 1.1, -0.51, 0x1a1a1a)],
+    // iglú
+    vidrio: () => [cone(0.86, 0.78, 0.9, 0.55, 12, 0x2f7f49), paint(new THREE.SphereGeometry(0.86, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.02, 1).translate(0, 1, 0), 0x379155), cone(0.62, 0.62, 0.12, 0.06, 10, 0x25282a), cone(0.1, 0.14, 0.2, 1.93, 6, 0xb4b8ba), ...[0, 1, 2, 3].map((k) => paint(new THREE.BoxGeometry(0.3, 0.26, 0.12).translate(0, 1.35, -0.76).rotateY((k * Math.PI) / 2), 0x1c1c1c))],
+    ropa: () => [box(1.15, 1.95, 1.05, 0, 1, 0, 0x57b33a), box(1.19, 0.1, 1.09, 0, 2, 0, 0x3f8a2a), box(0.75, 0.42, 0.06, 0, 1.55, -0.54, 0xb4b8ba), box(0.8, 0.5, 0.03, 0, 0.8, -0.535, 0xf0efe8)],
+    // hito flexible, separador de carril y media esfera
+    hito: () => [cone(0.09, 0.1, 0.75, 0.38, 8, 0x2a62b5), cone(0.105, 0.105, 0.09, 0.6, 8, 0xeef0f0), cone(0.105, 0.105, 0.09, 0.42, 8, 0xeef0f0), cone(0.16, 0.18, 0.04, 0.02, 8, 0x2a62b5)],
+    separador: () => [paint(new THREE.CylinderGeometry(0.1, 0.27, 0.16, 4, 1).rotateY(Math.PI / 4).scale(4.6, 1, 0.9).translate(0, 0.08, 0), 0x2f6cc4)],
+    media_esfera: () => [paint(new THREE.SphereGeometry(0.24, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), 0xe9e7e0)],
+    // puerta de parque: tres pilares blancos con remate piramidal y dos hojas abiertas hacia dentro
+    portada: () => [...[-3.4, 0, 3.4].flatMap((x) => [box(0.75, 2.9, 0.75, x, 1.45, 0, 0xf2f0ea), box(0.95, 0.14, 0.95, x, 2.95, 0, 0xe2ded4), paint(new THREE.CylinderGeometry(0, 0.6, 0.5, 4).rotateY(Math.PI / 4).translate(x, 3.27, 0), 0xf2f0ea)]),
+      ...[-2.9, -0.5, 0.5, 2.9].flatMap((x) => [...[0, 1, 2, 3, 4, 5].map((k) => box(0.04, 2, 0.04, x, 1.1, 0.5 + k * 0.24, 0x23302b)), box(0.05, 0.06, 1.35, x, 0.2, 1.05, 0x23302b), box(0.05, 0.06, 1.35, x, 2.05, 1.05, 0x23302b)]),
+      ...[-5.6, 5.6].map((x) => box(3.6, 0.75, 0.3, x, 0.37, 0, 0xc9834f))],
+    surtidor: () => [box(3.6, 0.16, 1.1, 0, 0.08, 0, 0xc9c6bd), box(0.95, 1.75, 0.5, 0, 1.03, 0, 0xf0efec), box(0.97, 0.3, 0.52, 0, 1.75, 0, 0xd8532c), box(0.55, 0.32, 0.54, 0, 1.35, 0, 0x26333d), ...[-0.55, 0.55].map((x) => box(0.1, 0.4, 0.2, x, 1, 0, 0x222222)), ...[-1.55, 1.55].map((x) => cone(0.08, 0.08, 0.95, 0.55, 6, 0xd8532c, x))],
+    papel: () => skip(0x2f66ad, 0x26548f),
+    envases: () => skip(0xe0ba2c, 0xc4a022),
     macetero: () => [paint(new THREE.CylinderGeometry(0.55, 0.42, 0.6, 8).translate(0, 0.3, 0), 0xb8ab97), paint(new THREE.IcosahedronGeometry(0.5, 0).translate(0, 0.86, 0), 0x47703c), box(0.12, 0.12, 0.12, 0.3, 1.1, -0.2, 0xd2445a), box(0.12, 0.12, 0.12, -0.25, 1.15, 0.15, 0xd2445a), box(0.12, 0.12, 0.12, 0.05, 1.05, -0.4, 0xe9b0c0)],
     // mesa con sombrilla y cuatro sillas
     terraza: () => [paint(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 10).translate(0, 0.74, 0), 0xd9d7cf), paint(new THREE.CylinderGeometry(0.035, 0.035, 2.4, 5).translate(0, 1.2, 0), 0xb9b9b4), paint(new THREE.ConeGeometry(1.45, 0.5, 8).translate(0, 2.45, 0), 0xe6dcc4), paint(new THREE.CylinderGeometry(0.26, 0.3, 0.1, 8).translate(0, 0.05, 0), 0x55524c),
@@ -67,24 +82,27 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
   };
   for (const kind of ["bus", "semaforo", "stop", "ceda"])
     place(kind, info.props.filter((p) => p[0] === kind).map((p) => beside(p[1] / 10, p[2] / 10, kind === "bus" ? 1.3 : 0.5)));
-  for (const kind of ["fuente", "hidrante", "aparcabicis", "contenedor", "banco", "juegos"])
+  for (const kind of ["fuente", "hidrante", "aparcabicis", "contenedor", "papel", "envases", "banco", "juegos", "hito", "separador", "media_esfera", "portada", "surtidor", "terraza"])
     place(kind, info.extras.filter((p) => p[0] === kind).map((p) => [p[1] / 10, p[2] / 10, p[3]]));
+  // lo que no se puede atravesar: tramos a lo largo del modelo [desde, hasta]
+  const SOLID: Record<string, [number, number][]> = { portada: [[-7.4, -3], [-0.4, 0.4], [3, 7.4]], surtidor: [[-1.8, 1.8]], contenedor: [[-1, 1]], papel: [[-1, 1]], envases: [[-1, 1]] };
+  for (const [kind, x, z, a] of info.extras) for (const [s, e] of SOLID[kind] ?? []) walls.add(x / 10 + Math.cos(a) * s, z / 10 - Math.sin(a) * s, x / 10 + Math.cos(a) * e, z / 10 - Math.sin(a) * e);
   // contenedores inventados, en la banda de aparcamiento de algunas calles
-  const bins: Spot[] = [], paper: Spot[] = [], cans: Spot[] = [], glass: Spot[] = [];
+  const bins: Spot[] = [], paper: Spot[] = [], cans: Spot[] = [], glass: Spot[] = [], clothes: Spot[] = [];
   for (const e of streets.edges) {
     if (!/residential|unclassified/.test(e.c) || e.w < 5.6 || e.len < 70 || e.id % 3) continue;
     // en una de cada dos, isla completa de reciclaje
-    const set = e.id % 2 ? [bins, bins] : [bins, paper, cans, glass];
+    const set = e.id % 2 ? [bins, bins] : [bins, paper, cans, glass, clothes];
     for (const [n, list] of set.entries()) {
-      const o = n * 1.95;
+      const o = n * 2.2;
       const p = streets.at(e, e.len * 0.35 + o, e.w / 2 - 0.75);
       if (!streets.inside(p.x, p.z)) continue;
       list.push([p.x, p.z, p.a + Math.PI / 2]);
-      const dx = Math.sin(p.a) * 0.85, dz = Math.cos(p.a) * 0.85;
+      const dx = Math.sin(p.a), dz = Math.cos(p.a);
       walls.add(p.x - dx, p.z - dz, p.x + dx, p.z + dz, -999, 999);
     }
   }
-  place("contenedor", bins); place("papel", paper); place("envases", cans); place("vidrio", glass);
+  place("contenedor", bins); place("papel", paper); place("envases", cans); place("vidrio", glass); place("ropa", clothes);
   const clear = (x: number, z: number) => terrain.surface(x, z) === Surface.Sidewalk && streets.inside(x, z) && terrain.deck(x, z) === -Infinity;
   // señal en los pasos de cebra de OSM, con bolardos en la esquina de la acera
   const zebra: Spot[] = [], posts: Spot[] = [];

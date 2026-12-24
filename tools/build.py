@@ -11,6 +11,7 @@ from shapely.geometry import Point, Polygon
 
 import buildings as bd
 import decks
+import details
 import landmarks
 import looks
 import sites
@@ -52,7 +53,7 @@ def street_job():
 def sector_job(key):
     ix, iy = key
     s = STATE
-    pos, cls, col = gd.sector_mesh(ix, iy, s["classes"], s["paint"], s["terrain"], s["tint"], s["pitches"])
+    pos, cls, col = gd.sector_mesh(ix, iy, s["classes"], s["paint"], s["terrain"], s["tint"], s["pitches"], s["corner"])
     verts = np.zeros(len(pos), dtype=[("p", "<i2", 3), ("k", "<i2"), ("c", "u1", 4)])
     verts["p"] = np.round(pos * 100)
     verts["k"] = cls
@@ -79,6 +80,9 @@ def signs(osm, places, items, playable):
             found.append((b["name"], c.x, c.y, "edificio", 2))
     for p in places:
         if p["name"] and p["conf"] > 0.9:
+            if p["name"] in details.DATA["signs"]:
+                x, z = details.DATA["signs"][p["name"]]
+                p = {**p, "x": x + OX, "y": OZ - z}
             found.append((p["name"], p["x"], p["y"], p["cat"], 0))
     tree = shapely.STRtree([b["geom"].exterior for b in items])
     out, seen = [], []
@@ -159,6 +163,8 @@ def main():
     extra = np.concatenate([looks.planted(raster), street.planting(classes, image, np.column_stack([te, tn]), road)])
     te, tn, tr, species = (np.concatenate([a, extra[:, k]]) for k, a in enumerate((te, tn, tr, species)))
 
+    te, tn, tr, species = details.trees(te, tn, tr, species)
+
     clear = shapely.unary_union([shapely.LineString(sites.utm(w)).buffer(3) for w in decks.FOOTBRIDGE["ways"] + [decks.FOOTBRIDGE["deck"]]] + [b["geom"].buffer(0.5) for b in aerial])
     keep = ~shapely.contains_xy(clear, te, tn)
     te, tn, tr, species = (a[keep] for a in (te, tn, tr, species))
@@ -170,8 +176,11 @@ def main():
     for p in pieces:
         x, z = p["r"][0][0] / 10 + OX - E0, p["r"][0][1] / 10 + N1 - OZ
         by_sector.setdefault((int(x // gd.SECTOR), int(z // gd.SECTOR)), []).append(p)
-    STATE.update(classes=classes, terrain=terrain, tint=tint, paving=np.array([sum(map(ord, r["name"])) * 13 % 251 for r in road]), pitches=gd.pitch_colors(osm, image), by_sector=by_sector,
-                 paint=rd.markings(road, osm, classes[gd.ASPHALT]) + parking.lines(slots), road_tree=shapely.STRtree([r["line"] for r in road]))
+    corner = details.corners(road, osm)
+    shapely.prepare(corner)
+    white = [(q, details.WHITE, details.FLAT) for q in rd.markings(road, osm, classes[gd.ASPHALT]) + parking.lines(slots)]
+    STATE.update(classes=classes, terrain=terrain, tint=tint, corner=corner, paving=np.array([sum(map(ord, r["name"])) * 13 % 251 for r in road]), pitches=gd.pitch_colors(osm, image), by_sector=by_sector,
+                 paint=white + details.paint(road, paths, osm, classes, corner), road_tree=shapely.STRtree([r["line"] for r in road]))
     keys = [(i, j) for i in range((E1 - E0) // gd.SECTOR) for j in range((N1 - N0) // gd.SECTOR)]
     with ProcessPoolExecutor() as pool:  # fork: los procesos heredan STATE
         sectors = list(pool.map(sector_job, keys, chunksize=4))
@@ -195,7 +204,7 @@ def main():
     save("cars.bin", cars.tobytes())
     save("world.bin", {
         "origin": [OX, OZ], "west": E0 - OX, "north": OZ - N1, "size": [E1 - E0, N1 - N0], "cell": terrain.CELL, "sector": gd.SECTOR,
-        "fences": fences, "extras": extras, "landmarks": special, "decks": decks.build(osm, road, terrain) + foot, "rails": rails, "pylons": [p for p in pylons if len(p) > 2], "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
+        "fences": fences, "extras": extras, **details.extras(terrain), "landmarks": special, "decks": decks.build(osm, road, terrain) + foot, "rails": rails, "pylons": [p for p in pylons if len(p) > 2], "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
         "signs": signs(osm, overture_places(), items, playable), "sectors": sectors,
         "parks": [[t["name"], *local(*g.centroid.coords[0])] for g, t in osm.areas(lambda t: "name" in t and (t.get("leisure") == "park" or t.get("place") == "square"))],
     })

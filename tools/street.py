@@ -17,13 +17,14 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import linemerge
 
 from buildings import BLOCK, HOUSE
+import details
 import ortho
 from parking import bridge
 from config import OX, OZ
 
 ASPHALT, SIDEWALK, GRASS, PLAZA, PITCH, WATER, TRACK, CYCLE, RAILWAY, BASE = 1, 2, 3, 4, 5, 6, 7, 8, 9, 0
 
-MESH, RAIL, FRONT, PLAY, WALL, HEDGE, GUARD = range(7)
+MESH, RAIL, FRONT, PLAY, WALL, HEDGE, GUARD, SCREEN, CLEAR, GREEN, STONE, LOW = range(12)
 u = shapely.unary_union
 
 
@@ -272,10 +273,11 @@ def build(osm, classes, items, playable, pools, rails, roads, image):
     add(RAIL, private([k for p in estates for g in lines(p.exterior) for k in gates(g, 20, 1)]), least=2)
     # traseras y laterales de casas en hilera hacia la acera, donde quedó sin cerrar
     add(WALL, private(fronts(classes, rows, Near(solid, paths, classes[GRASS], classes[PITCH]).parts)), least=2)
+    found = details.fences(found)
     fences = [[k, [round(v * 10) for e, n in g.coords for v in (e - OX, OZ - n)]] for k, g in found]
-    names = ("malla", "reja de recinto", "murete de jardín", "valla de juegos", "tapia", "seto", "quitamiedos")
+    names = ("malla", "reja de recinto", "murete de jardín", "valla de juegos", "tapia", "seto", "quitamiedos", "pantalla", "pantalla transparente", "verja sobre ladrillo", "malla sobre muro", "malla baja")
     print("cerramientos (m):", {names[k]: round(sum(g.length for j, g in found if j == k)) for k in range(len(names))})
-    return fences, props(osm, classes, playable, solid, shapely.STRtree([g for _, g in found]))
+    return fences, props(osm, classes, playable, solid, shapely.STRtree([g for _, g in found])) + details.spots(classes)
 
 
 def props(osm, classes, playable, solid, fences):

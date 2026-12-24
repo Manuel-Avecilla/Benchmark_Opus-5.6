@@ -227,6 +227,18 @@ result.entrance = await page.evaluate(() => {
   const s = g.world.info.landmarks.letters[0];
   return { buttons: buttons.length, toSign: Math.hypot(g.player.x - (s.a[0] + s.b[0]) / 2, g.player.z - (s.a[1] + s.b[1]) / 2), surface: g.world.terrain.surface(g.player.x, g.player.z) };
 });
+// lo colocado a partir de capturas: mobiliario presente, pantallas acústicas que cierran el paso y letras
+result.details = await page.evaluate(() => {
+  const { world } = window.game, names = new Set(), screens = world.info.fences.filter(([k]) => k === 7 || k === 8);
+  world.group.traverse((o) => o.name && names.add(o.name));
+  let open = 0;
+  for (const [, p] of screens) for (let i = 0; i + 3 < p.length; i += 2) {
+    const x = (p[i] + p[i + 2]) / 20, z = (p[i + 1] + p[i + 3]) / 20, dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l = Math.hypot(dx, dz);
+    const y = world.terrain.bare(x, z) + 0.5;
+    if (world.walls.shot(x - (dz / l) * 2, y, z + (dx / l) * 2, x + (dz / l) * 2, y, z - (dx / l) * 2) === 1) open++;
+  }
+  return { missing: ["hito", "separador", "media_esfera", "portada", "surtidor", "vidrio", "ropa"].filter((n) => !names.has(n)), screens: screens.length, open, words: world.info.words.length };
+});
 result.ui = await page.evaluate(() => ({
   fonts: ["400 20px 'Bowlby One'", "600 20px 'Barlow Condensed'"].every((f) => document.fonts.check(f)),
   emoji: /\p{Extended_Pictographic}/u.test(document.body.innerText + [...document.querySelectorAll(".panel")].map((e) => e.textContent).join("").replace("©", "")),
@@ -243,6 +255,7 @@ const checks = {
   "letra propia, iconos y sin emojis": result.ui.fonts && !result.ui.emoji && result.ui.icons === 0,
   "abolla el lado golpeado": result.dents.every((d) => d > 0.2), "sale humo": result.puffs > 2,
   "aparcamientos llenos": result.parkedCars > 3000 && result.woken > 8 && result.dormant === 0 && result.inPlace < 0.1 && result.asleep,
+  "detalles de las capturas": !result.details.missing.length && result.details.screens > 5 && result.details.open === 0 && result.details.words > 3,
   "las vallas frenan": result.fences > 50 && result.leaks === 0,
   "luces solo de noche": result.lights.noon === 0 && result.lights.night > 3, "pasa el tiempo": result.clock === "00:30",
   "descampados con hierba y sin muros": result.scrub > 200 && result.wildFence < 5, "vecinos distintos": result.looks > result.people * 0.9,

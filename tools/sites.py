@@ -53,6 +53,9 @@ def expand(items):
         own = []
         for n, part in enumerate(s["parts"]):
             free = s.get("trace") or part.get("free")
+            if part.get("void"):  # suelo libre que la fuente da por edificado
+                rest = rest.difference(outline(part))
+                continue
             shape = outline(part) if "r" in part or "line" in part else rest
             geoms = solid(shape if free else shape.intersection(rest))
             if not geoms:

@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { random } from "../core/math";
-import type { Letters, Sign, Terrain } from "./data";
+import type { Sign, Terrain } from "./data";
 import { Surface } from "./data";
-import type { Walls } from "./collision";
 import { glowMaterial, glowQuad, joinGlow } from "./lights";
 import type { StreetMap } from "./streets";
 
@@ -21,9 +20,9 @@ export function chunks<T>(items: T[], at: (t: T) => [number, number]) {
 
 /**
  * Especies en el orden de tools/street.py: frondoso, naranjo, pino, palmera, olivo, jacaranda, plátano de sombra, ciprés,
- * arbolito con tutor, melia, adelfa, arbusto, lavanda y ciruelo rojo. Ancho por metro de copa, y alto: base y por metro de copa.
+ * arbolito con tutor, melia, adelfa, arbusto, lavanda, ciruelo rojo y palmera de abanico. Ancho por metro de copa, y alto: base y por metro de copa.
  */
-const SIZES = [[1.25, 2.4, 1.35], [1.25, 1.6, 0.95], [1.2, 3.6, 1.6], [1.2, 4.2, 1.2], [1.25, 1.3, 1], [1.25, 2.8, 1.35], [1.25, 3.2, 1.6], [1.9, 3.4, 1.6], [1.1, 2.2, 0.6], [1.25, 2.4, 1.2], [1.2, 0.5, 1.1], [1.2, 0.3, 0.9], [1.2, 0.15, 0.9], [1.25, 1.8, 1]];
+const SIZES = [[1.25, 2.4, 1.35], [1.25, 1.6, 0.95], [1.2, 3.6, 1.6], [1.2, 4.2, 1.2], [1.25, 1.3, 1], [1.25, 2.8, 1.35], [1.25, 3.2, 1.6], [1.9, 3.4, 1.6], [1.1, 2.2, 0.6], [1.25, 2.4, 1.2], [1.2, 0.5, 1.1], [1.2, 0.3, 0.9], [1.2, 0.15, 0.9], [1.25, 1.8, 1], [1.5, 6.4, 1]];
 const SPECIES = SIZES.length, FIRST_BUSH = 10, LAST_BUSH = 12;
 function treeTexture() {
   const c = document.createElement("canvas");
@@ -66,6 +65,15 @@ function treeTexture() {
   crown(11, 82, 54, 44, 460, 9, [0.75, 1.18, 0.48]);
   for (let i = 0; i < 150; i++) { const x = 64 + (rnd() - 0.5) * 100, y = 40 + rnd() * 40 + Math.abs(x - 64) * 0.5, v = 80 + rnd() * 40; g.fillStyle = `rgb(${v * 0.85 | 0},${v | 0},${v * 0.72 | 0})`; g.fillRect(1536 + x, y, 3, 128 - y); g.fillStyle = i % 2 ? "#7e6cae" : "#9a88c4"; g.fillRect(1536 + x - 1, y - 8, 5, 12); }
   trunk(13, 61, 6, 78, "#4a352c"); crown(13, 50, 44, 40, 420, 9, [1.2, 0.62, 0.72]);
+  // palmera de abanico: penacho redondo y falda de hojas secas
+  trunk(14, 59, 10, 48, "#8a7862"); for (let y = 66; y < 128; y += 5) { g.fillStyle = "#6f5f4c"; g.fillRect(1792 + 59, y, 10, 1); }
+  for (let i = 0; i < 260; i++) { const y = 40 + rnd() * 30, w = 17 - (y - 40) * 0.3, x = (rnd() - 0.5) * 2 * w, v = 110 + rnd() * 60; g.fillStyle = `rgb(${v | 0},${v * 0.8 | 0},${v * 0.52 | 0})`; g.fillRect(1792 + 64 + x, y, 2, 7); }
+  for (let i = 0; i < 17; i++) {
+    // cada hoja es un abanico al final de su peciolo
+    const a = Math.PI * (0.9 + (i / 16) * 1.2), far = i % 2 ? 30 : 21, x = 64 + Math.cos(a) * far, y = 40 + Math.sin(a) * far * 0.85;
+    branch(14, 64, 42, x, y, 2, "#7f8a52");
+    for (let k = -4; k <= 4; k++) { const b = a + k * 0.3; branch(14, x, y, x + Math.cos(b) * 15, y + Math.sin(b) * 14 + Math.abs(k) * 0.8, 2, ["#4c6a35", "#658245", "#7d9a56"][(i + k + 9) % 3]); }
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -225,30 +233,6 @@ export function merge(parts: THREE.BufferGeometry[]) {
 const SIGN_COLORS = [["#1f5f3f", "#fff"], ["#8e2420", "#ffe9b8"], ["#f0e6cc", "#3b2413"], ["#1d3f6e", "#fff"], ["#e0a024", "#2a1a08"], ["#2b2b2b", "#f4d35e"]];
 
 /** Rótulos con el nombre real y diseño propio, sin logotipos. */
-/** Muros de entrada con el nombre del barrio en letras. */
-export function letterWalls(list: Letters[], walls: Walls) {
-  const c = document.createElement("canvas");
-  c.width = 512; c.height = 128;
-  const g = c.getContext("2d")!;
-  g.fillStyle = "#d9a08a"; g.fillRect(0, 0, 512, 128);
-  g.fillStyle = "#1c1816"; g.font = '900 76px Rockwell, "Roboto Slab", Georgia, serif'; g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillText(list[0]?.t ?? "", 256, 60, 470);
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  const front = new THREE.MeshLambertMaterial({ map }), plain = new THREE.MeshLambertMaterial({ color: "#d9a08a" }), group = new THREE.Group();
-  for (const s of list) {
-    const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], len = Math.hypot(dx, dz);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, s.h + 0.6, 0.6), [plain, plain, plain, plain, front, plain]);
-    mesh.position.set((s.a[0] + s.b[0]) / 2, s.y + s.h / 2 - 0.3, (s.a[1] + s.b[1]) / 2);
-    mesh.rotation.y = Math.atan2(-dz, dx);
-    mesh.castShadow = mesh.receiveShadow = true;
-    walls.add(s.a[0], s.a[1], s.b[0], s.b[1]);
-    group.add(mesh);
-  }
-  return group;
-}
-
 export function signs(list: Sign[], terrain: Terrain) {
   const W = 256, H = 40, COLS = 8, rows = Math.ceil(list.length / COLS);
   const c = document.createElement("canvas");

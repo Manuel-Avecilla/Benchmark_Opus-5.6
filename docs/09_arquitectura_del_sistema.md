@@ -34,12 +34,13 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 | `actors/shape.ts`, `cars.ts`, `bikes.ts` | Modelos de vehículos generados por código, de cerca y de lejos |
 | `actors/weapons.ts`, `combat.ts` | Ficha y modelo de cada arma; disparos, proyectiles, incendios y explosiones |
 | `actors/effects.ts`, `smoke.ts` | Fuego, chispas, restos, marcas y humo |
+| `world/lettering.ts` | Carteles de entrada, letras sobre fachada y murales |
 | `ui/wheel.ts` | Rueda de armas |
 | `actors/fleet.ts` | Dibujo de vehículos: detalle, cristales, lejanos y ruedas |
 | `game.ts`, `main.ts` | Bucle, cámara y HUD; arranque y menús |
 | `ui/intro.ts` | Pantalla de carga con láminas y música en bucle |
 
-**Tubería (`tools/`):** `fetch.py` descarga, `build.py` genera, `verify.py` comprueba. Las correcciones manuales van en `overrides.json`.
+**Tubería (`tools/`):** `fetch.py` descarga, `build.py` genera, `verify.py` comprueba. Las correcciones manuales van en `overrides.json`, y lo anotado a partir de capturas, en `looks.json`, `sites.json` y `details.json` (este último lo aplica `details.py`: bordillos, marcas de color, pantallas, mobiliario y árboles concretos).
 
 La física avanza a pasos fijos de 1/60 s, independientes de los FPS. Todas las texturas y sonidos se generan por código.
 
