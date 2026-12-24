@@ -51,3 +51,5 @@
 | D-047 | Personas en una sola malla con esqueleto propio, con los huesos en una textura | Articulaciones sin huecos y todas las personas en una llamada de dibujo; sin modelos externos | Tomada |
 | D-048 | Marcha calculada desde la pisada: el pie se fija al suelo y la rodilla se resuelve | Los pies no patinan a ninguna velocidad | Tomada |
 | D-049 | Nubes quietas pintadas en carteles sobre la cúpula del cielo | Una llamada de dibujo; petición del usuario | Tomada |
+| D-050 | Un solo punto de partida, junto al cartel de entrada | Petición del usuario; sustituye a los cuatro anteriores | Tomada |
+| D-051 | La música de la intro suena al abrir si el navegador lo permite; si no, con el primer clic o tecla, y sigue en el menú hasta empezar | Los navegadores bloquean el sonido sin interacción y no se puede evitar desde la página | Tomada |

@@ -11,7 +11,9 @@ const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 await page.goto(server.resolvedUrls.local[0]);
-await page.waitForFunction(() => document.querySelector("#starts button:not(:disabled)"), null, { timeout: 60000 });
+await page.waitForSelector("#intro.on");
+const intro = Date.now();
+await page.waitForFunction(() => document.querySelector("#begin:not(:disabled)"), null, { timeout: 60000 });
 
 const result = await page.evaluate(() => {
   const g = window.game, out = {}, key = (c, d) => dispatchEvent(new KeyboardEvent(d ? "keydown" : "keyup", { code: c }));
@@ -147,9 +149,18 @@ const result = await page.evaluate(() => {
   out.offRoad = off.filter((v) => v > 1.5).length;
   return out;
 });
+// la intro dura al menos 30 s y deja un menú con un único comienzo, junto al cartel de entrada
+await page.waitForFunction(() => !document.getElementById("menu").hidden && !document.getElementById("intro"), null, { timeout: 60000 });
+result.intro = (Date.now() - intro) / 1000;
+result.entrance = await page.evaluate(() => {
+  const { game: g } = window, buttons = document.querySelectorAll("#menu button");
+  buttons[0].click(); g.running = false;
+  const s = g.world.info.landmarks.letters[0];
+  return { buttons: buttons.length, toSign: Math.hypot(g.player.x - (s.a[0] + s.b[0]) / 2, g.player.z - (s.a[1] + s.b[1]) / 2), surface: g.world.terrain.surface(g.player.x, g.player.z) };
+});
 console.log(JSON.stringify(result, null, 1), errors);
 const checks = {
-  "sin errores": !errors.length, "camina": result.walked > 5, "no atraviesa muros": result.crossed === 0, "pisa el suelo": result.onGround < 0.3,
+  "sin errores": !errors.length, "intro de 30 segundos": result.intro >= 30, "empieza junto al cartel": result.entrance.buttons === 1 && result.entrance.toSign < 14 && result.entrance.surface !== 0, "camina": result.walked > 5, "no atraviesa muros": result.crossed === 0, "pisa el suelo": result.onGround < 0.3,
   "sube al coche": result.entered, "acelera": result.topSpeed > 8, "no sale del mapa": result.escaped === 0, "baja del coche": result.exited,
   "hay bicicletas": result.bikes > 0, "la bicicleta pedalea": result.easy > 4 && result.hard > result.easy + 1 && result.hard < 11,
   "abolla el lado golpeado": result.dents.every((d) => d > 0.2), "sale humo": result.puffs > 2,

@@ -14,7 +14,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const STEP = 1 / 60;
 const SKY = 0xb9d4e6;
 
-export interface Start { name: string; x: number; z: number }
+/** Con rumbo, el sitio exacto; sin él, la acera de la calle más próxima. */
+export interface Start { x: number; z: number; a?: number }
 
 export class Game {
   readonly player = new Player();
@@ -23,7 +24,7 @@ export class Game {
   car: Vehicle | null = null;
   running = false;
   /** Menú con vuelo sobre el barrio. */
-  private tour = 0;
+  private tour = 0; private unseen = 0;
   private yaw = 0; private pitch = 0.28; private idle = 9; private dist = 5;
   private acc = 0; private scale = 1; private frame = 16; private foot = 0;
   private placeName = ""; private placeTimer = 0; private hintTimer = 0; private locate = 0;
@@ -67,8 +68,11 @@ export class Game {
   }
 
   begin(s: Start) {
-    const n = this.world.streets.nearest(s.x, s.z, 90, (e) => !/motorway|trunk|primary/.test(e.c))!;
-    const p = this.world.streets.at(n.e, n.s, (n.side >= 0 ? 1 : -1) * (n.e.w / 2 + 1.1));
+    let p = { x: s.x, z: s.z, a: s.a ?? 0 };
+    if (s.a === undefined) {
+      const n = this.world.streets.nearest(s.x, s.z, 90, (e) => !/motorway|trunk|primary/.test(e.c))!;
+      p = this.world.streets.at(n.e, n.s, (n.side >= 0 ? 1 : -1) * (n.e.w / 2 + 1.1));
+    }
     this.car = null;
     this.traffic.reset();
     this.player.place(p.x, p.z, p.a, this.world);
@@ -80,8 +84,10 @@ export class Game {
   pause() { this.running = false; this.sound.silence(); }
   get where() { return this.car ?? this.player; }
 
-  /** Avanza y dibuja un fotograma. */
-  tick(dt: number) {
+  /** Avanza y dibuja un fotograma. Tapado por la intro dibuja poco: lo justo para tener todo ya en la gráfica. */
+  tick(dt: number, covered = false) {
+    if (covered && (this.unseen += dt) < 0.7) return;
+    this.unseen = 0;
     const w = this.where;
     if (this.running) {
       this.world.prefer(w.x, w.z);
@@ -100,7 +106,7 @@ export class Game {
       this.focus.set(-150, 40, 0);
     }
     this.draw();
-    this.adapt(dt);
+    if (!covered) this.adapt(dt);
     this.input.endFrame();
   }
 

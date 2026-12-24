@@ -31,6 +31,7 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 | `actors/` | Jugador, personas, vehículos y sus modelos, tráfico |
 | `ui/` | Estilos, radar y mapa |
 | `game.ts`, `main.ts` | Bucle, cámara y HUD; arranque y menús |
+| `ui/intro.ts` | Pantalla de carga con láminas y música en bucle |
 
 **Tubería (`tools/`):** `fetch.py` descarga, `build.py` genera, `verify.py` comprueba. Las correcciones manuales van en `overrides.json`.
 
