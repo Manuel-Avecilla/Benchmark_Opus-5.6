@@ -3,14 +3,10 @@ const wait = (seconds: number) => new Promise<void>((r) => setTimeout(r, seconds
 const file = (name: string) => `${import.meta.env.BASE_URL}intro/${name}`;
 
 const BLACK = 1.5, SHORTEST = 30, SLIDE = 6, FADE = 1.4;
-/** Láminas 1 a 9, las originales; 10 a 19, las de la galería. */
-const ORIGINAL = 9, GALLERY = 10;
-/** Orden de esta visita: abre siempre la primera y después se alternan las dos series, barajadas, porque en 30 s solo caben cinco. */
-function shuffled() {
-  const mix = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ n: from + i, r: Math.random() })).sort((a, b) => a.r - b.r).map((s) => s.n);
-  const old = [1, ...mix(2, ORIGINAL - 1)], own = mix(ORIGINAL + 1, GALLERY);
-  return own.flatMap((n, i) => i < old.length ? [old[i], n] : [n]);
-}
+/** Láminas de `docs/galeria/`; abre la del cartel de Montequinto. */
+const IMAGES = 10, OPENER = 4;
+/** Orden de esta visita: tras la primera, barajadas, porque en 30 s solo caben cinco. */
+const shuffled = () => Array.from({ length: IMAGES }, (_, i) => ({ n: i + 1, r: i + 1 === OPENER ? -1 : Math.random() })).sort((a, b) => a.r - b.r).map((s) => s.n);
 /** Recorridos de cámara sobre las láminas: escala y desplazamiento (%) al empezar y al acabar. */
 const MOVES = [[1.08, 0, 0, 1.2, -2, 1], [1.16, -5, 0, 1.16, 5, 0], [1.2, 2, -2, 1.08, 0, 0], [1.16, 5, 1, 1.16, -5, -1], [1.1, 0, 3, 1.2, 0, -4]];
 

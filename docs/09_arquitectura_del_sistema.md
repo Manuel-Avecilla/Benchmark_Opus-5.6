@@ -42,7 +42,7 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 
 **Tubería (`tools/`):** `fetch.py` descarga, `build.py` genera, `verify.py` comprueba. Las correcciones manuales van en `overrides.json`, y lo anotado a partir de capturas, en `looks.json`, `sites.json` y `details.json` (este último lo aplica `details.py`: bordillos, marcas de color, pantallas, mobiliario y árboles concretos). `aerial.py` lee de la ortofoto piscinas y suelos de patios y parques, y `courts.py` dibuja y amuebla las pistas deportivas.
 
-**Galería (`tools/galeria/`):** `capturar.mjs` abre el juego, posa cada escena de `escenas.ts` y guarda color y profundidad; `entintar.py` lo convierte en lámina (color plano en sepia y trazo de tinta sacado de la profundidad). Resultado en `docs/galeria/`; no se publica con el juego.
+**Galería (`tools/galeria/`):** `capturar.mjs` abre el juego, posa cada escena de `escenas.ts` y guarda color y profundidad; `entintar.py` lo convierte en lámina (color plano en sepia y trazo de tinta sacado de la profundidad). Resultado en `docs/galeria/`; la intro usa una copia en WebP (`public/intro/1` a `10`).
 
 La física avanza a pasos fijos de 1/60 s, independientes de los FPS. Todas las texturas y sonidos se generan por código.
 

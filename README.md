@@ -2,7 +2,21 @@
 
 Montequinto (Dos Hermanas, Sevilla) en 3D y en el navegador, con el aire de los GTA de 2001. El mapa se genera a partir de datos geográficos reales.
 
-![El juego](docs/img/juego.jpg)
+![El protagonista en bici junto al cartel de Montequinto](docs/galeria/04_bici_cartel.jpg)
+
+## Qué hay
+- **El barrio:** calles, edificios, parques, comercios y mobiliario en su sitio, a escala real.
+- **Diecisiete vehículos**, todos conducibles: coches, motos, autobús, camión, bicicleta y patinete, con abolladuras, fuego y explosiones.
+- **Vida en la calle:** tráfico, peatones que pasean, se sientan o sacan al perro, y ciclo de día y noche.
+- **Armas:** ocho, en una rueda de selección.
+- Mundo abierto para explorar, sin misiones. Todo funciona en el navegador, sin servidor ni cuentas.
+
+| | |
+|---|---|
+| ![En moto por la Avenida Montequinto](docs/galeria/03_moto.jpg) | ![Un deportivo ante las torres rojas](docs/galeria/07_deportivo_torres.jpg) |
+| ![Un vecino paseando al perro](docs/galeria/02_paseo_perro.jpg) | ![De noche por la Avenida de los Pinos](docs/galeria/10_noche.jpg) |
+
+Láminas dibujadas a partir de escenas del propio juego; las diez están en [docs/galeria/](docs/galeria/).
 
 ## Jugar en local
 Requiere [Node.js](https://nodejs.org) 22 o posterior y un navegador de escritorio reciente.
@@ -15,10 +29,26 @@ npm run dev
 ```
 Abre la dirección que aparece en la terminal.
 
+## Controles
+| Tecla | Acción |
+|---|---|
+| W A S D | Moverse y conducir |
+| Ratón | Cámara |
+| F | Entrar o salir de un vehículo |
+| Mayús | Correr o pedalear fuerte |
+| Espacio | Saltar o freno de mano |
+| Clic / clic derecho | Disparar o golpear / apuntar |
+| Tab / R | Rueda de armas / recargar |
+| H | Claxon o timbre |
+| T | Adelantar una hora |
+| I | Ver los FPS |
+| Esc | Pausa y mapa |
+
 ## Desarrollo
 - `npm run build`: comprueba tipos y genera `dist/`.
 - `npm test`: prueba automática en Chromium; antes hay que ejecutar `npm run build` y tener Playwright instalado.
 - Regenerar el mapa (opcional, `public/world/` ya está incluido): `pip install -r tools/requirements.txt`, `python3 tools/fetch.py`, `python3 tools/build.py`, `python3 tools/verify.py`.
+- Regenerar las láminas (opcional): `node tools/galeria/capturar.mjs carpeta` y `python3 tools/galeria/entintar.py carpeta docs/galeria`.
 
 La documentación del proyecto está en [docs/](docs/README.md).
 

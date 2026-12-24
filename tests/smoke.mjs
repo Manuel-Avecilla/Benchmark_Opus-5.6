@@ -260,7 +260,7 @@ result.ui = await page.evaluate(() => ({
 }));
 console.log(JSON.stringify(result, null, 1), errors);
 const checks = {
-  "sin errores": !errors.length, "intro de 30 segundos": result.intro >= 30, "láminas alternas en la intro": slides.length > 3 && slides.every(([n, status], i) => status === 200 && (n > 9) === (i % 2 === 1)) && slides[0][0] === 1, "empieza junto al cartel": result.entrance.buttons === 1 && result.entrance.toSign < 14 && result.entrance.surface !== 0, "camina": result.walked > 5, "no atraviesa muros": result.crossed === 0, "pisa el suelo": result.onGround < 0.3,
+  "sin errores": !errors.length, "intro de 30 segundos": result.intro >= 30, "láminas de la intro": slides.length > 3 && slides[0][0] === 4 && slides.every(([, status]) => status === 200) && new Set(slides.map(([n]) => n)).size === slides.length, "empieza junto al cartel": result.entrance.buttons === 1 && result.entrance.toSign < 14 && result.entrance.surface !== 0, "camina": result.walked > 5, "no atraviesa muros": result.crossed === 0, "pisa el suelo": result.onGround < 0.3,
   "sube al coche": result.entered, "acelera": result.topSpeed > 8, "no sale del mapa": result.escaped === 0, "baja del coche": result.exited,
   "hay bicicletas": result.bikes > 0, "la bicicleta pedalea": result.easy > 4 && result.hard > result.easy + 1 && result.hard < 11,
   "todos los vehículos se conducen": Object.keys(result.fleet).length === 17 && result.restored && Object.values(result.fleet).every((v) => v.in && v.out && v.top > Math.min(3, v.limit * 0.2) && v.turn > 0.1 && v.stop < 1),
