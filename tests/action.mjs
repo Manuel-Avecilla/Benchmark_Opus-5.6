@@ -24,6 +24,8 @@ const result = await page.evaluate(async () => {
     for (let t = 0; t < 60 && !r.hurt && !r.held; t += 0.5) { hot(n); g.simulate(0.5); r.cars = Math.max(r.cars, g.traffic.drivers.filter((d) => d.cop).length); r.agents = Math.max(r.agents, g.police.agents().length); if (r.agents && !r.arrived) r.arrived = t; if (g.player.hp < 100) r.hurt = t; if (g.player.busted) r.held = t; }
     return r;
   });
+  // patrullas a la vez en catorce segundos, sin que lo detengan ni lo hieran antes de contarlas
+  out.fleet = [1, 5].map((n) => { start(-193, 18); let most = 0; const cuff = g.foes.onArrest; g.foes.onArrest = () => {}; g.player.safe = 1e9; for (let t = 0; t < 14; t += 0.5) { hot(n); g.simulate(0.5); most = Math.max(most, g.traffic.cars.filter((c) => c.siren).length); } g.foes.onArrest = cuff; g.player.safe = 0; return most; });
   // los delitos suben la búsqueda y, lejos de su vista, se acaba
   start(-193, 18); const crimes = [];
   for (let i = 0; i < 12; i++) { g.police.crime("explosión"); crimes.push(g.police.stars); } out.crimes = crimes;
@@ -146,7 +148,7 @@ const { levels, back } = result;
 const checks = {
   "sin errores": !errors.length,
   "de una a cinco estrellas": levels.every((l, i) => l.stars === i + 1) && result.crimes.at(-1) === 5 && result.crimes.every((s, i, a) => !i || s >= a[i - 1]),
-  "la policía llega y ataca": levels.every((l) => l.cars && l.agents && (l.hurt || l.held)) && levels.slice(3).every((l) => l.hurt), "más estrellas, más patrullas": levels[4].cars > levels[0].cars,
+  "la policía llega y ataca": levels.every((l) => l.cars && l.agents && (l.hurt || l.held)) && levels.slice(3).every((l) => l.hurt), "más estrellas, más patrullas": result.fleet[1] > result.fleet[0],
   "se le puede despistar": result.searching && result.calm,
   "puede morir": result.died, "pantalla de eliminado": result.title === "Eliminado", "vuelve junto a un centro de salud": back.hp === 100 && back.stars === 0 && back.off && back.away < 60,
   "detiene a quien se queda quieto": result.held.busted, "pantalla de detenido": result.held.title === "Detenido", "vuelve junto al punto de policía": result.held.off && result.held.free && !result.held.stars && result.held.away < 60,
