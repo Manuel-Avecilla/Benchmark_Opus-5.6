@@ -1,17 +1,21 @@
 /** Lectura de los ficheros generados por tools/build.py. Posiciones en metros locales: x = este, z = sur. */
 export interface Edge { a: number; b: number; p: number[]; w: number; o: number; c: string; n: string; l: number; u: number }
 export interface Building {
-  r: number[][]; g: number; t: number; f: number; k: number; c: [number, number, number]; s: number; e: number; b?: number; p?: number[]; n?: string;
+  r: number[][]; g: number; t: number; f: number; k: number; c: [number, number, number]; s: number; e: number; b?: number; n?: string;
+  /** Por arista: 1 medianera, 2 fachada a un patio interior. */
+  p?: number[];
   /** Estilo compartido por toda la promoción. */
   y?: number;
   /** Fachada de la promoción (looks.ts) y planta del casetón de cubierta (m). */
   l?: string; x?: number[];
   /** Tejado a cuatro aguas: vértices (x, z en dm; alto sobre el alero en cm) e índices. */
   q?: [number[], number[]];
+  /** Piezas de edificios singulares (tools/sites.json): remates de muro bajo la cubierta [x, z, alto]·2, material de cubierta, color de muro, pretil y pilares [x, z, suelo]. */
+  u?: number[]; m?: string; w?: string; a?: number; o?: number[];
 }
 export interface Sign { /** Fila, para no pisar a otro rótulo. */ u: number; n: string; x: number; z: number; a: number; w: number; c: string; r: number }
 /** Tablero elevado: eje, altura por punto, ancho y tramo de vano abierto (índices). */
-export interface Deck { p: number[]; y: number[]; w: number; o: [number, number] }
+export interface Deck { p: number[]; y: number[]; w: number; o: [number, number]; /** Pasarela peatonal: 1 tablero cubierto, 2 rampa o escalera. */ foot?: number }
 /** Volumen de cubierta de un edificio emblemático: planta en metros, base y alto (0 = solo color). */
 export interface Solid { r: number[]; y: number; h: number; c: [number, number, number]; m: string }
 /** Cuerpo de revolución elíptico: perfil de [escala, altura]. */
@@ -25,6 +29,8 @@ export interface WorldInfo {
   extras: [string, number, number, number][];
   landmarks: { solids: Solid[]; basins: { x: number; z: number; r: number; y: number }[]; rounds: Round[]; letters: Letters[] };
   decks: Deck[];
+  /** Barandillas de la pasarela: x, z, altura del suelo en cada extremo. */
+  rails: number[][];
   west: number; north: number; size: [number, number]; cell: number; sector: number; playable: [number, number][];
   nodes: [number, number][]; edges: Edge[]; props: [string, number, number, string][]; metro: [string, number, number, string][];
   signs: Sign[]; sectors: [number, number, number][]; parks: [string, number, number][];
@@ -69,8 +75,8 @@ export class Terrain {
     return (d + (c - d) * (1 - fu) + (b - d) * (1 - fv)) / 100;
   }
 
-  /** Altura del tablero que cubre el punto, o -Infinity. */
-  deck(x: number, z: number) {
+  /** Altura del tablero más alto que cubre el punto sin pasar de `limit`, o -Infinity. */
+  deck(x: number, z: number, limit = Infinity) {
     let best = -Infinity;
     for (const d of this.info.decks) {
       const p = d.p, r = d.w / 2;
@@ -78,8 +84,10 @@ export class Terrain {
         const ax = p[2 * i], az = p[2 * i + 1];
         if (Math.abs(x - ax) > r + 6 || Math.abs(z - az) > r + 6) continue;
         const dx = p[2 * i + 2] - ax, dz = p[2 * i + 3] - az, l2 = dx * dx + dz * dz || 1, t = ((x - ax) * dx + (z - az) * dz) / l2;
-        if (t < -0.05 || t > 1.05 || Math.abs((x - ax) * dz - (z - az) * dx) > r * Math.sqrt(l2)) continue;
-        best = Math.max(best, d.y[i] + (d.y[i + 1] - d.y[i]) * Math.min(1, Math.max(0, t)));
+        const cap = d.foot ? r / Math.sqrt(l2) : 0.05; // los descansillos de la pasarela son cuadrados
+        if (t < -cap || t > 1 + cap || Math.abs((x - ax) * dz - (z - az) * dx) > r * Math.sqrt(l2)) continue;
+        const y = d.y[i] + (d.y[i + 1] - d.y[i]) * Math.min(1, Math.max(0, t));
+        if (y > best && y < limit) best = y;
       }
     }
     return best;
@@ -87,14 +95,14 @@ export class Terrain {
 
   /** Tipo de suelo; `y` es la altura de quien pregunta, para distinguir puente y paso inferior. */
   surface(x: number, z: number, y = -Infinity): Surface {
-    if (y > -Infinity && this.deck(x, z) < y + 1.2 && this.deck(x, z) > -Infinity) return Surface.Asphalt;
+    if (y > -Infinity && this.deck(x, z, y + 1.2) > -Infinity) return Surface.Asphalt;
     const c = Math.floor(x - this.info.west), r = Math.floor(z - this.info.north);
     if (c < 0 || r < 0 || c >= this.info.size[0] || r >= this.info.size[1]) return Surface.Base;
     return this.classes[r * this.info.size[0] + c];
   }
 
   height(x: number, z: number, y = -Infinity) {
-    if (y > -Infinity) { const d = this.deck(x, z); if (d > -Infinity && d < y + 1.2) return d; }
+    if (y > -Infinity) { const d = this.deck(x, z, y + 1.2); if (d > -Infinity) return d; }
     const s = this.surface(x, z);
     return this.bare(x, z) + (s === Surface.Asphalt || s === Surface.Rail ? 0 : RAISE);
   }

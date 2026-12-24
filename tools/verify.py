@@ -11,6 +11,8 @@ from shapely.geometry import Point, Polygon
 import ortho
 from config import E0, E1, N0, N1, OUT, OX, OZ, PLAYABLE
 from sources import Mesh10, Osm, Terrain, overture_buildings
+import looks
+import sites
 from looks import DATA as LOOKS
 from roads import DRIVE
 
@@ -36,7 +38,11 @@ def edge_offset(items, image):
 
 def main():
     playable = Polygon(PLAYABLE)
-    items = overture_buildings()
+    items = looks.open_courts(overture_buildings())
+    gone, ground, aerial = sites.expand(items)
+    # los edificios trazados de nuevo sobre la ortofoto se comprueban por sus piezas
+    redrawn = {b["id"] for s in sites.DATA["sites"] if s.get("trace") for b in (sites.source(items, *p) for p in s.get("at", []))}
+    items = [b for b in items if b["id"] not in redrawn]
     pieces = []
     for path in OUT.glob("b_*.bin"):
         pieces += load(path.name)
@@ -62,6 +68,12 @@ def main():
             near = [pieces[i] for i in tree.query(b["geom"].buffer(-1), predicate="intersects")]
             if not any(p.get("l") == rule["look"] and p["f"] == rule.get("floors", p["f"]) for p in near):
                 wrong.append((rule["look"], x, z))
+    # cada pieza de los edificios singulares, en su sitio, con su fachada y su material
+    faulty = []
+    for b in ground + aerial:
+        near = [i for i in tree.query(b["geom"], predicate="intersects") if geoms[i].intersection(b["geom"]).area > 0.95 * max(b["geom"].area, geoms[i].area) - 0.1 * b["geom"].length]
+        if not any(pieces[i].get("l") == b["look"] and pieces[i].get("m") == b["site"].get("tex", None if "roof" in b["site"] else "flat") and ("b" in pieces[i]) == bool(b["site"].get("y")) for i in near):
+            faulty.append(b["id"])
     world = load("world.bin")
     osm = Osm()
     names = {t["name"] for refs, t in osm.ways.values() if t.get("highway") in DRIVE and "name" in t
@@ -80,7 +92,8 @@ def main():
     print(json.dumps(result, indent=1, ensure_ascii=False))
     print("sin cubrir:", lost[:10])
     print("promociones mal aplicadas:", wrong)
-    sys.exit(bool(missing) or bool(wrong) or len(lost) > 0.002 * len(items))
+    print("edificios singulares:", len(sites.DATA["sites"]), "con", len(ground + aerial), "piezas; mal aplicadas:", faulty)
+    sys.exit(bool(missing) or bool(wrong) or bool(faulty) or len(lost) > 0.002 * len(items))
 
 
 if __name__ == "__main__":

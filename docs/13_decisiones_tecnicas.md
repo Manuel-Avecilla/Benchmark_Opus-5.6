@@ -40,3 +40,6 @@
 | D-036 | Malla fina de chapa solo en coches abollados; vehículos visibles hasta 170 m | Ahorra unos 100.000 triángulos por fotograma | Tomada |
 | D-037 | Las capturas de Google 3D aportadas por el usuario son solo referencia visual: ni se calcan ni se guardan en el repositorio | Coherente con D-003 | Tomada |
 | D-038 | Aspecto por promoción en datos (`tools/looks.json`) y catálogo de fachadas en `src/world/looks.ts` | Corregir un edificio no exige tocar código | Tomada |
+| D-039 | Edificios singulares como piezas en datos (`tools/sites.json`): cada una con altura, cubierta de perfil libre, fachada y, si hace falta, elevada sobre pilares | Un solo sistema cubre naves, bóvedas, marquesinas y cubiertas piramidales sin modelos a mano ni código por edificio | Tomada |
+| D-040 | Las piezas parten la huella de la fuente; solo se traza de nuevo donde la ortofoto demuestra que está mal | Conserva la fidelidad geométrica (D-003) | Tomada |
+| D-041 | Pasarela peatonal transitable, con barandillas calculadas sobre el contorno del conjunto | Es el paso real entre Condequinto y el metro | Tomada |

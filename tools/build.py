@@ -13,6 +13,7 @@ import buildings as bd
 import decks
 import landmarks
 import looks
+import sites
 import street
 import ground as gd
 import nature
@@ -35,7 +36,7 @@ def save(name, data):
 
 def pieces_job():
     s = STATE
-    return bd.build(s["items"], s["passages"], s["terrain"], s["image"], s["playable"], overrides())
+    return bd.build(s["items"] + s["aerial"], s["passages"], s["terrain"], s["image"], s["playable"], overrides())
 
 
 def trees_job():
@@ -125,10 +126,12 @@ def main():
     playable = Polygon(PLAYABLE)
     shapely.prepare(playable)
     osm, terrain, image = Osm(), Mesh10(Terrain()), ortho.load()
-    items = looks.extend(overture_buildings())
+    raw = looks.open_courts(overture_buildings())
+    items, aerial = looks.extend(sites.extend(raw)), sites.aerial(raw)
     school = shapely.unary_union([g for g, _ in osm.areas(lambda t: t.get("amenity") == "school")])
     bd.classify(items, school)
     looks.apply(items)
+    sites.apply(items)
     street.styles(items)
     road, paths, rails, passages = rd.collect(osm, [b["geom"] for b in items])
     classes, pools = gd.surfaces(osm, road, paths, rails, items)
@@ -138,7 +141,7 @@ def main():
     for b in items:
         d.polygon([(e - E0, N1 - n) for e, n in b["geom"].exterior.coords], fill=1)
     # tres trabajos independientes a la vez
-    STATE.update(items=items, passages=passages, playable=playable, image=image, raster=raster, roof=np.asarray(roof), osm=osm, classes=classes, terrain=terrain, pools=pools)
+    STATE.update(items=items, aerial=aerial, passages=passages, playable=playable, image=image, raster=raster, roof=np.asarray(roof), osm=osm, classes=classes, terrain=terrain, pools=pools)
     with ProcessPoolExecutor(3) as pool:
         jobs = [pool.submit(job) for job in (pieces_job, trees_job, street_job)]
         pieces, (te, tn, tr), (fences, extras) = (j.result() for j in jobs)
@@ -147,6 +150,10 @@ def main():
     species = looks.trees(street.tree_kinds(osm, te, tn, tr, raster, playable), te, tn, tr)
     extra = looks.planted(raster)
     te, tn, tr, species = (np.concatenate([a, extra[:, k]]) for k, a in enumerate((te, tn, tr, species)))
+
+    clear = shapely.unary_union([shapely.LineString(sites.utm(w)).buffer(3) for w in decks.FOOTBRIDGE["ways"] + [decks.FOOTBRIDGE["deck"]]] + [b["geom"].buffer(0.5) for b in aerial])
+    keep = ~shapely.contains_xy(clear, te, tn)
+    te, tn, tr, species = (a[keep] for a in (te, tn, tr, species))
 
     by_sector = {}
     for p in pieces:
@@ -164,6 +171,7 @@ def main():
         kind = {"bus_stop": "bus", "traffic_signals": "semaforo", "stop": "stop", "give_way": "ceda"}.get(t.get("highway"))
         if kind and playable.contains(Point(osm.nodes[ref])):
             props.append([kind, *local(*osm.nodes[ref]), t.get("name", "")])
+    foot, rails = decks.footbridge(terrain)
     metro = []
     for ref, t in osm.node_tags.items():
         if t.get("railway") == "station" or (t.get("railway") == "subway_entrance"):
@@ -173,7 +181,7 @@ def main():
     save("trees.bin", np.column_stack([np.round((te - OX) * 10), np.round((OZ - tn) * 10), species * 1000 + np.round(tr * 10)]).astype("<i2").tobytes())
     save("world.bin", {
         "origin": [OX, OZ], "west": E0 - OX, "north": OZ - N1, "size": [E1 - E0, N1 - N0], "cell": terrain.CELL, "sector": gd.SECTOR,
-        "fences": fences, "extras": extras, "landmarks": special, "decks": decks.build(osm, road, terrain), "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
+        "fences": fences, "extras": extras, "landmarks": special, "decks": decks.build(osm, road, terrain) + foot, "rails": rails, "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
         "signs": signs(osm, overture_places(), items, playable), "sectors": sectors,
         "parks": [[t["name"], *local(*g.centroid.coords[0])] for g, t in osm.areas(lambda t: "name" in t and (t.get("leisure") == "park" or t.get("place") == "square"))],
     })

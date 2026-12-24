@@ -248,7 +248,7 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
       ...[-1.6, 1.6].flatMap((x) => [box(0.1, 2.3, 0.1, x - 1.4, 1.15, -0.5, 0xc8452f), box(0.1, 2.3, 0.1, x - 1.4, 1.15, 0.5, 0xc8452f)]), box(3.4, 0.1, 0.1, -1.4, 2.3, 0, 0xe0a92e), box(0.5, 0.05, 0.25, -2.2, 0.5, 0, 0x222222), box(0.5, 0.05, 0.25, -0.6, 0.5, 0, 0x222222),
       ...[-2.4, -2, -0.8, -0.4].map((x) => box(0.02, 1.8, 0.02, x, 1.4, 0, 0x777777)),
       box(0.9, 0.08, 0.9, 2.4, 1.4, -1, 0x3b7fb5), ...[[2, -1.4], [2.8, -1.4], [2, -0.6], [2.8, -0.6]].map(([x, z]) => box(0.08, 1.9, 0.08, x, 0.95, z, 0x3b7fb5)), paint(new THREE.BoxGeometry(0.6, 0.06, 2.4).rotateX(0.62).translate(2.4, 0.72, 0.45), 0xe0a92e)],
-    metro: () => [box(6, 0.25, 4, 0, 3.3, 0, 0x2f7d4a), box(0.2, 3.2, 4, -2.9, 1.6, 0, 0xc9d2d4), box(0.2, 3.2, 4, 2.9, 1.6, 0, 0xc9d2d4), box(6, 3.2, 0.2, 0, 1.6, 1.9, 0x9fb8c0), box(0.18, 5, 0.18, 3.6, 2.5, -2, 0x333333), box(1.3, 1.3, 0.2, 3.6, 5.2, -2, 0x2f7d4a)],
+    metro: () => [box(0.18, 4.6, 0.18, 0, 2.3, 0, 0x333333), box(1.3, 1.3, 0.2, 0, 4.9, 0, 0x2f7d4a)],
   };
   const group = new THREE.Group(), mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), m = new THREE.Matrix4();
   const place = (kind: string, spots: [number, number, number][]) => {
@@ -284,6 +284,6 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
   }
   place("contenedor", bins);
   const stations = info.metro.filter((s) => s[0] === "station" && streets.inside(s[1] / 10, s[2] / 10));
-  place("metro", stations.map((s) => beside(s[1] / 10, s[2] / 10, 3.2)));
+  place("metro", stations.map((s) => beside(s[1] / 10, s[2] / 10, 0.8)));
   return group;
 }

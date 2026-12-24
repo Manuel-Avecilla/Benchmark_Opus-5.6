@@ -14,6 +14,16 @@ def utm(points):
     return [(x + OX, OZ - z) for x, z in points]
 
 
+def open_courts(items):
+    """Abre los patios interiores que la fuente da por macizos y la ortofoto muestra descubiertos."""
+    for c in DATA["courts"]:
+        (x, z), = utm([c["at"]])
+        b = min(items, key=lambda b: b["geom"].centroid.distance(shapely.Point(x, z)))
+        b["court"] = Polygon(utm(c["r"])).exterior
+        b["geom"] = b["geom"].difference(Polygon(b["court"]))
+    return items
+
+
 def extend(items):
     """Sustituye o añade los edificios trazados sobre la ortofoto."""
     out = [b for b in items if b["name"] not in DATA["replaced"]]

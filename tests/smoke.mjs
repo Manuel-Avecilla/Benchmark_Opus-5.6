@@ -74,7 +74,7 @@ const result = await page.evaluate(() => {
   out.dents = [...probe.dents];
   probe.damage = 0.9; probe.vf = probe.vl = 0; g.simulate(1); out.puffs = g.smoke.puffs.length;
   // cruces a dos niveles: se pasa por encima y por debajo sin saltar de nivel ni chocar
-  out.levels = g.world.info.decks.map((d) => {
+  out.levels = g.world.info.decks.filter((d) => !d.foot).map((d) => {
     const i = d.o[0] >> 1, m = (d.o[0] + d.o[1]) >> 1, at = (k) => [d.p[2 * k], d.p[2 * k + 1]];
     const [ax, az] = at(0), a = Math.atan2(-(at(1)[0] - ax), -(at(1)[1] - az));
     g.player.place(ax, az, a, g.world);
@@ -88,6 +88,25 @@ const result = await page.evaluate(() => {
     // las vías inferiores marcadas, por debajo
     const [mx, mz] = at(m), low = terrain.bare(mx, mz);
     return { over: high / (d.y.length - 1), gap: d.y[m] - low, surfaceBelow: terrain.height(mx, mz, low), low };
+  });
+  // pasarela del metro: entrar por un extremo, cruzar la autovía y bajar por el otro, por rampas y por escaleras; y pasar por debajo
+  const foot = g.world.info.decks.filter((d) => d.foot), points = (d) => d.y.map((_, i) => [d.p[2 * i], d.p[2 * i + 1]]);
+  const [span, southRamp, northRamp, southSteps, northSteps] = foot.map(points);
+  const beyond = ([[ax, az], [bx, bz]]) => { const l = Math.hypot(ax - bx, az - bz); return [ax + (ax - bx) / l * 3, az + (az - bz) / l * 3]; };
+  const walk = (path) => {
+    const pl = g.player; pl.place(...path[0], 0, g.world); let top = pl.y - terrain.bare(pl.x, pl.z), reached = 0;
+    for (const [x, z] of path.slice(1)) {
+      let n = 0;
+      for (; n < 200 && Math.hypot(x - pl.x, z - pl.z) > 0.5; n++) { const l = Math.hypot(x - pl.x, z - pl.z); pl.step(1 / 60, (x - pl.x) / l, (z - pl.z) / l, false, false, g.world); }
+      if (n < 200) reached++;
+      top = Math.max(top, pl.y - terrain.bare(pl.x, pl.z));
+    }
+    return { reached: reached / (path.length - 1), top, end: Math.abs(pl.y - terrain.height(pl.x, pl.z)) };
+  };
+  out.footbridge = [[southRamp, northRamp], [southSteps, northSteps]].map(([a, b]) => { const up = [...a].reverse(), full = [...up, ...span, ...b]; return walk([beyond(up), ...full, beyond([...full].reverse())]); });
+  out.underpass = [0.35, 0.6, 0.8].map((s) => {
+    const [a, b] = [span[0], span.at(-1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, m = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s];
+    return walk(Array.from({ length: 13 }, (_, i) => [m[0] + nx * (i - 6), m[1] + nz * (i - 6)]));
   });
   out.tunnel = streets.edges.filter((e) => e.u).map((e) => {
     const p = streets.at(e, 0), q = streets.at(e, e.len), l = e.len, pl = g.player;
@@ -127,6 +146,8 @@ const checks = {
   "abolla el lado golpeado": result.dents.every((d) => d > 0.2), "sale humo": result.puffs > 2,
   "las vallas frenan": result.fences > 50 && result.leaks === 0,
   "se cruza por encima": result.levels.length === 3 && result.levels.every((l) => l.over > 0.95 && l.gap > 2.5),
+  "se cruza la pasarela": result.footbridge.every((f) => f.reached === 1 && f.top > 4.5 && f.end < 0.3),
+  "se pasa bajo la pasarela": result.underpass.every((f) => f.reached === 1 && f.top < 1),
   "se cruza por debajo": result.tunnel.length > 0 && result.tunnel.every((t) => t.passed && t.level < 0.6),
   "hay tráfico": result.drivers >= 5, "hay peatones": result.people >= 4, "el tráfico circula": result.moving >= result.drivers * 0.7,
   "por la calzada": result.offRoad <= result.drivers * 0.2, "simulación ligera": result.msPerStep < 4,

@@ -67,3 +67,42 @@ def build(osm, roads, terrain):
                     "w": round(width[c["over"]] + 1.0, 1), "o": [int(np.argmax(inner)), int(len(s) - 1 - np.argmax(inner[::-1]))]})
         print("tablero", c["over"], "elevación", round(rise, 1), "m, pendiente máx.", round(100 * float(np.max(np.abs(np.diff(y)))) / 5, 1), "%")
     return out
+
+
+# pasarela peatonal del metro de Condequinto sobre la A-376: ejes de OpenStreetMap en metros locales
+FOOTBRIDGE = {"clear": 6.0, "w": 2.6, "deck": [[-429, -961], [-382, -1015]], "ways": [
+    [[-429, -961], [-378, -919], [-382, -915], [-424, -952]], [[-382, -1015], [-332, -972], [-329, -975], [-363, -1006]],
+    [[-429, -961], [-441, -974], [-444, -971], [-434, -962]], [[-382, -1015], [-387, -1020], [-384, -1024], [-374, -1015]]]}
+
+
+def footbridge(terrain):
+    """Tablero, rampas y escaleras por las que se puede andar, con barandilla solo en el contorno exterior del conjunto."""
+    f, step = FOOTBRIDGE, 2.0
+    at = lambda x, z: float(terrain.height(np.array([x + OX]), np.array([OZ - z]))[0])
+    span = LineString(f["deck"])
+    top = max(at(*span.interpolate(s).coords[0]) for s in np.arange(0, span.length, 2)) + f["clear"]
+    decks, shapes, mouths = [], [], []
+    for n, way in enumerate([f["deck"], *f["ways"]]):
+        line = LineString(way)
+        end = at(*way[-1]) + 0.12
+        stops = sorted({*np.arange(0, line.length, step), *(line.project(shapely.Point(p)) for p in way[1:])})
+        pts = [line.interpolate(s).coords[0] for s in stops]
+        ys = [top if n == 0 else top + (end - top) * s / line.length for s in stops]
+        decks.append({"p": [round(v, 2) for p in pts for v in p], "y": [round(y, 2) for y in ys], "w": f["w"], "o": [0, len(pts) - 1], "foot": 1 if n == 0 else 2})
+        shapes += [(LineString([a, b]).buffer(f["w"] / 2, cap_style="square"), a, b, ya, yb) for a, b, ya, yb in zip(pts, pts[1:], ys, ys[1:])]
+        if n:
+            mouths.append(LineString([pts[-2], pts[-1]]).interpolate(1.2, normalized=True).buffer(f["w"] / 2 + 0.5))
+    whole = shapely.unary_union([s[0] for s in shapes]).buffer(0.02).simplify(0.05)
+
+    def level(p):
+        """Altura del tramo que toca el punto; en los solapes de un descansillo todos están casi a la misma."""
+        shape, a, b, ya, yb = min(shapes, key=lambda s: LineString(s[1:3]).distance(p))
+        return ya + (yb - ya) * LineString([a, b]).project(p, normalized=True)
+    rails = []
+    for ring in [g for q in shapely.get_parts(whole) for g in (q.exterior, *q.interiors)]:
+        c = shapely.segmentize(ring.difference(shapely.unary_union(mouths)), step)
+        for part in shapely.get_parts(c):
+            q = list(part.coords)
+            for a, b in zip(q, q[1:]):
+                rails.append([round(float(v), 2) for v in (*a, level(shapely.Point(a)), *b, level(shapely.Point(b)))])
+    return decks, rails

@@ -8,6 +8,7 @@ from shapely.geometry import LineString, Polygon
 
 import looks
 import ortho
+import sites
 from config import OX, OZ
 
 FLOOR = 3.0
@@ -110,18 +111,20 @@ def build(items, passages, terrain, image, playable, fixes):
         if "floors" in fix:
             b["floors"], b["est"] = fix["floors"], False
             b["h"] = b["floors"] * FLOOR + 1
-        g = shapely.make_valid(b["geom"].simplify(0.25))
+        g = shapely.make_valid(b["geom"].simplify(0.1 if "site" in b else 0.25))
         inside = playable.intersects(g)
-        for part in polys(g):
-            step = None if b.get("lone") else {HOUSE: 7.5, BLOCK: 21, SCHOOL: 24}.get(b["kind"])
+        for part in [g] if "site" in b else polys(g):
+            step = None if b.get("lone") or "site" in b else {HOUSE: 7.5, BLOCK: 21, SCHOOL: 24}.get(b["kind"])
             pieces, cuts = split(part, step) if step and part.area > 160 and inside else ([part], [])
             line = shapely.unary_union(cuts).buffer(0.05) if cuts else None
             for piece in pieces:
                 # los pasajes bajo edificio dejan hueco en planta baja y edificio por encima
-                through = piece.intersects(tunnel)
+                through = "site" not in b and piece.intersects(tunnel)
                 sections = [(q, 0) for q in polys(piece.difference(tunnel))] if through else [(piece, 0)]
                 if through:
                     sections += [(q, 4.8) for q in polys(piece.intersection(tunnel))]
+                if "y" in b.get("site", ()):
+                    sections = [(piece, b["site"]["y"])]
                 for sec, base in sections:
                     out.append(record(b, sec, base, line, tunnel if through else None, terrain, image, inside))
     return out
@@ -153,14 +156,16 @@ def record(b, poly, base, cuts, tunnel, terrain, image, inside):
         rings.append([v for e, n in c for v in (round((e - OX) * 10), round((OZ - n) * 10))])
         mids = (c + np.roll(c, -1, axis=0)) / 2
         party += [int(cuts is not None and cuts.contains(shapely.Point(m))) for m in mids]
+        if "court" in b:  # fachadas que dan al patio interior
+            party[-len(mids):] = [v or 2 * int(b["court"].distance(shapely.Point(m)) < 0.3) for v, m in zip(party[-len(mids):], mids)]
     c = np.array(poly.exterior.coords)[:, :2]
     h = terrain.height(c[:, 0], c[:, 1])
-    ref = float(np.mean(h[:-1]))
+    ref = float(np.mean(terrain.height(b["datum"][:, 0], b["datum"][:, 1]) if "site" in b else h[:-1]))
     rec = {"r": rings, "g": round(float(h.min()) - 0.6, 2), "t": round(ref + b["h"], 2), "f": b["floors"],
            "k": b["kind"], "c": roof_color(image, poly), "s": seed(b["id"]) % 100000, "e": int(b["est"])}
     if base:
         rec["b"] = round(ref + base, 2)
-    if b.get("lone") and inside and not base and 45 < poly.area < 450 and rec["c"][0] > rec["c"][2] * 1.12:
+    if b.get("lone") and "site" not in b and inside and not base and 45 < poly.area < 450 and rec["c"][0] > rec["c"][2] * 1.12:
         rec["q"] = hipped(poly)
     if any(party):
         rec["p"] = party
@@ -173,4 +178,6 @@ def record(b, poly, base, cuts, tunnel, terrain, image, inside):
             rec["x"] = [round(float(v), 1) for e, n in ring for v in (e - OX, OZ - n)]
     if b["name"]:
         rec["n"] = b["name"]
+    if "site" in b:
+        sites.decorate(rec, b, poly, terrain)
     return rec
