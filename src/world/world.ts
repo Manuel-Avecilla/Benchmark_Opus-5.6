@@ -55,7 +55,7 @@ export class World {
     }
     // el límite jugable es una barrera invisible más
     const p = this.streets.poly;
-    p.forEach(([x, z], i) => this.walls.add(x, z, ...p[(i + 1) % p.length]));
+    p.forEach(([x, z], i) => this.walls.add(x, z, ...p[(i + 1) % p.length], undefined, undefined, -Infinity));
     const half = info.sector / 2;
     this.pending = info.sectors.map(([ix, iy]) => ({ ix, iy, x: info.west + ix * info.sector + half, z: info.north + iy * info.sector + half }));
   }

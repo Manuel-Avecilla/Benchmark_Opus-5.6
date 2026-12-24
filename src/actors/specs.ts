@@ -4,7 +4,7 @@ export interface Spec {
   name: string; bike?: boolean; /** Sin motor de combustión: ni humo, ni abolladuras, ni claxon. */ pedal?: boolean; /** Postura de quien lo lleva; los coches, siempre sentado. */ pose?: "ride" | "pedal" | "scoot";
   length: number; width: number; wheel: number; axle: number; track: number; tyre?: number; rim?: "llanta" | "chapa" | "moto" | "radios";
   power: number; top: number; grip: number; turn: number; mass: number; seat: [number, number, number];
-  /** Altura de los faros. */ lamp?: number; /** Colores propios; si no, los de todos. */ paints?: number[];
+  /** Altura de los faros, y total si no es la de un turismo. */ lamp?: number; tall?: number; /** Colores propios; si no, los de todos. */ paints?: number[];
 }
 
 const PAINTS = [0xe9e7e0, 0xf2f1ec, 0x9aa0a3, 0x2a2c30, 0xa8261f, 0x24477a, 0x3c6b4a, 0xc9a24b, 0x7c8f9b, 0x5d6166, 0x6b2430, 0x8fb0c4];
@@ -15,15 +15,15 @@ export const SPECS: Record<string, Spec> = {
   utilitario: { name: "Quintillo", length: 3.75, width: 1.68, wheel: 0.29, axle: 1.2, track: 0.72, power: 7, top: 38, grip: 7, turn: 0.62, mass: 1, seat: [-0.36, -0.04, 0.12] },
   berlina: { name: "Giralda GL", length: 4.5, width: 1.76, wheel: 0.31, axle: 1.36, track: 0.77, power: 8, top: 46, grip: 7, turn: 0.56, mass: 1.3, seat: [-0.38, -0.04, 0.05] },
   familiar: { name: "Giralda Ranchera", length: 4.6, width: 1.76, wheel: 0.31, axle: 1.38, track: 0.77, power: 7.5, top: 44, grip: 6.8, turn: 0.55, mass: 1.4, seat: [-0.38, -0.04, 0] },
-  todocamino: { name: "Aljarafe 4x4", length: 4.5, width: 1.88, wheel: 0.37, axle: 1.34, track: 0.82, power: 8.5, top: 43, grip: 6.6, turn: 0.55, mass: 1.7, seat: [-0.4, 0.2, 0], lamp: 0.82 },
-  deportivo: { name: "Albero GT", length: 4.25, width: 1.84, wheel: 0.33, axle: 1.3, track: 0.8, power: 13, top: 62, grip: 9, turn: 0.55, mass: 1.2, seat: [-0.38, -0.2, 0.2], paints: [0xb8201a, 0xe0a51e, 0x1c1d20, 0xe9e7e0, 0x1f4f9a, 0xd8641c] },
-  descapotable: { name: "Feria Cabrio", length: 4.1, width: 1.76, wheel: 0.32, axle: 1.26, track: 0.77, power: 10, top: 52, grip: 8, turn: 0.57, mass: 1.1, seat: [-0.37, -0.12, 0.12], paints: [0xb8201a, 0xf2f1ec, 0x2f6f73, 0x24477a, 0xe3c58a] },
+  todocamino: { name: "Aljarafe 4x4", tall: 1.75, length: 4.5, width: 1.88, wheel: 0.37, axle: 1.34, track: 0.82, power: 8.5, top: 43, grip: 6.6, turn: 0.55, mass: 1.7, seat: [-0.4, 0.2, 0], lamp: 0.82 },
+  deportivo: { name: "Albero GT", tall: 1.2, length: 4.25, width: 1.84, wheel: 0.33, axle: 1.3, track: 0.8, power: 13, top: 62, grip: 9, turn: 0.55, mass: 1.2, seat: [-0.38, -0.2, 0.2], paints: [0xb8201a, 0xe0a51e, 0x1c1d20, 0xe9e7e0, 0x1f4f9a, 0xd8641c] },
+  descapotable: { name: "Feria Cabrio", tall: 1.25, length: 4.1, width: 1.76, wheel: 0.32, axle: 1.26, track: 0.77, power: 10, top: 52, grip: 8, turn: 0.57, mass: 1.1, seat: [-0.37, -0.12, 0.12], paints: [0xb8201a, 0xf2f1ec, 0x2f6f73, 0x24477a, 0xe3c58a] },
   clasico: { name: "Bolita 600", length: 3.3, width: 1.4, wheel: 0.27, axle: 1, track: 0.6, power: 4.5, top: 27, grip: 6, turn: 0.64, mass: 0.7, seat: [-0.29, -0.04, 0.12], rim: "chapa", paints: [0xe9e2cc, 0x9fc0c8, 0xb23a2e, 0xa9bf9a, 0xd9c07a, 0x8e9aa0] },
   taxi: { name: "Taxi", length: 4.5, width: 1.76, wheel: 0.31, axle: 1.36, track: 0.77, power: 8, top: 46, grip: 7, turn: 0.56, mass: 1.3, seat: [-0.38, -0.04, 0.05], paints: WHITE },
-  furgoneta: { name: "Reparto", length: 4.75, width: 1.88, wheel: 0.33, axle: 1.5, track: 0.8, power: 6, top: 35, grip: 5.5, turn: 0.52, mass: 1.8, seat: [-0.42, 0.26, -0.72], rim: "chapa", lamp: 0.74, paints: [0xf0efe9, 0xf0efe9, 0xf0efe9, 0x9aa0a3, 0x24477a, 0xd9b23a] },
-  camioneta: { name: "Cortijo", length: 5.05, width: 1.88, wheel: 0.37, axle: 1.55, track: 0.82, power: 8, top: 40, grip: 6, turn: 0.52, mass: 1.8, seat: [-0.4, 0.18, -0.42], lamp: 0.82 },
-  camion: { name: "Mudanzas", length: 6.5, width: 2.15, wheel: 0.42, axle: 1.95, track: 0.92, tyre: 0.26, rim: "chapa", power: 5, top: 27, grip: 5, turn: 0.55, mass: 4, seat: [-0.55, 0.5, -2.25], lamp: 0.75, paints: [0xf0efe9, 0x24477a, 0xa8261f, 0x3c6b4a, 0xd9b23a] },
-  autobus: { name: "Autobús urbano", length: 10.4, width: 2.5, wheel: 0.48, axle: 3, track: 1.1, tyre: 0.28, rim: "chapa", power: 4.2, top: 23, grip: 5, turn: 0.72, mass: 8, seat: [-0.75, 0.55, -4.35], lamp: 0.7, paints: [0xb23a2e] },
+  furgoneta: { name: "Reparto", tall: 2.05, length: 4.75, width: 1.88, wheel: 0.33, axle: 1.5, track: 0.8, power: 6, top: 35, grip: 5.5, turn: 0.52, mass: 1.8, seat: [-0.42, 0.26, -0.72], rim: "chapa", lamp: 0.74, paints: [0xf0efe9, 0xf0efe9, 0xf0efe9, 0x9aa0a3, 0x24477a, 0xd9b23a] },
+  camioneta: { name: "Cortijo", tall: 1.72, length: 5.05, width: 1.88, wheel: 0.37, axle: 1.55, track: 0.82, power: 8, top: 40, grip: 6, turn: 0.52, mass: 1.8, seat: [-0.4, 0.18, -0.42], lamp: 0.82 },
+  camion: { name: "Mudanzas", tall: 3, length: 6.5, width: 2.15, wheel: 0.42, axle: 1.95, track: 0.92, tyre: 0.26, rim: "chapa", power: 5, top: 27, grip: 5, turn: 0.55, mass: 4, seat: [-0.55, 0.5, -2.25], lamp: 0.75, paints: [0xf0efe9, 0x24477a, 0xa8261f, 0x3c6b4a, 0xd9b23a] },
+  autobus: { name: "Autobús urbano", tall: 3.05, length: 10.4, width: 2.5, wheel: 0.48, axle: 3, track: 1.1, tyre: 0.28, rim: "chapa", power: 4.2, top: 23, grip: 5, turn: 0.72, mass: 8, seat: [-0.75, 0.55, -4.35], lamp: 0.7, paints: [0xb23a2e] },
   ciclomotor: { name: "Chicharra 49", bike: true, pose: "ride", length: 1.75, width: 0.6, wheel: 0.28, axle: 0.6, track: 0, tyre: 0.075, rim: "radios", power: 5, top: 17, grip: 9, turn: 0.75, mass: 0.35, seat: [0, -0.02, 0.2] },
   escuter: { name: "Paseo 125", bike: true, pose: "ride", length: 1.8, width: 0.66, wheel: 0.24, axle: 0.63, track: 0, tyre: 0.11, rim: "moto", power: 7.5, top: 27, grip: 9, turn: 0.7, mass: 0.4, seat: [0, 0, 0.26], paints: [0xe9e2cc, 0x9fc0c8, 0xb23a2e, 0x2a2c30, 0x5f7f5a] },
   moto: { name: "Azahar 600", bike: true, pose: "ride", length: 2.05, width: 0.65, wheel: 0.31, axle: 0.7, track: 0, tyre: 0.15, rim: "moto", power: 14, top: 58, grip: 9, turn: 0.55, mass: 0.45, seat: [0, 0.03, 0.2], paints: [0xb8201a, 0x1f4f9a, 0x1c1d20, 0xe0a51e, 0x2f7a48] },

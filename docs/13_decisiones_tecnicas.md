@@ -64,3 +64,7 @@
 | D-060 | Carrocerías generadas por secciones desde una ficha, con versión de cerca (interior y cristales) y de lejos | Mismo nivel que los personajes sin modelos externos ni licencias | Tomada |
 | D-061 | Todos los modelos en `BatchedMesh`: detalle, cristales y lejanos, una llamada cada uno | Con diecisiete tipos, una llamada por tipo y pieza no cabría en el presupuesto. En navegadores sin multidibujo Three.js los dibuja uno a uno: **sin medir en Firefox** | Tomada |
 | D-062 | Letra Bowlby One con contorno negro, iconos SVG y marcadores que solo aparecen al hacer falta | Petición del usuario; Pricedown no es de licencia abierta | Tomada |
+| D-063 | Armas, peatones y conductores abatibles, y vehículos que explotan | Petición del usuario; sustituye a «solo gamberrismo, sin armas». Se mantiene «sin sangre» | Tomada |
+| D-064 | Sin niños en la calle | Se puede disparar a cualquier peatón | Tomada |
+| D-065 | Balas trazadas contra cajas, cápsulas y muros en planta con altura; sin motor de física | Reutiliza las colisiones existentes. Los edificios paran balas a cualquier altura, árboles y farolas no | Tomada |
+| D-066 | Fogonazos y explosiones usan la luz de la farola más próxima | Una luz más encarecería todos los materiales | Tomada |

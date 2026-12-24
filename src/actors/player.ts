@@ -10,20 +10,37 @@ export class Player {
   x = 0; y = 0; z = 0; heading = 0; speed = 0; phase = 0;
   private vy = 0;
   grounded = true;
+  /** Segundos que le quedan en el suelo tras una explosión, y cuánto se le ve caído. */
+  down = 0; low = 0;
+  private vx = 0; private vz = 0;
 
   place(x: number, z: number, heading: number, world: World, y = -Infinity) {
-    this.x = x; this.z = z; this.heading = heading; this.speed = 0; this.vy = 0;
+    this.x = x; this.z = z; this.heading = heading; this.speed = 0; this.vy = this.down = this.low = 0; this.grounded = true;
     world.walls.push(this, R, y);
     this.y = world.terrain.height(this.x, this.z, y);
   }
 
-  /** `mx`, `mz`: dirección deseada en el mundo, ya relativa a la cámara. */
-  step(dt: number, mx: number, mz: number, run: boolean, jump: boolean, world: World) {
-    const want = Math.hypot(mx, mz) > 0.1 ? (run ? 6.4 : 2.4) : 0;
+  /** Una explosión lo tira al suelo; se levanta solo. */
+  knock(vx: number, vz: number, vy: number) { this.vx = vx; this.vz = vz; this.vy = vy; this.down = 1.9; this.speed = 0; this.grounded = false; }
+
+  /** `mx`, `mz`: dirección deseada en el mundo, ya relativa a la cámara. Con `face`, camina sin dejar de mirar a ese rumbo. */
+  step(dt: number, mx: number, mz: number, run: boolean, jump: boolean, world: World, face?: number) {
+    this.low = damp(this.low, this.down > 0.45 ? 1 : 0, this.down > 0.45 ? 10 : 5, dt);
+    if (this.down > 0) {
+      this.down -= dt; this.vy -= 13 * dt;
+      this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt;
+      world.walls.push(this, R, this.y);
+      const ground = world.terrain.height(this.x, this.z, this.y);
+      if (this.y <= ground) { this.y = ground; this.vy = 0; this.grounded = true; this.vx *= 1 - 5 * dt; this.vz *= 1 - 5 * dt; }
+      return;
+    }
+    const want = Math.hypot(mx, mz) > 0.1 ? (face !== undefined ? 2.2 : run ? 6.4 : 2.4) : 0;
     this.speed = damp(this.speed, want, want ? 8 : 12, dt);
-    if (want) this.heading = dampAngle(this.heading, Math.atan2(-mx, -mz), 11, dt);
-    this.x -= Math.sin(this.heading) * this.speed * dt;
-    this.z -= Math.cos(this.heading) * this.speed * dt;
+    if (face !== undefined) this.heading = dampAngle(this.heading, face, 22, dt);
+    else if (want) this.heading = dampAngle(this.heading, Math.atan2(-mx, -mz), 11, dt);
+    const way = face !== undefined && want ? Math.atan2(-mx, -mz) : this.heading, back = Math.cos(way - this.heading) < -0.1 ? -1 : 1;
+    this.x -= Math.sin(way) * this.speed * dt;
+    this.z -= Math.cos(way) * this.speed * dt;
     world.walls.push(this, R, this.y);
     const ground = world.terrain.height(this.x, this.z, this.y);
     if (this.grounded && jump) { this.vy = 4.6; this.grounded = false; }
@@ -33,6 +50,6 @@ export class Player {
       this.y += this.vy * dt;
       if (this.y <= ground) { this.y = ground; this.vy = 0; this.grounded = true; }
     }
-    this.phase += this.speed * dt * cadence(this.speed);
+    this.phase += back * this.speed * dt * cadence(this.speed);
   }
 }

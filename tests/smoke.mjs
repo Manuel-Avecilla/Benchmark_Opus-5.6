@@ -168,12 +168,49 @@ const result = await page.evaluate(() => {
     r.out = !g.car && Math.abs(dx * v.fz - dz * v.fx) > v.spec.width / 2; r.limit = limit;
     g.vehicles.draw(g.traffic.cars, g.humans, g.camera.position);
   }
-  delete g.traffic.update; out.restored = g.traffic.update === free;
+  {
+  delete g.traffic.update; g.traffic.populate = () => {};
+  // armas: cada una hace su daño, las balas no cruzan muros y los vehículos arden y explotan
+  const c = g.combat, W = window.WEAPONS.map((w) => w.id), arm = (id) => { c.index = W.indexOf(id); }, hold = (b, s) => { g.input.down.add(b); g.simulate(s); g.input.down.delete(b); g.simulate(0.02); };
+  const field = (id) => { start(-410, 190); g.traffic.cars.length = 0; g.traffic.people.length = 0; g.player.place(-410, 190, 0, g.world); g.yaw = 0; g.pitch = 0; arm(id); g.simulate(0.6); for (let i = 0; i < 40; i++) g.follow(0.05); };
+  const person = (dx, dz) => { const x = g.player.x + dx, z = g.player.z + dz, e = streets.nearest(x, z, 200); return g.traffic.spawn({ x, z, y: terrain.height(x, z), a: 0, e: e.e, dir: 1, side: 1, s: e.s, look: window.randomLook(1), v: 0 }); };
+  const make = (kind, dx, dz) => { const v = new Any(kind, 1, g.player.x + dx, g.player.z + dz, 1.2); v.settle(g.world, 0); g.traffic.cars.push(v); return v; };
+  const frozen = (p, f) => { const { x, z } = p; f(() => { p.x = x; p.z = z; }); };
+  out.guns = {};
+  for (const id of W) {
+    field(id);
+    const near = ["punos", "bate"].includes(id), dist = near ? -1.1 : id === "granada" ? -15 : -9, p = person(0, dist);
+    g.pitch = near || id === "granada" ? 0 : 0.03; for (let i = 0; i < 20; i++) g.follow(0.05);
+    frozen(p, (back) => { for (let i = 0; i < 24 && !p.dead; i++) { back(); hold("Mouse0", 0.1); back(); g.simulate(0.3); } });
+    out.guns[id] = p.dead > 0;
+  }
+  field("fusil"); const target = make("utilitario", 0, -14), beside = make("berlina", 3.5, -17), van = make("bicicleta", -20, -14); g.pitch = 0.07; for (let i = 0; i < 20; i++) g.follow(0.05);
+  for (let i = 0; i < 40 && !target.burn; i++) hold("Mouse0", 0.5);
+  const lit0 = target.burn > 0; g.simulate(5.5);
+  out.blast = { lit: lit0, wreck: target.wreck, beside: beside.damage, far: van.hop + van.damage, scraps: g.effects.scraps.length, closed: (g.player.x = target.x + 1.5, g.player.z = target.z, g.reachable() !== target) };
+  // muro de por medio: ni balas ni onda expansiva
+  const wall = (() => { for (const [k, p] of g.world.info.fences) if (k === 4) for (let i = 0; i + 3 < p.length; i += 2) { const dx = (p[i + 2] - p[i]) / 10, dz = (p[i + 3] - p[i + 1]) / 10, l = Math.hypot(dx, dz); if (l > 20) return { x: (p[i] + p[i + 2]) / 20, z: (p[i + 1] + p[i + 3]) / 20, nx: -dz / l, nz: dx / l }; } })();
+  const wy = terrain.height(wall.x, wall.z), ray = (y) => walls.shot(wall.x + wall.nx * 2, wy + y, wall.z + wall.nz * 2, wall.x - wall.nx * 2, wy + y, wall.z - wall.nz * 2);
+  out.cover = { low: ray(1), high: ray(3.5) };
+  // quien conduce: abatido, su coche se para y se le puede quitar
+  field("pistola"); const cab = make("taxi", 0, -10); cab.driver = window.randomLook(2); cab.vf = 6; g.traffic.killDriver(cab, 0, 0); g.simulate(3);
+  out.slumped = !!cab.corpse && !cab.driver && cab.speed < 0.1;
+  g.player.place(cab.x + cab.fz * 1.5, cab.z - cab.fx * 1.5, 0, g.world); g.simulate(0.2); g.useDoor(); out.slumped &&= g.car === cab && !cab.corpse && g.traffic.people.some((p) => p.dead);
+  // explota con el jugador dentro: sale despedido, se levanta y sigue
+  cab.damage = 1; g.simulate(5.2); const flung = !g.car && cab.wreck && g.player.low > 0; g.simulate(3); out.flung = flung && g.player.down <= 0 && g.player.low < 0.05 && Number.isFinite(g.player.y);
+  // al ajustar la resolución no queda ningún fotograma vacío
+  { const order = [], { draw, resize } = g; g.draw = () => { order.push("d"); draw.call(g); }; g.resize = () => { order.push("r"); resize.call(g); }; g.frame = 40; g.adaptTimer = 9; g.tick(0.016); g.draw = draw; g.resize = resize; g.frame = 16; out.flicker = order.join(""); }
+  // rueda con Tab
+  g.running = true; c.index = 0; key("Tab", 1); g.tick(0.016); const opened = !document.getElementById("wheel").hidden; g.input.dx = 0; g.input.dy = 80; g.tick(0.016); key("Tab", 0); g.tick(0.016); g.running = false;
+  out.wheel = opened && document.getElementById("wheel").hidden && W[c.index] === "escopeta"; c.index = 0;
+  }
+  delete g.traffic.update; delete g.traffic.populate; out.restored = g.traffic.update === free;
   // tráfico: casi todos los coches deben seguir en marcha tras un minuto
   start(-60, -340); const t0 = performance.now(); g.simulate(60);
   out.msPerStep = (performance.now() - t0) / 3600;
   const d = g.traffic.drivers;
   out.drivers = d.length; out.people = g.traffic.people.length;
+  out.adults = g.traffic.people.every((p) => p.look.tall >= 0.89);
   const crowdLooks = g.traffic.people.map((p) => p.look);
   out.looks = new Set(crowdLooks.map((l) => [l.parts, l.top, l.legs, l.tall.toFixed(2)].join())).size;
   out.moving = d.filter((x) => x.stuck < 4).length;
@@ -201,6 +238,8 @@ const checks = {
   "sube al coche": result.entered, "acelera": result.topSpeed > 8, "no sale del mapa": result.escaped === 0, "baja del coche": result.exited,
   "hay bicicletas": result.bikes > 0, "la bicicleta pedalea": result.easy > 4 && result.hard > result.easy + 1 && result.hard < 11,
   "todos los vehículos se conducen": Object.keys(result.fleet).length === 17 && result.restored && Object.values(result.fleet).every((v) => v.in && v.out && v.top > Math.min(3, v.limit * 0.2) && v.turn > 0.1 && v.stop < 1),
+  "todas las armas abaten": Object.keys(result.guns).length === 8 && Object.values(result.guns).every(Boolean), "los vehículos arden y explotan": result.blast.lit && result.blast.wreck && result.blast.beside > 0.1 && result.blast.far === 0 && result.blast.closed,
+  "los muros cubren": result.cover.low < 0.7 && result.cover.high === 1, "conductor abatido": result.slumped, "sale despedido y se levanta": result.flung, "rueda de armas": result.wheel, "sin parpadeo al ajustar la resolución": result.flicker === "rd", "sin niños en la calle": result.adults,
   "letra propia, iconos y sin emojis": result.ui.fonts && !result.ui.emoji && result.ui.icons === 0,
   "abolla el lado golpeado": result.dents.every((d) => d > 0.2), "sale humo": result.puffs > 2,
   "aparcamientos llenos": result.parkedCars > 3000 && result.woken > 8 && result.dormant === 0 && result.inPlace < 0.1 && result.asleep,

@@ -20,6 +20,12 @@ export class Vehicle {
   /** Abolladuras de 0 a 1: delante, detrás, izquierda y derecha. */
   readonly dents: [number, number, number, number] = [0, 0, 0, 0];
   driver: Look | null = null;
+  /** Conductor abatido que sigue en su asiento. */
+  corpse: Look | null = null;
+  /** Segundos ardiendo antes de explotar; una vez calcinado, los que le quedan de fuego. */
+  burn = 0; wreck = false;
+  /** Salto de una explosión: altura, velocidad vertical y vuelco, que se deshace al caer. */
+  hop = 0; vh = 0; tumble = 0;
   player = false;
   parked = true;
   touched = false;
@@ -104,6 +110,13 @@ export class Vehicle {
     // la normal apunta desde el obstáculo hacia el coche: el lado golpeado es el contrario
     const f = nx * this.fx + nz * this.fz, r = nx * rx + nz * rz, side = Math.abs(f) > 0.6 ? (f < 0 ? 0 : 1) : r > 0 ? 2 : 3;
     this.dents[side] = Math.min(1, this.dents[side] + (-into - 3) * 0.05);
+  }
+
+  /** Vuelo tras una explosión. */
+  fly(dt: number) {
+    if (!this.vh && !this.hop) return;
+    this.vh -= 14 * dt; this.hop += this.vh * dt;
+    if (this.hop <= 0) { this.hop = 0; this.vh = this.vh < -3 ? -this.vh * 0.25 : 0; }
   }
 
   /** Apoya las ruedas en el terreno y calcula la inclinación. */

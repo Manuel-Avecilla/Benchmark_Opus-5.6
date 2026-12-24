@@ -1,3 +1,4 @@
+import type { Combat } from "../actors/combat";
 import type { Vehicle } from "../actors/vehicle";
 import type { Daylight } from "../world/daylight";
 
@@ -14,6 +15,16 @@ export class Hud {
   reset() { this.place = ""; this.shown = this.named = this.locate = 0; }
   /** Al subir se anuncia el modelo. */
   boarded(v: Vehicle) { $("car").textContent = v.spec.name; this.named = 3.5; }
+
+  /** Arma, munición y mira. La mira solo aparece con un arma de fuego y se abre al acertar. */
+  combat(c: Combat, driving: boolean, picking: boolean) {
+    const w = c.weapon(driving), box = $("weapon"), use = box.querySelector("use")!, id = `#w-${w.id}`;
+    box.hidden = w.grip === "fist" || (driving && c.aim < 0.2);
+    if (use.getAttribute("href") !== id) use.setAttribute("href", id);
+    write(box.lastElementChild!, !w.mag ? "" : c.reloading > 0 ? "--" : String(c.ammo(driving)));
+    $("cross").toggleAttribute("hidden", picking || (driving ? c.aim < 0.2 : !c.gun));
+    $("cross").classList.toggle("hit", c.marked < 0.12);
+  }
 
   update(dt: number, light: Daylight, car: Vehicle | null, near: Vehicle | null, where: () => { street: string; zone: string }) {
     write($("clock").lastElementChild!, light.clock);

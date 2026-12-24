@@ -32,6 +32,9 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 | `ui/` | Estilos, marcadores en pantalla (`hud.ts`), radar y mapa |
 | `actors/specs.ts` | Ficha de cada vehículo y qué aparece en cada sitio |
 | `actors/shape.ts`, `cars.ts`, `bikes.ts` | Modelos de vehículos generados por código, de cerca y de lejos |
+| `actors/weapons.ts`, `combat.ts` | Ficha y modelo de cada arma; disparos, proyectiles, incendios y explosiones |
+| `actors/effects.ts`, `smoke.ts` | Fuego, chispas, restos, marcas y humo |
+| `ui/wheel.ts` | Rueda de armas |
 | `actors/fleet.ts` | Dibujo de vehículos: detalle, cristales, lejanos y ruedas |
 | `game.ts`, `main.ts` | Bucle, cámara y HUD; arranque y menús |
 | `ui/intro.ts` | Pantalla de carga con láminas y música en bucle |

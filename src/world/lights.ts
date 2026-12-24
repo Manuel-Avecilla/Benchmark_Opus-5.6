@@ -56,7 +56,7 @@ export class NightLights {
     this.group.add(this.cars, this.beam, this.beam.target, this.lamp);
   }
 
-  draw(list: Vehicle[], own: Vehicle | null, lamp: { x: number; y: number; z: number; d: number } | null, eye: THREE.Vector3) {
+  draw(list: Vehicle[], own: Vehicle | null, lamp: { x: number; y: number; z: number; d: number } | null, eye: THREE.Vector3, flash: { x: number; y: number; z: number; k: number }) {
     const night = NIGHT.value;
     let n = 0;
     if (night > 0.02) for (const v of list) {
@@ -74,5 +74,9 @@ export class NightLights {
     // se apaga al llegar a medio camino de la siguiente, donde cambia de farola
     this.lamp.intensity = lamp ? night * 26 * Math.max(0, 1 - lamp.d / 13.5) : 0;
     if (lamp) this.lamp.position.set(lamp.x, lamp.y, lamp.z);
+    // un disparo o una explosión toman prestada la luz de la farola: añadir otra encarecería todos los materiales
+    const blast = flash.k > 0.01;
+    if (blast) { this.lamp.position.set(flash.x, flash.y, flash.z); this.lamp.intensity = flash.k ** 2 * (flash.k > 0.35 ? 260 : 70); }
+    this.lamp.distance = blast && flash.k > 0.35 ? 38 : 17; this.lamp.color.setHex(blast ? 0xffa04a : 0xffc98a);
   }
 }

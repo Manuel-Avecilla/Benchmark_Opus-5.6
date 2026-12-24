@@ -57,7 +57,7 @@ export function fences(list: [number, number[]][], terrain: Terrain, walls: Wall
       if (len < 0.05) continue;
       const g0 = terrain.bare(x0, z0), g1 = terrain.bare(x0 + dx, z0 + dz);
       // con tope de altura: la pasarela y los puentes cruzan por encima
-      walls.add(x0, z0, x0 + dx, z0 + dz, Math.min(g0, g1) - 2, Math.max(g0, g1) + 2);
+      walls.add(x0, z0, x0 + dx, z0 + dz, Math.min(g0, g1) - 2, Math.max(g0, g1) + 2, (g0 + g1) / 2 + k.solid);
       const n = Math.ceil(len / 8), nx = -dz / len, nz = dx / len;
       for (let s = 0; s < n; s++) {
         const ax = x0 + (dx * s) / n, az = z0 + (dz * s) / n, bx = x0 + (dx * (s + 1)) / n, bz = z0 + (dz * (s + 1)) / n;

@@ -62,6 +62,13 @@ export class Sound {
       o.connect(g); g.connect(this.master); o.start(t + at); o.stop(t + at + 0.5);
     }
   }
+  /** Volumen, tono y duración del disparo. */
+  shot(volume: number, hz: number, length: number) { this.burst(volume, hz, length); this.burst(volume * 0.8, hz * 0.22, length * 1.7); }
+  /** Se oye más sorda cuanto más lejos. */
+  explosion(away: number) { const k = 1 / (1 + away / 28); this.burst(1.5 * k, 260 + 900 * k, 0.95); this.burst(1.3 * k, 120, 0.99); }
+  swing() { this.burst(0.09, 900, 0.13); }
+  thud() { this.burst(0.5, 260, 0.13); }
+  click() { this.burst(0.12, 3800, 0.03); }
   door() { this.burst(0.3, 420, 0.12); }
   step() { this.burst(0.07, 700, 0.06); }
   silence() { this.drive(false, 0, 0, 0, false); this.setHorn(false); }

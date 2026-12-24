@@ -10,8 +10,12 @@ export class Walls {
   /** Intervalo de alturas en que actúa cada segmento; los muros normales, siempre. */
   private range = new Map<number, [number, number]>();
 
-  add(ax: number, az: number, bx: number, bz: number, from?: number, to?: number) {
+  /** Altura hasta la que cada segmento para una bala, si no es la de su intervalo: una reja solo lo hace en la parte de obra. */
+  private cover = new Map<number, number>();
+
+  add(ax: number, az: number, bx: number, bz: number, from?: number, to?: number, cover?: number) {
     const id = this.seg.length;
+    if (cover !== undefined) this.cover.set(id, cover);
     if (from !== undefined && to !== undefined) this.range.set(id, [from, to]);
     this.seg.push(ax, az, bx, bz);
     // paso corto: con uno mayor se saltan las celdas que el muro corta por la esquina y queda un agujero
@@ -52,6 +56,22 @@ export class Walls {
       if (!moved) break;
     }
     return hit;
+  }
+
+  /** Como `ray`, pero en tres dimensiones y contando los muros con altura: para balas, cohetes y explosiones. */
+  shot(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+    let best = 1;
+    const dx = bx - ax, dz = bz - az, r = Math.max(Math.abs(dx), Math.abs(dz)) / 2;
+    this.near((ax + bx) / 2, (az + bz) / 2, r + 0.5, (id) => {
+      const s = this.seg, ex = s[id + 2] - s[id], ez = s[id + 3] - s[id + 1], det = dx * ez - dz * ex;
+      if (Math.abs(det) < 1e-9) return;
+      const qx = s[id] - ax, qz = s[id + 1] - az, t = (qx * ez - qz * ex) / det, u = (qx * dz - qz * dx) / det;
+      if (t < 0 || t >= best || u < 0 || u > 1) return;
+      const y = ay + (by - ay) * t, span = this.range.get(id);
+      if ((span && y < span[0]) || y > (this.cover.get(id) ?? span?.[1] ?? Infinity)) return;
+      best = t;
+    });
+    return best;
   }
 
   /** Fracción libre (0..1) del segmento a-b antes de tocar un muro. */
