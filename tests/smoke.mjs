@@ -173,7 +173,7 @@ const result = await page.evaluate(() => {
   {
   delete g.traffic.update; g.traffic.populate = () => {};
   // armas: cada una hace su daño, las balas no cruzan muros y los vehículos arden y explotan
-  const c = g.combat, W = window.WEAPONS.map((w) => w.id), arm = (id) => { c.index = W.indexOf(id); }, hold = (b, s) => { g.input.down.add(b); g.simulate(s); g.input.down.delete(b); g.simulate(0.02); };
+  const c = g.combat, W = window.WEAPONS.map((w) => w.id), arm = (id) => { c.index = W.indexOf(id); c.owned.fill(true); c.mags[W.indexOf("granada")] = 99; }, hold = (b, s) => { g.input.down.add(b); g.simulate(s); g.input.down.delete(b); g.simulate(0.02); };
   const field = (id) => { start(-410, 190); g.traffic.cars.length = 0; g.traffic.people.length = 0; g.player.place(-410, 190, 0, g.world); g.yaw = 0; g.pitch = 0; arm(id); g.simulate(0.6); for (let i = 0; i < 40; i++) g.follow(0.05); };
   const person = (dx, dz) => { const x = g.player.x + dx, z = g.player.z + dz, e = streets.nearest(x, z, 200); return g.traffic.spawn({ x, z, y: terrain.height(x, z), a: 0, e: e.e, dir: 1, side: 1, s: e.s, look: window.randomLook(1), v: 0 }); };
   const make = (kind, dx, dz) => { const v = new Any(kind, 1, g.player.x + dx, g.player.z + dz, 1.2); v.settle(g.world, 0); g.traffic.cars.push(v); return v; };
@@ -264,7 +264,7 @@ const checks = {
   "sin errores": !errors.length, "intro de 30 segundos": result.intro >= 30, "láminas de la intro": slides.length > 3 && slides[0][0] === 4 && slides.every(([, status]) => status === 200) && new Set(slides.map(([n]) => n)).size === slides.length, "empieza junto al cartel": result.entrance.buttons === 1 && result.entrance.toSign < 14 && result.entrance.surface !== 0, "camina": result.walked > 5, "no atraviesa muros": result.crossed === 0, "pisa el suelo": result.onGround < 0.3,
   "sube al coche": result.entered, "acelera": result.topSpeed > 8, "no sale del mapa": result.escaped === 0, "baja del coche": result.exited,
   "hay bicicletas": result.bikes > 0, "la bicicleta pedalea": result.easy > 4 && result.hard > result.easy + 1 && result.hard < 11,
-  "todos los vehículos se conducen": Object.keys(result.fleet).length === 19 && result.restored && Object.values(result.fleet).every((v) => v.in && v.out && v.top > Math.min(3, v.limit * 0.2) && v.turn > 0.1 && v.stop < 1),
+  "todos los vehículos se conducen": Object.keys(result.fleet).length === 20 && result.restored && Object.values(result.fleet).every((v) => v.in && v.out && v.top > Math.min(3, v.limit * 0.2) && v.turn > 0.1 && v.stop < 1),
   "todas las armas abaten": Object.keys(result.guns).length === 9 && Object.values(result.guns).every(Boolean), "los vehículos arden y explotan": result.blast.lit && result.blast.wreck && result.blast.beside > 0.1 && result.blast.far === 0 && result.blast.closed,
   "los muros cubren": result.cover.low < 0.7 && result.cover.high === 1, "conductor abatido": result.slumped, "sale despedido y se levanta": result.flung, "rueda de armas": result.wheel, "sin parpadeo al ajustar la resolución": result.flicker === "rd", "sin niños en la calle": result.adults,
   "letra propia, iconos y sin emojis": result.ui.fonts && !result.ui.emoji && result.ui.icons === 0,

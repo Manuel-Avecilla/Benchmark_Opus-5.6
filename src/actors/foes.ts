@@ -29,7 +29,7 @@ const soft = (a: Arm) => !!a.stun || a.grip === "melee";
 
 /** Quien planta cara: un agente, o un vecino al que han golpeado. */
 export interface Foe {
-  cop: boolean; arm: Arm; cool: number; swing: number; blow: number; struck: boolean; aim: number; kick: number;
+  cop: boolean; /** Vigilante de un blindado: no se rinde. */ guard?: boolean; arm: Arm; cool: number; swing: number; blow: number; struck: boolean; aim: number; kick: number;
   /** Segundos sin ver al jugador, y hasta volver a comprobarlo. */ lost: number; check: number; shots: number;
   /** Último sitio al que ir, y coche en el que llegó. */ goal: { x: number; z: number } | null; home: Vehicle | null;
   /** Segundos tirando de la puerta del jugador. */ pull: number; strafe: number; /** Lo tiene ahora mismo a la vista. */ eyes: boolean;
@@ -37,6 +37,15 @@ export interface Foe {
 
 const COP: Look = { skin: 0xc98f66, hair: 0x20160f, top: 0x22365f, legs: 0x1b2740, shoes: 0x141416, tall: 1, extra: 0x1b2740, parts: 1 << Part.Cap };
 const COPS = new WeakSet<Look>();
+const GUARDS = new WeakSet<Look>();
+export const isGuard = (l: Look) => GUARDS.has(l);
+/** Vigilante de Tunsagur: camisa amarilla y pantalón gris. */
+export function guardLook(seed: number): Look {
+  const look: Look = { ...copLook(seed), top: 0xd9ae10, legs: 0x35383c, extra: 0x2a2c30 };
+  if (look.sleeve === COP.top) look.sleeve = look.top;
+  COPS.delete(look); GUARDS.add(look);
+  return look;
+}
 export const isCop = (l: Look) => COPS.has(l);
 /** Agente de barrio, o antidisturbios con casco oscuro. */
 export function copLook(seed: number, riot = false): Look {
@@ -74,11 +83,11 @@ export class Foes {
   }
 
   reset() { this.trail.length = 0; this.cuffer = null; this.arrest = 0; }
-  make(cop: boolean, arm: string, home: Vehicle | null = null): Foe { return { cop, arm: ARMS[arm], cool: 0.6 + Math.random() * 0.5, swing: 0, blow: 0, struck: true, aim: 0, kick: 0, lost: 0, check: Math.random() * 0.2, shots: 0, goal: null, home, pull: 0, strafe: Math.random() < 0.5 ? 1 : -1, eyes: false }; }
+  make(cop: boolean, arm: string, home: Vehicle | null = null, guard = false): Foe { return { cop, guard, arm: ARMS[arm], cool: 0.6 + Math.random() * 0.5, swing: 0, blow: 0, struck: true, aim: 0, kick: 0, lost: 0, check: Math.random() * 0.2, shots: 0, goal: null, home, pull: 0, strafe: Math.random() < 0.5 ? 1 : -1, eyes: false }; }
 
   /** Golpeado a mano: unos se defienden y otros huyen. El carácter de cada cual no cambia. */
   provoke(p: Person) {
-    if (p.dead || p.foe || isCop(p.look)) return;
+    if (p.dead || p.foe || isCop(p.look) || isGuard(p.look)) return;
     const nerve = random((p.look.top ^ p.look.hair) + p.look.legs)();
     if (nerve > 0.5 || p.hp < 25) return;
     p.foe = this.make(false, "punos"); p.fear = 0; p.seat = undefined;
@@ -117,7 +126,8 @@ export class Foes {
     const spare = cuffs || (this.yields && soft(arm)) || (!!this.cuffer && Math.hypot(this.cuffer.x - t.x, this.cuffer.z - t.z) < 5);
     f.cool -= dt; f.kick = damp(f.kick, 0, 14, dt);
     // un vecino lo deja si está malherido, si el otro se va o si le sacan un arma
-    if (!f.cop && (this.player.out || p.hp < 28 || d > 17 || own || (this.combat.gun && this.combat.ready))) { p.foe = undefined; p.fear = this.player.out ? 0 : 8; p.fx = t.x; p.fz = t.z; return; }
+    if (f.guard && (this.player.out || d > 60)) { p.foe = undefined; p.fear = 0; return; }
+    if (!f.cop && !f.guard && (this.player.out || p.hp < 28 || d > 17 || own || (this.combat.gun && this.combat.ready))) { p.foe = undefined; p.fear = this.player.out ? 0 : 8; p.fx = t.x; p.fz = t.z; return; }
     if ((f.check -= dt) <= 0) {
       f.check = 0.22;
       const open = d < 65 && Math.abs(t.y - p.y) < 8 && this.clear(p.x, p.y + 1.5, p.z, t.x, t.y + 1.2, t.z);

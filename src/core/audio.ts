@@ -192,11 +192,13 @@ export class Sound {
     this.out(g, pan); o.start(t); o.stop(t + end + 0.02);
   }
   swing(heavy = false, at?: Place) { const { k, pan } = this.from(at, 10); this.burst((heavy ? 0.17 : 0.1) * k, heavy ? 500 : 800, heavy ? 0.22 : 0.14, { type: "bandpass", q: 1.1, to: heavy ? 1300 : 1700, attack: 0.05, pan }); }
+  /** Billetes al bolsillo. */
+  cash() { for (let i = 0; i < 5; i++) this.burst(0.13, 4200 + Math.random() * 1800, 0.03, { type: "bandpass", q: 1.4, delay: i * 0.035 }); this.tone(0.1, 1560, 1550, 0.22, { delay: 0.12 }); this.tone(0.1, 2090, 2080, 0.34, { delay: 0.19 }); }
   click() { this.burst(0.14, 3800, 0.025, { type: "bandpass", q: 2 }); }
   /** Portazo: el de un vehículo grande es más hueco; a las motos se les pone la pata. */
   door(kind?: string) {
     if (kind && ["bicicleta", "patinete", "moto", "escuter", "ciclomotor"].includes(kind)) { this.burst(0.18, 2200, 0.04, { type: "bandpass", q: 4 }); this.tone(0.06, 900, 700, 0.06, { type: "triangle" }); return; }
-    const big = kind && ["camion", "autobus", "furgoneta", "furgon"].includes(kind) ? 0.7 : 1;
+    const big = kind && ["camion", "autobus", "furgoneta", "furgon", "blindado"].includes(kind) ? 0.7 : 1;
     this.burst(0.16, 1800, 0.03, { type: "bandpass", q: 3 }); this.burst(0.42, 420 * big, 0.14, { delay: 0.06 }); this.tone(0.35, 130 * big, 55, 0.13, { delay: 0.06 });
   }
   /** Pisada: seca en la acera, blanda en la hierba y la tierra. */

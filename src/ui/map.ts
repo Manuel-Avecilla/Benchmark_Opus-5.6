@@ -12,6 +12,11 @@ const RES = 2; // metros por píxel del plano
 /** Un color por clase de suelo, en el orden de Surface. */
 const COLORS = ["#c3b189", "#f4f0e6", "#d6cbb5", "#93ab66", "#dcc7a4", "#b06a4c", "#5db4cb", "#cbb48c", "#c08a70", "#777", "#fff", "#fff", "#bfb07a", "#d3c8b2"];
 
+/** Símbolo del documento, para dibujarlo en un lienzo. */
+const shape = (id: string) => new Path2D([...document.querySelectorAll(`#${id} path`)].map((p) => p.getAttribute("d")).join(""));
+/** Lugares y vehículos que se señalan en el mapa. */
+export interface Pin { x: number; z: number; icon: "i-caravana" | "i-blindado"; /** Si queda fuera del radar, se ve en el borde. */ far?: boolean }
+
 /** Plano cenital común al radar y al mapa de pausa. */
 export class MapView {
   private plan = document.createElement("canvas");
@@ -41,7 +46,7 @@ export class MapView {
     g.fill("evenodd");
   }
 
-  drawRadar(x: number, z: number, yaw: number, marker: number, driving: boolean, marks: Mark[] = []) {
+  drawRadar(x: number, z: number, yaw: number, marker: number, driving: boolean, marks: Mark[] = [], pins: Pin[] = []) {
     const g = this.radar, R = 100, scale = driving ? 0.62 : 0.95, { info } = this.world;
     // el lienzo tiene el doble de puntos que las unidades en que se dibuja
     g.setTransform(2, 0, 0, 2, 0, 0);
@@ -55,8 +60,20 @@ export class MapView {
     // la policía, en azul; la que queda fuera, en el borde
     for (const m of marks) { const dx = m.x - x, dz = m.z - z, k = Math.min(1, 92 / scale / (Math.hypot(dx, dz) || 1)); g.beginPath(); g.arc(x + dx * k, z + dz * k, 5.5 / scale, 0, 7); g.fillStyle = "#2f6fe0"; g.strokeStyle = "#000"; g.lineWidth = 2.5 / scale; g.fill(); g.stroke(); }
     g.restore();
+    for (const p of pins) {
+      const dx = (p.x - x) * scale, dz = (p.z - z) * scale, d = Math.hypot(dx, dz) || 1, k = d > 86 ? 86 / d : 1;
+      if (k < 1 && !p.far) continue;
+      this.pin(g, R + (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * k, R + (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * k, 10, p.icon);
+    }
     lettering(g, "N", R + Math.sin(yaw) * 84, R - Math.cos(yaw) * 84, `400 17px ${DISPLAY}`, "#fff");
     g.save(); g.translate(R, R); g.rotate(marker); this.arrow(g, 9); g.restore();
+  }
+  private icons = new Map<string, Path2D>();
+  private pin(g: CanvasRenderingContext2D, x: number, y: number, r: number, icon: Pin["icon"]) {
+    let path = this.icons.get(icon);
+    if (!path) this.icons.set(icon, (path = shape(icon)));
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = icon === "i-blindado" ? "#f6c500" : "#f4f0e6"; g.strokeStyle = "#000"; g.lineWidth = r * 0.22; g.fill(); g.stroke();
+    g.save(); g.translate(x, y); g.scale(r / 15, r / 15); g.translate(-12, -12); g.fillStyle = "#1b1710"; g.fill(path, "evenodd"); g.restore();
   }
   private arrow(g: CanvasRenderingContext2D, s: number) {
     g.beginPath(); g.moveTo(0, -s * 1.3); g.lineTo(s, s); g.lineTo(0, s * 0.5); g.lineTo(-s, s); g.closePath();
@@ -80,7 +97,8 @@ export class MapView {
   }
 
   private me = { x: 0, z: 0, a: 0 };
-  open(x: number, z: number, heading: number) { this.me = { x, z, a: heading }; this.cx = x; this.cz = z; this.drawBig(); }
+  private pins: Pin[] = [];
+  open(x: number, z: number, heading: number, pins: Pin[] = []) { this.pins = pins; this.me = { x, z, a: heading }; this.cx = x; this.cz = z; this.drawBig(); }
 
   private drawBig() {
     const c = this.big, dpr = devicePixelRatio, w = c.clientWidth, h = c.clientHeight, g = c.getContext("2d")!, { info, streets } = this.world, k = this.zoom;
@@ -108,6 +126,7 @@ export class MapView {
       if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
       label(e.n, sx(p.x), sy(p.z), a, "#2a2118");
     }
+    for (const p of this.pins) this.pin(g, sx(p.x), sy(p.z), 15, p.icon);
     g.save(); g.translate(sx(this.me.x), sy(this.me.z)); g.rotate(-this.me.a); this.arrow(g, 11); g.restore();
   }
 }

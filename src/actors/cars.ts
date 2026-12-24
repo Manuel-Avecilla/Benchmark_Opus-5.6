@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { clamp, lerp } from "../core/math";
 import { type Finish, Shape, type V3 } from "./shape";
 import { livery } from "./livery";
+import { armoured } from "./armoured";
 import { SPECS } from "./specs";
 
 const PAINT: Finish = [0xffffff, 1, 1], PLASTIC: Finish = [0x25272a, 0, 0.12], BLACK: Finish = [0x0d0e10, 0, 0], RUBBER: Finish = [0x17181a, 0, 0], CHROME: Finish = [0xc6cacc, 0, 1], METAL: Finish = [0x8d9193, 0, 0.5];
@@ -19,6 +20,9 @@ interface Body {
   /** Color del techo y del marco del parabrisas, si no es el del vehículo; y rotulación policial. */ crown?: Finish; rotulo?: Parameters<typeof livery>[2];
   extra?: (s: Shape, g: Shape, fine: boolean, L: number, W: number) => void;
 }
+
+/** El blindado con las puertas de atrás reventadas. */
+export const OPEN = "blindado abierto";
 
 const SEDAN: Body = {
   sill: 0.23, line: [[-2.25, 0.7], [-1.9, 0.77], [-0.98, 0.88], [0, 0.9], [1.35, 0.94], [2, 0.94], [2.25, 0.9]], bow: 0.12, rake: [0.1, -0.05],
@@ -142,6 +146,7 @@ const at = (line: [number, number][], z: number) => {
  * pasos de rueda, interior y cristales aparte; sin él, el mismo volumen en unos 200 triángulos.
  */
 export function carModel(kind: string, fine: boolean): { body: THREE.BufferGeometry; glass: THREE.BufferGeometry | null } {
+  if (kind.startsWith("blindado")) return armoured(fine, kind === OPEN);
   const spec = SPECS[kind], b = BODIES[kind], CROWN = b.crown ?? PAINT, c = b.cabin, s = new Shape(), g = new Shape(), W = spec.width, L = spec.length / 2;
   const zF = b.from ?? -L, zB = b.to ?? L, mid = (zF + zB) / 2, core: V3 = [0, 0.6, mid], R = spec.wheel + 0.07, round = b.round ?? 0.14;
   const axles = [-spec.axle, spec.axle].filter((z) => z - R > zF && z + R < zB + 0.05);

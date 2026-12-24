@@ -30,10 +30,10 @@ export class Wheel {
     if (l > 26) { const n = WEAPONS.length; this.choice = (Math.round((Math.atan2(this.y, this.x) + Math.PI / 2) / STEP) + n) % n; }
   }
 
-  draw(mags: number[], driving: boolean) {
+  draw(mags: number[], owned: boolean[], driving: boolean) {
     const w = WEAPONS[this.choice];
-    this.slices.forEach((g, i) => { g.classList.toggle("on", i === this.choice); g.classList.toggle("off", driving && !drivable(WEAPONS[i])); });
+    this.slices.forEach((g, i) => { g.classList.toggle("on", i === this.choice); g.classList.toggle("off", !owned[i] || (driving && !drivable(WEAPONS[i]))); });
     this.root.querySelector("b")!.textContent = w.name;
-    this.root.querySelector("span")!.textContent = driving && !drivable(w) ? "A pie" : w.mag ? `${mags[this.choice]} / ${w.mag}` : "";
+    this.root.querySelector("span")!.textContent = !owned[this.choice] ? "No la tienes" : driving && !drivable(w) ? "A pie" : w.single ? String(mags[this.choice]) : w.mag ? `${mags[this.choice]} / ${w.mag}` : "";
   }
 }

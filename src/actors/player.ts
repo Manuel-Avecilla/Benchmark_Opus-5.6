@@ -14,6 +14,8 @@ export class Player {
   down = 0; low = 0;
   /** Salud de 0 a 100: sin golpes durante unos segundos, se recupera. `dead` cuenta los segundos desde que cae. */
   hp = 100; dead = 0; unhurt = 9;
+  /** Aliento de 0 a 100: se gasta al correr, saltar o pedalear fuerte. Agotado, tiene que recuperar un poco para volver a correr. */
+  stamina = 100; winded = false; private rested = 0;
   /** Segundos sin poder recibir daño, y de dónde vino el último. */
   safe = 0; from = 0;
   /** Segundos desde que lo detienen. */
@@ -35,9 +37,16 @@ export class Player {
     this.y = world.terrain.height(this.x, this.z, y);
   }
 
-  heal() { this.hp = 100; this.dead = this.busted = this.down = this.low = this.dizzy = this.stagger = this.numb = 0; this.unhurt = 9; this.safe = 1; }
+  heal() { this.hp = this.stamina = 100; this.winded = false; this.dead = this.busted = this.down = this.low = this.dizzy = this.stagger = this.numb = 0; this.unhurt = 9; this.safe = 1; }
   /** Paso del tiempo para la salud, también al volante. */
-  rest(dt: number) { this.safe -= dt; this.unhurt += dt; this.numb -= dt; this.stagger -= dt; this.dizzy = Math.max(0, this.dizzy - dt * 0.15); if (this.busted) this.busted += dt; if (this.dead) this.dead += dt; else if (this.unhurt > 7) this.hp = Math.min(100, this.hp + 9 * dt); }
+  rest(dt: number) { this.safe -= dt; if ((this.rested += dt) > 0.7 && !this.out) { this.stamina = Math.min(100, this.stamina + 16 * dt); if (this.stamina > 30) this.winded = false; } this.unhurt += dt; this.numb -= dt; this.stagger -= dt; this.dizzy = Math.max(0, this.dizzy - dt * 0.15); if (this.busted) this.busted += dt; if (this.dead) this.dead += dt; else if (this.unhurt > 7) this.hp = Math.min(100, this.hp + 9 * dt); }
+  /** Gasta aliento; dice si le quedaba. */
+  spend(amount: number) {
+    if (this.winded) return false;
+    this.stamina = Math.max(0, this.stamina - amount); this.rested = 0;
+    if (!this.stamina) this.winded = true;
+    return true;
+  }
   /** Recibe daño desde un punto. */
   hurt(amount: number, x = this.x, z = this.z) {
     if (this.out || this.safe > 0) return;
@@ -71,7 +80,9 @@ export class Player {
       if (this.y <= ground) { this.y = ground; this.vy = 0; this.grounded = true; this.vx *= 1 - 5 * dt; this.vz *= 1 - 5 * dt; }
       return;
     }
-    const want = Math.hypot(mx, mz) > 0.1 ? (face !== undefined ? 2.2 : run ? 6.4 : 2.4) * (this.stagger > 0 ? 0.35 : 1) : 0;
+    const moving = Math.hypot(mx, mz) > 0.1;
+    run = run && moving && face === undefined && this.spend(8.5 * dt);
+    const want = moving ? (face !== undefined ? 2.2 : run ? 6.4 : 2.4) * (this.stagger > 0 ? 0.35 : 1) : 0;
     this.speed = damp(this.speed, want, want ? 8 : 12, dt);
     if (face !== undefined) this.heading = dampAngle(this.heading, face, 22, dt);
     else if (want) this.heading = dampAngle(this.heading, Math.atan2(-mx, -mz), 11, dt);
@@ -80,7 +91,7 @@ export class Player {
     this.z -= Math.cos(way) * this.speed * dt;
     world.walls.push(this, R, this.y);
     const ground = world.terrain.height(this.x, this.z, this.y);
-    if (this.grounded && jump) { this.vy = 4.6; this.grounded = false; }
+    if (this.grounded && jump && this.spend(7)) { this.vy = 4.6; this.grounded = false; }
     if (this.grounded) this.y = damp(this.y, ground, 18, dt);
     else {
       this.vy -= 13 * dt;

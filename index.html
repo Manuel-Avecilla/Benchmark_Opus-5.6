@@ -23,6 +23,9 @@
   <symbol id="i-moto" viewBox="0 0 24 24"><path d="M14 5h4v2h-1.300l1.200 3.100A4 4 0 1115 12.200L14.300 11 11 15H9.900a4 4 0 11-1.700-4H9L7 9H4V7h5l2 2h2.700l-.6-2H14zM5.900 12.300a2 2 0 100 4 2 2 0 000-4zm12.600 0a2 2 0 100 4 2 2 0 000-4z" fill-rule="evenodd"/></symbol>
   <symbol id="i-bici" viewBox="0 0 24 24"><path d="M5.500 10.500a4.500 4.500 0 100 9 4.500 4.500 0 000-9zm0 1.700a2.800 2.800 0 110 5.600 2.800 2.800 0 010-5.600zm13-1.700a4.500 4.500 0 100 9 4.500 4.500 0 000-9zm0 1.700a2.800 2.800 0 110 5.600 2.800 2.800 0 010-5.600z" fill-rule="evenodd"/><path d="M14 5h3.200l2.100 9.600-1.600.4-.9-4.300-4.300 5H5.500l3.300-6.300L8 7.600H6.300V6h4v1.600h-.5l.6 1.400h5.900l-.5-2.400H14zM9.500 10.600L8.200 14h2.900zm1.600 0l1.500 2.900 2.600-2.900z" fill-rule="evenodd"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21.500L3.400 13A5.600 5.600 0 0111.300 5l.7.700.7-.700A5.600 5.600 0 0120.600 13z"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M14.500 1.500L4 13.500h6.500L8.500 22.500 20 9.500h-7z"/></symbol>
+  <symbol id="i-caravana" viewBox="0 0 24 24"><path d="M2 5h16.500l1 4H17l3.500 4 1.500 1v3h-2a2.700 2.700 0 01-5.400 0H9.400a2.700 2.700 0 01-5.400 0H2zM4.500 8v3.500h6V8z"/></symbol>
+  <symbol id="i-blindado" viewBox="0 0 24 24"><path d="M2 5h12.500l3.500 5 4 1.500V17h-2a2.700 2.700 0 01-5.400 0H9.400a2.700 2.700 0 01-5.400 0H2zM13 7v3.500h3L13.700 7z"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 1.500l3.200 6.900 7.500.9-5.500 5.200 1.400 7.400-6.600-3.700-6.600 3.700 1.400-7.400L1.300 9.300l7.500-.9z"/></symbol>
   <symbol id="w-punos" viewBox="0 0 48 24"><path d="M29 6h9q6 1 6 6t-6 6H26q-3 0-4-3l-1-4q0-4 4-4z"/><path d="M4 8l16-1v10L4 16z"/><path d="M27 6v5M32 6v5M37 6v5" stroke="#000" stroke-width="1.200" fill="none"/></symbol>
   <symbol id="w-bate" viewBox="0 0 48 24"><path d="M3 17.500l1.500 3 14-6.500L42 6.500q4-1.500 3-4t-5-1L17 11.500z"/></symbol>
@@ -41,7 +44,9 @@
   <div id="stun"></div>
   <div id="side">
     <div id="clock"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><b></b></div>
-    <div id="health"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><b>100</b></div>
+    <div id="money"><b>0 €</b><span></span></div>
+    <div id="health" class="bar" role="img" aria-label="Vida"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><div class="gauge"><i></i></div></div>
+    <div id="stamina" class="bar" role="img" aria-label="Estamina"><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg><div class="gauge"><i></i></div></div>
     <div id="weapon" hidden><svg aria-hidden="true"><use href="#w-pistola"/></svg><b></b></div>
     <div id="stars" hidden><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></div>
     <div id="evade" class="gauge" hidden><i></i></div>
@@ -51,6 +56,8 @@
   <div id="wheel" hidden><svg viewBox="-215 -215 430 430" aria-hidden="true"></svg><div><b></b><span></span></div></div>
   <div id="fps" hidden></div>
   <div id="hint" hidden><kbd></kbd><span></span></div>
+  <div id="lift" class="gauge" hidden><i></i></div>
+  <div id="shop" hidden><header><b>Autocaravana</b><span></span></header><ul></ul><footer><kbd>Rueda</kbd> elegir <kbd>Clic</kbd> comprar <kbd>E</kbd> salir</footer></div>
   <canvas id="radar" width="400" height="400"></canvas>
   <div id="speed" hidden><svg class="icon" aria-hidden="true"><use href="#i-coche"/></svg><b>0</b><small>km/h</small></div>
   <div id="names"><span id="car"></span><b id="street"></b><span id="zone"></span></div>
@@ -67,7 +74,7 @@
   <dl id="controls" class="panel" hidden>
     <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Moverse y conducir</dd><dt><kbd>Ratón</kbd></dt><dd>Cámara</dd><dt><kbd>F</kbd></dt><dd>Entrar o salir</dd>
     <dt><kbd>Mayús</kbd></dt><dd>Correr o pedalear fuerte</dd><dt><kbd>Espacio</kbd></dt><dd>Saltar o freno de mano</dd><dt><kbd>H</kbd></dt><dd>Claxon o timbre</dd>
-    <dt><kbd>Clic</kbd></dt><dd>Disparar o golpear</dd><dt><kbd>Clic der.</kbd></dt><dd>Apuntar</dd><dt><kbd>Tab</kbd></dt><dd>Rueda de armas (o 1 a 0)</dd><dt><kbd>R</kbd></dt><dd>Recargar</dd>
+    <dt><kbd>Clic</kbd></dt><dd>Disparar o golpear</dd><dt><kbd>Clic der.</kbd></dt><dd>Apuntar</dd><dt><kbd>Tab</kbd></dt><dd>Rueda de armas (o 1 a 0)</dd><dt><kbd>R</kbd></dt><dd>Recargar</dd><dt><kbd>E</kbd></dt><dd>Comprar, o robar por la espalda</dd>
     <dt><kbd>T</kbd></dt><dd>Adelantar una hora</dd><dt><kbd>I</kbd></dt><dd>Ver los FPS</dd><dt><kbd>Esc</kbd></dt><dd>Pausa y mapa</dd>
   </dl>
   <p id="credits" class="panel" hidden>Mapa: © colaboradores de OpenStreetMap (ODbL), Overture Maps Foundation e Instituto Geográfico Nacional. Relieve y ortofoto: PNOA y MDT, CC BY 4.0 scne.es. Alturas de parte de los edificios, fachadas y farolas: aproximadas. Tipografías Bowlby One y Barlow Condensed, SIL Open Font License.</p>

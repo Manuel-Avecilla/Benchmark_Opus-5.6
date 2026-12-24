@@ -10,8 +10,8 @@ body, button, h1, h2, b, #clock, #speed, #health, #names, #wheel, #over b { --o:
 kbd { display: inline-block; min-width: 1.5em; padding: 0 .4em; border-radius: 3px; background: #fff; color: #111; font: inherit; line-height: 1.45; text-align: center; }
 
 /* Letra con contorno negro, como los rótulos sobreimpresos de la época */
-.screen h1, .screen h2, #title b, #clock, #speed, #health, #names, #weapon, #wheel b { font-family: var(--display); font-weight: 400; text-shadow: var(--outline); }
-#clock .icon, #speed .icon, #health .icon, #stars .icon { stroke: #000; stroke-width: 4; paint-order: stroke fill; overflow: visible; }
+.screen h1, .screen h2, #title b, #clock, #speed, #health, #names, #weapon, #money, #shop b, #shop header span, #wheel b { font-family: var(--display); font-weight: 400; text-shadow: var(--outline); }
+#clock .icon, #speed .icon, .bar .icon, #stars .icon { stroke: #000; stroke-width: 4; paint-order: stroke fill; overflow: visible; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
 #radar { position: absolute; left: 28px; bottom: 28px; width: 176px; height: 176px; border-radius: 50%; border: 3px solid #000; }
@@ -22,10 +22,41 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 .4em; border-radius: 3
 #speed .icon { font-size: 30px; }
 #speed b { font-weight: 400; }
 #speed small { font-size: 14px; align-self: flex-end; }
-#health { display: flex; align-items: center; gap: 10px; font-size: 24px; line-height: 1; }
-#health b { font-weight: 400; }
-#health .icon { font-size: 22px; color: #e2452c; }
-#health.low b { color: #e2452c; }
+#money { position: relative; font-size: 26px; line-height: 1; color: #9fd08a; }
+#money b { font-weight: 400; }
+#money span { position: absolute; right: 100%; margin-right: 14px; white-space: nowrap; font-size: 20px; line-height: 26px; color: #fff; opacity: 0; transition: opacity .4s; }
+#money span.on { opacity: 1; }
+#money span.spent { color: #f29a3a; }
+.bar { display: flex; align-items: center; gap: 10px; }
+.bar .icon { font-size: 22px; }
+.bar .gauge { height: 14px; }
+.bar .gauge i { transform-origin: left; }
+#health .icon { color: #e2452c; }
+#health i { background: #e2452c; }
+#health.low i { animation: pulse .5s steps(2, jump-none) infinite; }
+#stamina { margin-top: -4px; }
+#stamina .icon { color: var(--sun); }
+#stamina i { background: var(--sun); }
+#stamina.low i { background: #9a8a6a; }
+@keyframes pulse { to { opacity: .35; } }
+#lift { position: absolute; left: 50%; bottom: 82px; transform: translateX(-50%); }
+#lift i { background: #9fd08a; transform-origin: left; }
+#shop { position: absolute; left: 50%; top: 50%; width: min(470px, 92vw); max-height: 94vh; overflow: hidden; transform: translate(-50%, -50%); background: rgb(0 0 0 / .74); }
+#shop header { display: flex; justify-content: space-between; align-items: baseline; padding: 16px 20px 12px; font-size: 26px; line-height: 1; color: var(--sun); }
+#shop header span { font-size: 22px; color: #9fd08a; }
+#shop b { font-weight: 400; }
+#shop ul { margin: 0; padding: 0; list-style: none; }
+#shop li { display: grid; grid-template-columns: 76px 1fr auto; align-items: center; gap: 14px; padding: 4px 20px; font-size: 20px; }
+#shop li b { font-size: 18px; text-shadow: none; }
+#shop li svg { width: 68px; height: 34px; fill: currentColor; }
+#shop .dear, #shop .mine { color: rgb(255 255 255 / .5); }
+#shop li.on { background: var(--sun); color: #111; }
+#shop li.on.dear, #shop li.on.mine { background: #6d5a34; color: #f0e6d0; }
+#shop .no { animation: refuse .3s; }
+@keyframes refuse { 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
+#shop footer { padding: 12px 20px 16px; }
+#shop kbd { margin-left: 10px; }
+#shop kbd:first-child { margin-left: 0; }
 #stars { display: flex; flex-direction: row-reverse; gap: 5px; }
 #stars .icon { font-size: 27px; color: rgb(0 0 0 / .4); stroke-width: 2; }
 #stars .on { color: var(--sun); }
@@ -106,4 +137,4 @@ button:disabled { opacity: .45; cursor: wait; }
 .track { height: 6px; margin-top: 14px; background: rgb(0 0 0 / .6); }
 #bar { height: 100%; background: var(--sun); transform: scaleX(0); transform-origin: left; transition: transform .25s linear; }
 #unmute { position: absolute; top: 24px; left: 0; right: 0; margin: 0; text-align: center; text-shadow: 0 1px 3px #000; }
-@media (prefers-reduced-motion: reduce) { #names > * { transition: none; } #stun.on { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #names > * { transition: none; } #stun.on, #health.low i, #shop .no { animation: none; } }

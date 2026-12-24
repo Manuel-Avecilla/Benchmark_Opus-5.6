@@ -15,7 +15,7 @@ const STARS = [20, 60, 130, 240, 400];
 /** Por nivel de búsqueda: coches a la vez, agentes en total y segundos entre refuerzos. */
 const CARS = [0, 1, 2, 3, 4, 5], AGENTS = [0, 2, 4, 6, 8, 10], EVERY = [0, 5, 5, 4, 3, 2.5];
 const ARSENAL = [["porra"], ["porra", "electrica"], ["electrica", "pistola"], ["pistola", "electrica", "escopeta"], ["subfusil", "escopeta", "subfusil"], ["fusil", "subfusil", "fusil"]];
-const COST: Record<Crime | "robo" | "atropello", number> = { disparo: 3, golpe: 10, herir: 12, conductor: 45, explosión: 40, robo: 22, atropello: 15 };
+const COST: Record<Crime | "robo" | "atropello" | "hurto", number> = { asalto: 130, hurto: 0, disparo: 3, golpe: 10, herir: 12, conductor: 45, explosión: 40, robo: 22, atropello: 15 };
 /** Un coche patrulla no entra en caminos peatonales ni en la autovía. */
 const ROAD = /^(primary|secondary|tertiary|unclassified|residential|living_street|service)/;
 /** Segundos fuera de la vista de todos para librarse, por estrella. */

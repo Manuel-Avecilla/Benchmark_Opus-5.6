@@ -5,24 +5,24 @@ import { type Finish, Shape } from "./shape";
 /** Cómo se sujeta: con los puños, un objeto de golpe, una mano, dos, al hombro o para lanzar. */
 export type Grip = "fist" | "melee" | "one" | "two" | "shoulder" | "throw";
 export interface Weapon {
-  id: string; name: string; grip: Grip;
+  id: string; name: string; grip: Grip; /** Lo que cuesta en una autocaravana; los puños no se compran. */ price?: number; /** De un solo uso: se compra por unidades. */ single?: boolean;
   /** Daño por impacto; una persona aguanta 100. */ damage: number; /** Segundos entre disparos o golpes. */ rate: number; range: number;
   /** Segundos que deja aturdido. */ stun?: number; auto?: boolean; pellets?: number; /** Dispersión en radianes. */ spread?: number; mag?: number; reload?: number;
   /** Boca del cañón respecto a la empuñadura: altura y avance. */ muzzle?: [number, number];
 }
 
-/** Nombres genéricos: ninguna marca real. La munición de reserva no se acaba; solo hay que recargar. */
+/** Nombres genéricos: ninguna marca real. La munición de reserva no se acaba; solo hay que recargar. Las granadas se compran de una en una. */
 export const WEAPONS: Weapon[] = [
   { id: "punos", name: "Puños", grip: "fist", damage: 26, rate: 0.42, range: 1.5 },
-  { id: "bate", name: "Bate", grip: "melee", damage: 60, rate: 0.62, range: 2 },
-  { id: "pistola", name: "Pistola", grip: "one", damage: 36, rate: 0.2, range: 110, spread: 0.008, mag: 12, reload: 1.1, muzzle: [0.07, 0.2] },
-  { id: "subfusil", name: "Subfusil", grip: "one", damage: 18, rate: 0.075, range: 90, auto: true, spread: 0.028, mag: 30, reload: 1.4, muzzle: [0.07, 0.3] },
-  { id: "escopeta", name: "Escopeta", grip: "two", damage: 19, rate: 0.8, range: 45, pellets: 8, spread: 0.06, mag: 6, reload: 2, muzzle: [0.06, 0.72] },
-  { id: "fusil", name: "Fusil", grip: "two", damage: 36, rate: 0.105, range: 180, auto: true, spread: 0.011, mag: 30, reload: 1.7, muzzle: [0.06, 0.62] },
-  { id: "lanzacohetes", name: "Lanzacohetes", grip: "shoulder", damage: 0, rate: 0.6, range: 200, mag: 1, reload: 1.7, muzzle: [0.14, 0.7] },
-  { id: "granada", name: "Granada", grip: "throw", damage: 0, rate: 0.9, range: 60 },
-  { id: "electrica", name: "Pistola eléctrica", grip: "one", damage: 4, rate: 0.5, range: 9, spread: 0.006, mag: 1, reload: 1.8, muzzle: [0.07, 0.16], stun: 4.5 },
-  { id: "porra", name: "Porra", grip: "melee", damage: 24, rate: 0.52, range: 1.75, stun: 2.4 },
+  { id: "bate", name: "Bate", price: 80, grip: "melee", damage: 60, rate: 0.62, range: 2 },
+  { id: "pistola", name: "Pistola", price: 450, grip: "one", damage: 36, rate: 0.2, range: 110, spread: 0.008, mag: 12, reload: 1.1, muzzle: [0.07, 0.2] },
+  { id: "subfusil", name: "Subfusil", price: 1400, grip: "one", damage: 18, rate: 0.075, range: 90, auto: true, spread: 0.028, mag: 30, reload: 1.4, muzzle: [0.07, 0.3] },
+  { id: "escopeta", name: "Escopeta", price: 950, grip: "two", damage: 19, rate: 0.8, range: 45, pellets: 8, spread: 0.06, mag: 6, reload: 2, muzzle: [0.06, 0.72] },
+  { id: "fusil", name: "Fusil", price: 2400, grip: "two", damage: 36, rate: 0.105, range: 180, auto: true, spread: 0.011, mag: 30, reload: 1.7, muzzle: [0.06, 0.62] },
+  { id: "lanzacohetes", name: "Lanzacohetes", price: 5000, grip: "shoulder", damage: 0, rate: 0.6, range: 200, mag: 1, reload: 1.7, muzzle: [0.14, 0.7] },
+  { id: "granada", name: "Granada", price: 150, grip: "throw", damage: 0, rate: 0.9, range: 60, single: true },
+  { id: "electrica", name: "Pistola eléctrica", price: 280, grip: "one", damage: 4, rate: 0.5, range: 9, spread: 0.006, mag: 1, reload: 1.8, muzzle: [0.07, 0.16], stun: 4.5 },
+  { id: "porra", name: "Porra", price: 120, grip: "melee", damage: 24, rate: 0.52, range: 1.75, stun: 2.4 },
 ];
 /** Se puede usar al volante. */
 export const drivable = (w: Weapon) => w.grip === "one" && !w.stun;

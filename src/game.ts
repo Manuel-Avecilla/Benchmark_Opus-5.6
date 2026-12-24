@@ -5,6 +5,7 @@ import { Combat, type Sight } from "./actors/combat";
 import { Effects } from "./actors/effects";
 import { Foes } from "./actors/foes";
 import { glance, Humans } from "./actors/humans";
+import { Loot } from "./actors/loot";
 import { Police } from "./actors/police";
 import { Smoke } from "./actors/smoke";
 import { type Person, Traffic } from "./actors/traffic";
@@ -15,8 +16,10 @@ import { Blend } from "./core/blend";
 import { Input } from "./core/input";
 import { clamp, damp, dampAngle, lerp, wrap } from "./core/math";
 import { Hud } from "./ui/hud";
-import { MapView } from "./ui/map";
+import { MapView, type Pin } from "./ui/map";
+import { Shop } from "./ui/shop";
 import { Wheel } from "./ui/wheel";
+import { Dealers } from "./world/dealers";
 import { NightLights } from "./world/lights";
 import { Surface } from "./world/data";
 import { NIGHT, Daylight } from "./world/daylight";
@@ -61,6 +64,10 @@ export class Game {
   readonly foes: Foes;
   readonly police: Police;
   readonly birds: Birds;
+  readonly loot: Loot;
+  readonly dealers: Dealers;
+  readonly shop: Shop;
+  private clock = 0;
   private blend = new Blend();
   /** Segundos reales desde que cae abatido. */
   private over = 0;
@@ -87,15 +94,18 @@ export class Game {
     this.foes = new Foes(world, this.traffic, this.combat, this.sound, this.player);
     this.police = new Police(world, this.traffic, this.combat, this.foes);
     this.birds = new Birds(world, this.sound);
+    this.loot = new Loot(world, this.traffic, this.foes, this.player, this.sound);
+    this.dealers = new Dealers(world);
+    this.shop = new Shop(this.combat, this.loot);
     this.wire();
-    this.scene.add(this.effects.group, this.combat.group, this.foes.group, this.police.group, this.birds.group);
+    this.scene.add(this.effects.group, this.combat.group, this.foes.group, this.police.group, this.birds.group, this.loot.group, this.dealers.group);
     addEventListener("resize", () => this.resize());
     this.resize();
   }
 
   /** Quién se entera de qué. */
   private wire() {
-    const { traffic, combat, foes, police, sound, player } = this;
+    const { traffic, combat, foes, police, sound, player, loot } = this;
     traffic.onHit = (f) => sound.crash(f);
     traffic.onRun = (p) => police.crime("atropello", p);
     traffic.onPain = (p) => sound.grunt(p.look.tall < 0.96 ? 0.8 : 0.1, p);
@@ -104,6 +114,10 @@ export class Game {
     combat.onMelee = (p) => foes.provoke(p);
     combat.onNoise = (x, z, r) => { this.birds.scare(x, z, r); traffic.scare(x, z, r); };
     foes.onDrag = () => this.dragOut(); foes.onArrest = (by) => this.taken(by);
+    combat.onBreach = (v) => { loot.breach(v); police.crime("asalto"); };
+    loot.onGain = (n) => this.hudView.earned(n);
+    // robar a la vista de un agente ya es delito; si la víctima se da cuenta, además lo denuncia
+    loot.onLift = (p, noticed) => { police.crime(noticed ? "robo" : "hurto", p); if (!noticed) return; sound.grunt(0.8, p); foes.provoke(p); if (!p.foe) { p.fear = 9; p.fx = player.x; p.fz = player.z; } };
     combat.onThrown = () => { if (this.car) this.leave(this.car); };
     player.onStun = () => { combat.shake = Math.max(combat.shake, 0.6); this.wheel.hide(); };
     player.onHurt = (n) => { this.hudView.hurt(n); combat.shake = Math.max(combat.shake, Math.min(0.5, n / 30)); sound.grunt(0.15); if (player.dead) this.fallen(); };
@@ -116,14 +130,16 @@ export class Game {
     this.camera.updateProjectionMatrix();
   }
 
-  begin(s: Start) {
+  /** Pone al jugador en la calle. Partida nueva: sin armas y sin dinero. */
+  begin(s: Start, fresh = false) {
+    if (fresh) { this.combat.disarm(); this.loot.money = 0; }
     let p = { x: s.x, z: s.z, a: s.a ?? 0 };
     if (s.a === undefined) {
       const n = this.world.streets.nearest(s.x, s.z, 90, (e) => !/motorway|trunk|primary/.test(e.c))!;
       p = this.world.streets.at(n.e, n.s, (n.side >= 0 ? 1 : -1) * (n.e.w / 2 + 1.1));
     }
     this.car = null;
-    this.traffic.reset(); this.combat.reset(); this.foes.reset(); this.police.reset(); this.birds.reset(); this.blend.begin(); this.wheel.hide();
+    this.traffic.reset(); this.combat.reset(); this.foes.reset(); this.police.reset(); this.birds.reset(); this.blend.begin(); this.wheel.hide(); this.shop.hide(); this.loot.reset();
     this.player.heal(); this.over = 0;
     this.player.place(p.x, p.z, p.a, this.world);
     this.yaw = p.a; this.pitch = 0.22; this.idle = 9; this.hudView.reset();
@@ -131,7 +147,7 @@ export class Game {
     this.running = true;
   }
 
-  pause() { this.running = false; this.wheel.hide(); this.sound.silence(); }
+  pause() { this.running = false; this.wheel.hide(); this.shop.hide(); this.sound.silence(); }
   get where() { return this.car ?? this.player; }
 
   /** Avanza y dibuja un fotograma. Tapado por la intro dibuja poco: lo justo para tener todo ya en la gráfica. */
@@ -141,13 +157,15 @@ export class Game {
     const w = this.where, real = dt;
     if (this.running) {
       this.world.prefer(w.x, w.z);
+      // comprando, el tiempo se para; con la rueda abierta va a cámara lenta
+      if (this.shop.open) { this.shop.update(this.input); this.input.endFrame(); dt = 0; }
       this.arm();
-      // con la rueda abierta el tiempo va a cámara lenta
       if (this.wheel.open) dt *= 0.2; else this.look();
       if (this.player.out) dt *= this.farewell(real);
       this.acc = Math.min(this.acc + dt, 0.1);
       const jump = this.input.tapped("Space"), tap = !this.wheel.open && this.input.tapped("Mouse0");
       if (this.input.tapped("KeyF")) this.useDoor();
+      if (!this.car && !this.player.out && this.dealers.near(this.player.x, this.player.z) && this.input.tapped("KeyE")) this.shop.show();
       if (this.input.tapped("KeyI")) $("fps").hidden = !$("fps").hidden;
       if (this.input.tapped("KeyT")) this.light.set(Math.floor(this.light.hour) + 1);
       this.light.advance(dt);
@@ -223,11 +241,11 @@ export class Game {
     const i = this.input, w = this.wheel, c = this.combat;
     if (i.held("Tab") && this.player.down <= 0 && !this.player.out) {
       if (!w.open) w.show(c.index);
-      w.move(i.dx, i.dy); w.draw(c.mags, !!this.car);
+      w.move(i.dx, i.dy); w.draw(c.mags, c.owned, !!this.car);
       return;
     }
     if (w.open) { w.hide(); c.choose(w.choice); }
-    if (i.wheel) c.choose(c.index + Math.sign(i.wheel));
+    if (i.wheel) c.cycle(Math.sign(i.wheel));
     for (let n = 0; n < c.mags.length; n++) if (i.tapped(`Digit${(n + 1) % 10}`)) c.choose(n);
   }
 
@@ -256,7 +274,7 @@ export class Game {
     const i = this.input, p = this.player, able = Number(!p.out), fwd = able * i.axis(["KeyS", "ArrowDown"], ["KeyW", "ArrowUp"]), side = able * i.axis(["KeyA", "ArrowLeft"], ["KeyD", "ArrowRight"]), air = !p.grounded;
     if (this.car) {
       const c = this.car;
-      c.step(dt, { gas: c.spec.pedal && fwd > 0 && !i.held("ShiftLeft", "ShiftRight") ? 0.65 : fwd, steer: side, brake: !able || i.held("Space") }, this.world);
+      c.step(dt, { gas: c.spec.pedal && fwd > 0 && !(i.held("ShiftLeft", "ShiftRight") && p.spend(6 * dt)) ? 0.65 : fwd, steer: side, brake: !able || i.held("Space") }, this.world);
       p.x = c.x; p.z = c.z; p.y = c.y; p.rest(dt);
     } else {
       const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
@@ -283,6 +301,7 @@ export class Game {
     this.foes.update(dt); this.police.update(dt, look);
     this.traffic.update(dt, p.x, p.z, this.car, look);
     this.combat.update(dt, { held: !this.wheel.open && i.held("Mouse0"), tap, aim: !this.wheel.open && i.held("Mouse2"), reload: i.held("KeyR") }, this.view, p, this.car);
+    this.loot.update(dt, this.car, i.held("KeyE"));
     this.smoke.update(dt, this.traffic.cars);
     this.birds.update(dt, p.x, p.z, this.threats());
     if (this.car && this.car.impact > 1.5) this.sound.crash(this.car.impact);
@@ -366,13 +385,29 @@ export class Game {
     s.ambience(dt, NIGHT.value);
   }
 
+  /** Qué puede hacer aquí y con qué tecla. */
+  private hint(): [string, string] | null {
+    const p = this.player;
+    if (this.car || p.out || this.shop.open) return null;
+    if (this.dealers.near(p.x, p.z)) return ["E", "Comprar armas"];
+    if (this.loot.mark) return ["E", "Robar"];
+    const v = this.reachable();
+    return v && ["F", v.driver ? `Quitar ${v.spec.name}` : v.spec.name];
+  }
+  /** Autocaravanas, y los blindados que andan cerca. */
+  get pins(): Pin[] {
+    const w = this.where, away = (d: { x: number; z: number }) => Math.hypot(d.x - w.x, d.z - w.z), near = [...this.dealers.list].sort((a, b) => away(a) - away(b))[0];
+    return [...this.dealers.list.map((d): Pin => ({ x: d.x, z: d.z, icon: "i-caravana", far: d === near })), ...this.traffic.cars.filter((c) => c.kind === "blindado" && !c.open && !c.player).map((c): Pin => ({ x: c.x, z: c.z, icon: "i-blindado" }))];
+  }
+
   private hud(dt: number) {
     const c = this.car, p = this.player, { streets } = this.world;
-    this.map.drawRadar(p.x, p.z, this.yaw, this.yaw - (c ? c.heading : p.heading), !!c, this.police.marks());
-    this.hudView.alive(dt, p.hp, p.out ? 0 : this.police.stars, this.police.searching);
+    this.map.drawRadar(p.x, p.z, this.yaw, this.yaw - (c ? c.heading : p.heading), !!c, this.police.marks(), this.pins);
+    this.hudView.alive(dt, p.hp, p.stamina, p.winded, p.out ? 0 : this.police.stars, this.police.searching);
     this.hudView.chase(p.out ? 0 : this.police.evaded, p.out ? 0 : this.foes.arrest, p.stunned);
+    this.hudView.purse(dt, this.loot.money);
     this.hudView.combat(this.combat, !!c, this.wheel.open);
-    this.hudView.update(dt, this.light, c, c || p.out ? null : this.reachable(), () => {
+    this.hudView.update(dt, this.light, c, this.hint(), this.loot.lift, () => {
       const n = streets.nearest(p.x, p.z, 30, (e) => !!e.n);
       return { street: n && n.d < n.e.w / 2 + 12 ? n.e.n : "", zone: streets.zone(p.x, p.z) };
     });
@@ -386,8 +421,9 @@ export class Game {
     this.humans.begin(dt); this.foes.begin();
     const p = this.player, shown = this.running && !this.car;
     if (shown && !p.out) glance(HERO, wrap(this.yaw - p.heading));
-    if (shown) this.humans.draw(p.x, p.y, p.z, p.heading, HERO, p.low > 0.05 ? "fall" : p.grounded ? "walk" : "air", p.phase, p.low > 0.05 ? p.low : p.speed, 0, this.combat.hold);
-    this.combat.draw(this.humans, p, shown && !p.busted);
+    if (shown) this.humans.draw(p.x, p.y, p.z, p.heading, HERO, p.low > 0.05 ? "fall" : p.grounded ? "walk" : "air", p.phase, p.low > 0.05 ? p.low : p.speed, 0, this.loot.lift > 0 ? { ...this.combat.hold, grip: "cuff" } : this.combat.hold);
+    this.combat.draw(this.humans, p, shown && !p.busted && !this.loot.lift);
+    this.dealers.draw(this.humans, this.camera.position, this.where); this.loot.draw((this.clock += dt));
     this.traffic.drawPeople(this.humans);
     this.traffic.parked.draw(this.camera.position);
     this.vehicles.draw(this.traffic.cars, this.humans, this.camera.position);

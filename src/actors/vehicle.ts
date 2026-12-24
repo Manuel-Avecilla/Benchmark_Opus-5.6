@@ -33,6 +33,8 @@ export class Vehicle {
   /** Salto de una explosión: altura, velocidad vertical y vuelco, que se deshace al caer. */
   hop = 0; vh = 0; tumble = 0;
   player = false;
+  /** Puertas traseras reventadas. */
+  open = false;
   parked = true;
   touched = false;
   private offsets: number[];

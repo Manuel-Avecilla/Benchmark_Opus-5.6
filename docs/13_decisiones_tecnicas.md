@@ -87,3 +87,6 @@
 | D-083 | El coche patrulla es una parodia del de la Policía Nacional: «Polisía Nasional», con una naranja en vez de escudo y sin marca | Petición del usuario, con foto de referencia; el escudo oficial y el logotipo no se copian | Tomada |
 | D-084 | Detención, aturdimiento, pistola eléctrica y porra; los conos de visión se ven en el radar y la búsqueda se pierde entera al agotar el tiempo fuera de ellos | Petición del usuario, «como en el GTA» (el V los dibuja en el radar) | Tomada |
 | D-085 | El detenido sale en el punto de policía de OpenStreetMap (nodo sin nombre, junto al centro de reciclaje) | Único dato real encontrado dentro del barrio; no se ha podido confirmar con otra fuente | Provisional |
+| D-086 | El jugador empieza desarmado y compra las armas; precios, botines y probabilidades puestos a ojo | Petición del usuario; las cifras están por afinar jugando | Provisional |
+| D-087 | El furgón blindado es una parodia: «Tunsagur», con un atún en vez del emblema de la marca | Petición del usuario, con foto de referencia; la marca y su logotipo no se copian | Tomada |
+| D-088 | Dinero y armas se conservan al caer o ser detenido | Es lo que ya pasaba con las armas; pendiente de que lo confirme el usuario | Provisional |

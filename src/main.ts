@@ -1,4 +1,4 @@
-import { copLook } from "./actors/foes";
+import { copLook, guardLook } from "./actors/foes";
 import { randomLook } from "./actors/humans";
 import { SPECS } from "./actors/specs";
 import { WEAPONS } from "./actors/weapons";
@@ -20,16 +20,16 @@ async function boot() {
   await Promise.all(['400 17px "Bowlby One"', '600 15px "Barlow Condensed"'].map((f) => document.fonts.load(f))).catch(() => {});
   const world = await World.load();
   const game = new Game(world, canvas);
-  Object.assign(window, { game, VEHICLES: Object.keys(SPECS), WEAPONS, randomLook, copLook });
+  Object.assign(window, { game, VEHICLES: Object.keys(SPECS), WEAPONS, randomLook, copLook, guardLook });
   world.prefer(START.x, START.z);
   void world.loadAll();
 
   const show = (id: "menu" | "pause" | null) => { $("menu").hidden = id !== "menu"; $("pause").hidden = id !== "pause"; $("hud").hidden = id !== null; };
   const lock = () => { const r = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined; r?.catch?.(() => {}); };
-  const pause = () => { if (!game.running) return; game.pause(); show("pause"); const w = game.where; game.map.open(w.x, w.z, w.heading); };
+  const pause = () => { if (!game.running) return; game.pause(); show("pause"); const w = game.where; game.map.open(w.x, w.z, w.heading, game.pins); };
 
   const begin = $<HTMLButtonElement>("begin");
-  begin.onclick = () => { begin.blur(); intro.hush(); game.begin(START); show(null); lock(); };
+  begin.onclick = () => { begin.blur(); intro.hush(); game.begin(START, true); show(null); lock(); };
   $("resume").onclick = () => { game.running = true; show(null); lock(); };
   $("quit").onclick = () => { game.car = null; game.traffic.reset(); show("menu"); };
   // en el menú solo hay un panel abierto a la vez

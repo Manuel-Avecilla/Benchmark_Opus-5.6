@@ -23,3 +23,7 @@ La posición y la planta son reales en los tres. Lo aproximado se marca como tal
 - Relieve real a partir de datos de elevación.
 - Metro: exterior de las estaciones en su sitio, sin acceso.
 - Nombres reales; comercios con rótulo propio y sin logotipos.
+
+## Autocaravanas
+
+Seis, inventadas, en suelo que los datos dan como descampado: junto a Avenida Madre Paula Montalt, Calle Fernando de Magallanes, Calle Albatros, la SE-9019, Calle Azafrán y una vía de servicio al suroeste. Se eligieron por estar cerca del límite del mapa, ser llanas (menos de 0,4 m de desnivel), sin árboles a menos de 6 m ni muros a menos de 8 y con una calle a la vista a menos de 70 m. No representan nada que exista allí.

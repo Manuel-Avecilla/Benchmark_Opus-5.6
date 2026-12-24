@@ -27,6 +27,7 @@ const VOICES: Record<string, Voice> = {
   autobus: car({ hz: [24, 78], gears: 4, tone: [1, 0.6, 0.8, 0.5, 0.4, 0.3, 0.3], rough: 0.8, bright: 0.65, volume: 1.4, horn: [[233, 294], "sawtooth", 0.8] }),
   policia: car({ hz: [40, 195], tone: [0.5, 1, 0.6, 0.7, 0.4, 0.4, 0.2], bright: 1.3, volume: 1.1, horn: [[415, 523], "square", 0.4] }),
   furgon: car({ hz: [27, 104], tone: [1, 0.8, 0.8, 0.6, 0.6, 0.4, 0.4], rough: 0.9, volume: 1.25, horn: [[294, 370], "sawtooth", 0.6] }),
+  blindado: car({ hz: [24, 84], gears: 6, tone: [1, 0.9, 0.8, 0.6, 0.6, 0.4, 0.3], rough: 0.95, bright: 0.8, volume: 1.4, horn: [[262, 330], "sawtooth", 0.8] }),
   // dos tiempos: una chicharra
   ciclomotor: car({ hz: [88, 340], gears: 1, tone: [0.7, 0.5, 1, 0.3, 0.8, 0.2, 0.6, 0.2, 0.4], rough: 0.55, bright: 1.9, volume: 0.65, horn: [[620], "square", 0.25] }),
   escuter: car({ hz: [58, 165], gears: 1, tone: [1, 0.6, 0.5, 0.35, 0.2], rough: 0.4, bright: 0.9, volume: 0.75, horn: [[587], "square", 0.25] }),

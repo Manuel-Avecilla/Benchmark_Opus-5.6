@@ -4,7 +4,7 @@ import { Surface } from "../world/data";
 import type { World } from "../world/world";
 import { Parked, type Slot } from "./parked";
 import { Dogs } from "./dogs";
-import { copLook, type Foe } from "./foes";
+import { copLook, type Foe, guardLook } from "./foes";
 import { cadence, flinch, glance, type Hold, type Humans, type Look, type Pose, randomLook, shock } from "./humans";
 import { atKerb, LARGE, onRoad, PATROL, SPECS } from "./specs";
 import { crash, type Vehicle, Vehicle as Car } from "./vehicle";
@@ -15,7 +15,7 @@ const WIDE = /^(primary|secondary|tertiary)$/;
 const NO_PARKING = /motorway|trunk|primary|secondary|tertiary|_link/;
 
 export interface Driver { /** Solo las patrullas. */ cop?: ReturnType<typeof patrolState>; honk?: number; car: Vehicle; e: Street; dir: number; s: number; stuck: number; route: () => number; /** Segundos que le quedan de huida. */ fear: number }
-export interface Person { hp: number; /** Segundos de descarga que le quedan. */ volt?: number; /** Segundos desde que cayó abatido. */ dead: number; vy: number; /** Huida: segundos que quedan y de dónde. */ fear: number; fx: number; fz: number; x: number; z: number; y: number; a: number; e: Street; dir: number; side: number; s: number; look: Look; phase: number; v: number; down: number; /** Velocidad y caída que se ven, suavizadas. */ go: number; low: number; vx: number; vz: number; /** Banco en el que está sentada. */ seat?: number; /** Semilla de su perro. */ dog?: number; /** Se enfrenta al jugador. */ foe?: Foe; /** Segundos parado mirando alrededor. */ pause?: number; /** Va hablando por teléfono. */ phone?: boolean }
+export interface Person { hp: number; /** Segundos de descarga que le quedan. */ volt?: number; /** Segundos desde que cayó abatido. */ dead: number; vy: number; /** Huida: segundos que quedan y de dónde. */ fear: number; fx: number; fz: number; x: number; z: number; y: number; a: number; e: Street; dir: number; side: number; s: number; look: Look; phase: number; v: number; down: number; /** Velocidad y caída que se ven, suavizadas. */ go: number; low: number; vx: number; vz: number; /** Banco en el que está sentada. */ seat?: number; /** Semilla de su perro. */ dog?: number; /** Se enfrenta al jugador. */ foe?: Foe; /** Segundos parado mirando alrededor. */ pause?: number; /** Va hablando por teléfono. */ phone?: boolean; /** Ya no lleva dinero encima. */ broke?: boolean }
 const CALL: Hold = { grip: "phone", aim: 0, pitch: 0, kick: 0, swing: 0, reload: 0 };
 
 /** Vida en la calle: coches aparcados, tráfico y peatones, solo alrededor del jugador. */
@@ -35,6 +35,10 @@ export class Traffic {
   onHit: (force: number) => void = () => {};
   /** El jugador atropella a alguien; alguien se queja de un golpe; un conductor pita. */
   onRun: (p: Person) => void = () => {}; onPain: (p: Person) => void = () => {}; onHonk: (v: Vehicle) => void = () => {};
+  /** Alguien acaba de morir. */
+  onDeath: (p: Person) => void = () => {};
+  /** Segundos hasta que puede aparecer otro blindado. */
+  private truck = 25;
   /** Lo que hacen quienes se enfrentan al jugador y las patrullas en persecución: lo pone cada cual. */
   mind: (p: Person, dt: number) => void = () => {}; armed: (p: Person, h: Humans) => void = () => {}; foeHold: (p: Person) => Hold = () => CALL;
   chase: ((d: Driver, dt: number) => void) | null = null;
@@ -43,7 +47,7 @@ export class Traffic {
 
   constructor(private world: World) { this.parked = new Parked(world.info.cars, world.terrain); this.benches = world.info.extras.filter((p) => p[0] === "banco").map((p) => ({ x: p[1] / 10, z: p[2] / 10, a: p[3] })); }
 
-  reset() { this.cars.length = this.drivers.length = this.people.length = 0; this.parkedEdges.clear(); for (const id of this.woken.keys()) this.parked.free(id); this.woken.clear(); this.timer = 0; }
+  reset() { this.cars.length = this.drivers.length = this.people.length = 0; this.parkedEdges.clear(); for (const id of this.woken.keys()) this.parked.free(id); this.woken.clear(); this.timer = 0; this.truck = 25; }
 
   /** Quita al conductor de su coche y lo deja como peatón. */
   eject(car: Vehicle) {
@@ -91,7 +95,7 @@ export class Traffic {
     p.hp -= damage; p.seat = undefined; p.pause = 0; p.phone = false;
     flinch(p.look, 0.4 + damage / 60); this.onPain(p);
     p.fear = 10; p.fx = p.x - vx; p.fz = p.z - vz;
-    if (p.hp <= 0) p.dead = 0.01;
+    if (p.hp <= 0) { p.dead = 0.01; this.onDeath(p); }
     if (p.dead || vy > 0.5 || damage > 40) { p.vx = vx; p.vz = vz; p.vy = vy; p.down = Math.max(p.down, 2.2); }
     else p.go *= 0.3;
   }
@@ -173,15 +177,17 @@ export class Traffic {
     const roads = near.filter((e) => SPEED[e.c] && e.len > 12);
     if (!roads.length) return;
     const alive = this.people.filter((p) => !p.dead);
+    if (!this.cars.some((c) => c.kind === "blindado")) this.truck -= 0.4;
     for (let k = 0; k < 4 && this.drivers.reduce((n, d) => n + Number(!d.cop), 0) < CARS; k++) {
       const weight = (e: Street) => (NO_PARKING.test(e.c) ? 1 : 0.35), e = roads[Math.floor(this.rnd() * roads.length)];
       if (this.rnd() > weight(e)) continue;
       const dir = e.o || this.rnd() < 0.5 ? 1 : -1, s = this.rnd() * e.len, p = streets.at(e, s);
       if (!hidden(p.x, p.z) || !streets.inside(p.x, p.z) || this.cars.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 10)) continue;
-      const seed = Math.floor(this.rnd() * 1e6), car = new Car(onRoad(seed, WIDE.test(e.c)), seed, p.x, p.z, p.a + (dir > 0 ? 0 : Math.PI));
+      const seed = Math.floor(this.rnd() * 1e6), armoured = this.truck <= 0 && WIDE.test(e.c), car = new Car(armoured ? "blindado" : onRoad(seed, WIDE.test(e.c)), seed, p.x, p.z, p.a + (dir > 0 ? 0 : Math.PI));
       const patrol = PATROL.has(car.kind);
       if (patrol && this.drivers.some((d) => d.cop)) continue;
-      car.driver = patrol ? copLook(seed) : randomLook(seed); if (patrol) car.mate = copLook(seed + 1); car.parked = false; car.vf = SPEED[e.c] * 0.6;
+      if (armoured) this.truck = 70;
+      car.driver = patrol ? copLook(seed) : armoured ? guardLook(seed) : randomLook(seed); if (patrol) car.mate = copLook(seed + 1); if (armoured) car.mate = guardLook(seed + 1); car.parked = false; car.vf = SPEED[e.c] * 0.6;
       const d: Driver = { car, e, dir, s, stuck: 0, fear: 0, route: random(seed), cop: patrol ? patrolState() : undefined }, q = streets.at(e, s, dir * this.lane(d));
       car.x = q.x; car.z = q.z;
       // en un cruce a dos niveles, los pasos inferiores nacen abajo y el resto arriba

@@ -17,7 +17,7 @@ import { drivable, type Weapon, WEAPONS, weaponModel, weaponTilt } from "./weapo
 const FUSE = 5, REACH = 7.5;
 
 /** Delitos por los que sube la búsqueda. */
-export type Crime = "disparo" | "golpe" | "herir" | "conductor" | "explosión";
+export type Crime = "disparo" | "golpe" | "herir" | "conductor" | "explosión" | "asalto";
 export interface Vec { x: number; y: number; z: number }
 interface Contact { t: number; what: "nada" | "muro" | "suelo" | "vehículo" | "persona"; car?: Vehicle; slot?: Slot; person?: Person; /** Le da a quien conduce. */ driver?: boolean }
 interface Projectile { rocket: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; mesh: THREE.Mesh }
@@ -29,6 +29,8 @@ export interface Sight { eye: Vec; dir: Vec; yaw: number }
 export class Combat {
   readonly group = new THREE.Group();
   index = 0;
+  /** Las armas que tiene: empieza solo con los puños. */
+  readonly owned = WEAPONS.map((_, i) => !i);
   readonly mags = WEAPONS.map((w) => w.mag ?? 0);
   readonly shells: Projectile[] = [];
   /** De 0 a 1: cuánto está apuntando, retroceso y sacudida de la cámara. */
@@ -47,6 +49,8 @@ export class Combat {
   onThrown: () => void = () => {};
   /** Algo que la policía persigue, y a quién se lo ha hecho. */
   onCrime: (what: Crime, who?: Person) => void = () => {};
+  /** Una explosión ha reventado las puertas traseras de un blindado. */
+  onBreach: (v: Vehicle) => void = () => {};
   /** Le ha pegado con las manos o con el bate. */
   onMelee: (p: Person) => void = () => {};
 
@@ -61,10 +65,20 @@ export class Combat {
 
   reset() { for (const s of this.shells) this.group.remove(s.mesh); this.shells.length = 0; this.aim = this.kick = this.shake = this.reloading = this.cool = this.hot = this.swing = 0; this.struck = true; this.effects.clear(); }
 
-  /** Arma en uso. Al volante solo caben las de una mano. */
-  weapon(driving: boolean) { const w = WEAPONS[this.index]; return driving && !drivable(w) ? WEAPONS.find((o) => o.id === "subfusil")! : w; }
+  /** Vuelve a dejarlo con las manos vacías. */
+  disarm() { this.owned.fill(false); this.owned[0] = true; this.index = 0; WEAPONS.forEach((w, i) => (this.mags[i] = w.mag ?? 0)); }
+  /** Consigue un arma, o una unidad más si es de un solo uso. */
+  gain(i: number) { this.owned[i] = true; if (WEAPONS[i].single) this.mags[i]++; }
+  /** Arma en uso. Al volante solo caben las de una mano: si no lleva ninguna, va con los puños y no puede disparar. */
+  weapon(driving: boolean) {
+    const w = WEAPONS[this.index];
+    if (!driving || drivable(w)) return w;
+    return [...WEAPONS].reverse().find((o) => drivable(o) && this.owned[WEAPONS.indexOf(o)]) ?? WEAPONS[0];
+  }
   ammo(driving: boolean) { return this.mags[WEAPONS.indexOf(this.weapon(driving))]; }
-  choose(i: number) { i = (i + WEAPONS.length) % WEAPONS.length; if (i === this.index) return; this.index = i; this.reloading = this.swing = 0; this.struck = true; this.cool = 0.25; this.sound.click(); }
+  choose(i: number) { if (i === this.index || !this.owned[i]) return; this.index = i; this.reloading = this.swing = 0; this.struck = true; this.cool = 0.25; this.sound.click(); }
+  /** Pasa a la siguiente o a la anterior de las que tiene. */
+  cycle(way: number) { const n = WEAPONS.length; let i = this.index; do i = (i + way + n) % n; while (!this.owned[i]); this.choose(i); }
   /** Si hay que mostrar la mira y encarar hacia donde se mira. */
   get gun() { return !["fist", "melee"].includes(WEAPONS[this.index].grip); }
   /** Lleva en la mano algo que mata a distancia. */
@@ -73,7 +87,7 @@ export class Combat {
   get busy() { return this.swing > 0; }
 
   update(dt: number, k: Trigger, sight: Sight, player: Player, car: Vehicle | null) {
-    const w = this.weapon(!!car), i = WEAPONS.indexOf(w), able = player.down <= 0 && !player.out, press = able && (k.tap || (k.held && !this.was));
+    const w = this.weapon(!!car), i = WEAPONS.indexOf(w), able = player.down <= 0 && !player.out && (!car || drivable(w)), press = able && (k.tap || (k.held && !this.was));
     this.was = k.held;
     this.cool -= dt; this.hot -= dt; this.marked += dt;
     this.aim = damp(this.aim, able && (k.aim || this.hot > 0) && (this.gun || !!car || this.hot > 0 || k.aim) ? 1 : 0, 14, dt);
@@ -83,9 +97,9 @@ export class Combat {
     if (able && w.mag && this.reloading <= 0 && this.cool <= 0 && (this.mags[i] === 0 || (k.reload && this.mags[i] < w.mag))) { this.reloading = w.reload!; this.sound.reload(w.id, w.reload!); }
     if (this.swing > 0) {
       this.swing = Math.max(0, this.swing - dt / w.rate);
-      if (!this.struck && this.swing < 0.55) { this.struck = true; if (w.grip === "throw") this.toss(player, sight); else this.strike(w, player); }
+      if (!this.struck && this.swing < 0.55) { this.struck = true; if (w.grip === "throw") { this.mags[i]--; this.toss(player, sight); if (!this.mags[i]) { this.owned[i] = false; this.index = 0; this.swing = 0; } } else this.strike(w, player); }
     }
-    if (able && this.cool <= 0 && this.reloading <= 0 && (press || (w.auto && k.held))) {
+    if (able && this.cool <= 0 && this.reloading <= 0 && (press || (w.auto && k.held)) && !(w.single && !this.mags[i])) {
       this.cool = w.rate;
       if (!w.mag) { this.swing = 1; this.struck = false; this.hot = w.grip === "throw" ? 0.7 : 2.2; this.blow = w.grip === "fist" ? (this.combo++ % 4 === 3 ? 2 : this.combo % 2 ? 0 : 1) : 0; this.sound.swing(w.grip === "melee"); }
       else { this.mags[i]--; this.fire(w, sight, player, car); }
@@ -127,7 +141,7 @@ export class Combat {
       const t = box(c.x, c.y + c.hop, c.z, c.heading, c.spec, c.spec.bike && !c.driver ? 1.05 : c.spec.bike ? 1.75 : c.spec.tall ?? 1.45);
       if (t >= best.t) continue;
       let driver = false;
-      if (c.driver) {
+      if (c.driver && c.kind !== "blindado") {
         // cabeza y pecho de quien conduce
         const [sx, sy, sz] = c.spec.seat, x = c.x - c.fz * sx - c.fx * sz, y = c.y + sy + (c.spec.bike ? 1.25 : 0.95), z = c.z + c.fx * sx - c.fz * sz, s = Math.max(0, (x - o.x) * d.x + (y - o.y) * d.y + (z - o.z) * d.z);
         driver = Math.hypot(o.x + d.x * s - x, (o.y + d.y * s - y) * (c.spec.bike ? 0.6 : 1), o.z + d.z * s - z) < 0.36;
@@ -236,7 +250,7 @@ export class Combat {
       if (c.what !== "nada" || s.age > 5) {
         // impacto directo: el vehículo revienta en el acto
         const hit = c.slot ? this.traffic.rouse(c.slot) : c.car;
-        if (hit && !hit.spec.pedal) { hit.damage = 1; hit.burn = FUSE; }
+        if (hit && !hit.spec.pedal && (hit.kind !== "blindado" || hit.open)) { hit.damage = 1; hit.burn = FUSE; }
         s.x -= d.x * 0.3; s.z -= d.z * 0.3; end();
       } else { this.effects.flame(s.x - d.x * 0.4, s.y - d.y * 0.4, s.z - d.z * 0.4, 0.14); this.effects.dust(s.x - d.x * 0.6, s.y, s.z - d.z * 0.6, 0.3); }
       return;
@@ -248,6 +262,14 @@ export class Combat {
       else { s.vx = s.vz = 0; }
     }
     s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+    // rebota en los vehículos y cae junto a ellos
+    for (const c of this.traffic.cars) {
+      const dx = s.x - c.x, dz = s.z - c.z, f = dx * c.fx + dz * c.fz, r = -dx * c.fz + dz * c.fx, a = c.spec.length / 2 - Math.abs(f), b = c.spec.width / 2 - Math.abs(r);
+      if (a <= 0 || b <= 0 || s.y < c.y || s.y > c.y + (c.spec.tall ?? 1.45) * 0.95) continue;
+      const nx = a < b ? c.fx * Math.sign(f) : -c.fz * Math.sign(r), nz = a < b ? c.fz * Math.sign(f) : c.fx * Math.sign(r), into = s.vx * nx + s.vz * nz, k = Math.min(a, b);
+      s.x += nx * k; s.z += nz * k;
+      if (into < 0) { s.vx = (s.vx - 1.2 * into * nx) * 0.35; s.vz = (s.vz - 1.2 * into * nz) * 0.35; this.sound.click(); }
+    }
     const ground = terrain.height(s.x, s.z, s.y) + 0.05;
     if (s.y < ground) { s.y = ground; if (s.vy < -1.5) this.sound.click(); s.vy = s.vy < -1.5 ? -s.vy * 0.35 : 0; s.vx *= 1 - (s.vy ? 0.55 : 5 * dt); s.vz *= 1 - (s.vy ? 0.55 : 5 * dt); }
     if (s.age > 2.4) end();
@@ -282,6 +304,12 @@ export class Combat {
     this.traffic.scare(x, z, 75);
     const covered = (tx: number, ty: number, tz: number) => { const d = Math.hypot(tx - x, tz - z); return d > 1.5 && walls.shot(x, y + 1, z, tx, ty + 1, tz) < 1 - 0.9 / d; };
     for (const s of this.traffic.parked.near(x, z, REACH + 1)) if (!this.traffic.parked.taken.has(s.id)) this.traffic.rouse(s);
+    const forced: Vehicle[] = [];
+    // las puertas de un blindado solo ceden si la explosión es justo detrás, o si revienta entero
+    for (const v of this.traffic.cars) if (v.kind === "blindado" && !v.open) {
+      const dx = x - v.x, dz = z - v.z, back = -(dx * v.fx + dz * v.fz) - v.spec.length / 2, side = Math.abs(-dx * v.fz + dz * v.fx);
+      if (v === by || (back > -0.6 && back < 3 && side < 2 && Math.abs(y - v.y) < 3)) { v.open = true; v.dents[1] = 0.25; forced.push(v); }
+    }
     for (const v of this.traffic.cars) {
       if (v === by || Math.abs(v.y - y) > 5) continue;
       const dx = v.x - x, dz = v.z - z, d = Math.hypot(dx, dz) || 0.1, k = 1 - Math.max(0, d - v.spec.width / 2) / REACH;
@@ -299,6 +327,8 @@ export class Combat {
     }
     const p = this.player, dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 0.1, k = 1 - d / REACH;
     if (!this.own && k > 0 && Math.abs(p.y - y) < 4 && !covered(p.x, p.y, p.z)) { p.hurt(k * 135, x, z); p.knock((dx / d) * k * 10, (dz / d) * k * 10, k * 6); }
+    // los de dentro bajan cuando ya ha pasado la onda
+    for (const v of forced) this.onBreach(v);
   }
   /** Un estruendo que levanta a los pájaros. */
   onNoise: (x: number, z: number, r: number) => void = () => {};

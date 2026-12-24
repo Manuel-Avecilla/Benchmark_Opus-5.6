@@ -83,8 +83,33 @@ const result = await page.evaluate(async () => {
     return { name, peak, low: low / all, late: late / all / 44.1, mark: `${Math.round(turns / length / 40)}/${Math.round((low / all) * 20)}` };
   };
   out.engines = []; for (const kind of window.VEHICLES) if (!["bicicleta", "patinete"].includes(kind)) out.engines.push(await listen(kind, 0.6, (s) => s.drive(kind, 0.4, 14, 1, 0, false, 0.05)));
-  out.shots = []; for (const w of ["pistola", "subfusil", "escopeta", "fusil", "lanzacohetes"]) out.shots.push(await listen(w, 0.6, (s, t) => t > 0.08 && t < 0.12 && s.shot(w)));
+  out.shots = []; for (const w of ["pistola", "subfusil", "escopeta", "fusil", "lanzacohetes"]) out.shots.push(await listen(w, 1.2, (s, t) => t > 0.08 && t < 0.12 && s.shot(w)));
   out.skid = [await listen("agarre", 0.5, (s) => s.drive("berlina", 0.4, 18, 0, 0, false, 0.05)), await listen("derrape", 0.5, (s) => s.drive("berlina", 0.4, 18, 0, 8, false, 0.05))].map((r) => r.mark);
+  // empieza con las manos vacías; compra si le llega, y conserva lo comprado al caer
+  g.police.active = false; g.begin({ x: -193, z: 18 }, true); g.running = false; g.simulate(1);
+  const shop = out.shop = { empty: g.combat.owned.filter(Boolean).length === 1 && g.loot.money === 0, sites: g.dealers.list.length };
+  shop.ground = g.dealers.list.every((d) => terrain.surface(d.x, d.z) === 12 && streets.inside(d.x, d.z) && Math.abs(terrain.height(d.at.x, d.at.z) - d.y) < 0.6 && streets.nearest(d.x, d.z, 90)?.d < 70);
+  shop.reach = g.dealers.list.every((d) => { g.player.place(d.at.x, d.at.z, 0, g.world); return g.dealers.near(g.player.x, g.player.z) === d; });
+  const press = (code) => { g.input.taps.add(code); tick(1 / 60); };
+  g.running = true; press("KeyE"); shop.open = g.shop.open; const wait = g.traffic.timer; press("Enter"); shop.poor = g.combat.owned.filter(Boolean).length === 1;
+  g.loot.money = 1000; press("Enter"); shop.bought = g.combat.owned[W.indexOf("bate")] && g.loot.money === 920; press("Enter"); shop.once = g.loot.money === 920; shop.still = g.traffic.timer === wait;
+  while (g.shop.root.querySelector(".on use").getAttribute("href") !== "#w-granada") press("KeyS"); press("Enter"); press("Enter"); shop.units = g.combat.mags[W.indexOf("granada")]; press("KeyE"); shop.shut = !g.shop.open; g.running = false;
+  g.begin({ x: -193, z: 18 }); shop.kept = g.combat.owned[W.indexOf("bate")] && g.loot.money === 620;
+  // dinero: robar por la espalda, no de frente ni corriendo, y lo que sueltan los muertos
+  const alone = () => { start(-410, 190); g.traffic.populate = () => {}; g.traffic.people.length = g.traffic.cars.length = g.traffic.drivers.length = 0; g.player.place(-410, 190, 0, g.world); g.loot.money = 0; };
+  const rob = (a) => { alone(); const p = body(window.randomLook(3), -1.2, a); g.input.down.add("KeyE"); g.simulate(1.3); g.input.down.clear(); return { p, got: g.loot.money }; };
+  const back2 = rob(0); out.lift = { back: back2.got, front: rob(Math.PI).got }; alone(); back2.p.x = -410; back2.p.z = 188.8; back2.p.foe = undefined; back2.p.fear = 0; g.traffic.people.push(back2.p); g.input.down.add("KeyE"); g.simulate(1.3); g.input.down.clear(); out.lift.twice = g.loot.money;
+  alone(); const rich = body(window.randomLook(4), -4); g.traffic.wound(rich, 999, 0, 0); g.simulate(1); out.wads = g.loot.wads.length; for (const w of [...g.loot.wads]) { g.player.place(w.x, w.z, 0, g.world); g.simulate(0.2); } out.cash = g.loot.money;
+  // blindado: delante no se abre; detrás, sí, y suelta el dinero y a los vigilantes
+  const armoured = (behind, id = "granada") => {
+    alone(); const near2 = streets.nearest(-410, 178, 200), v = g.traffic.rouse({ id: 1e6, kind: "blindado", paint: 0, x: -410, z: 178, a: 0 }); g.traffic.woken.delete(1e6); v.driver = window.guardLook(1); v.mate = window.guardLook(2); v.parked = false; g.traffic.drivers.push({ car: v, e: near2.e, dir: 1, s: near2.s, stuck: 0, fear: 0, route: Math.random }); g.traffic.drive = () => {};
+    g.player.place(-398, 184, 0, g.world); if (id === "fusil") for (let i = 0; i < 30; i++) g.combat.wound({ t: 1, what: "vehículo", car: v }, 36, { x: 0, y: 0, z: -1 }, 1, { x: -410, y: v.y + 1, z: 181 }); else g.combat.explode(-410, v.y + 0.3, behind ? 182.2 : 173.5);
+    const r = { open: v.open, wads: g.loot.wads.length, sum: g.loot.wads.reduce((a, w) => a + w.amount, 0), wreck: v.wreck }; g.simulate(0.5); r.guards = g.traffic.people.filter((p) => p.foe?.guard).length; delete g.traffic.drive; return r; };
+  out.van = { front: armoured(false), rear: armoured(true), shot: armoured(true, "fusil") };
+  delete g.traffic.populate; let seen = 0; start(-193, 18); for (; seen < 240 && !g.traffic.cars.some((c) => c.kind === "blindado"); seen += 2) g.simulate(2); out.van.seen = seen;
+  // estamina: se agota corriendo, obliga a ir al paso y se recupera
+  alone(); g.input.down.add("KeyW"); g.input.down.add("ShiftLeft"); g.yaw = Math.PI / 2; const st = out.breath = { full: g.player.stamina }; for (let i = 0; i < 40 && !g.player.winded; i++) { g.simulate(0.5); if (i === 6) st.run = g.player.speed; g.player.x = -410; } g.simulate(0.4); st.tired = g.player.speed; g.input.down.clear(); g.simulate(3); st.back = g.player.stamina; st.ok = !g.player.winded; g.running = true; tick(1 / 60); g.running = false; st.bar = document.querySelector("#stamina i").style.transform;
+  delete g.traffic.populate; g.police.active = true;
   // coste con cinco estrellas
   start(-60, -340); const t0 = performance.now(); for (let i = 0; i < 30; i++) { hot(5); g.player.hp = 100; g.simulate(0.5); } out.msPerStep = (performance.now() - t0) / 900;
   return out;
@@ -106,6 +131,11 @@ const checks = {
   "movimiento continuo a 144 Hz": result.smooth.min > 0 && result.smooth.max < result.smooth.min * 1.3,
   "cada motor, su sonido": new Set(result.engines.map((e) => e.mark)).size >= 12 && result.engines.every((e) => e.peak > 0.03 && e.peak < 0.7),
   "cada arma, su sonido": result.shots.every((a, i) => result.shots.every((b, j) => j <= i || Math.abs(a.low - b.low) > 0.05 || Math.abs(a.late - b.late) > 5 || Math.abs(a.peak - b.peak) > 0.15)) && result.shots.every((e) => e.peak > 0.2 && e.peak < 1.1), "chirrido al derrapar": result.skid[0] !== result.skid[1],
+  "empieza sin armas ni dinero": result.shop.empty, "autocaravanas en descampados con acceso": result.shop.sites >= 5 && result.shop.ground && result.shop.reach,
+  "comprar armas": result.shop.open && result.shop.poor && result.shop.bought && result.shop.once && result.shop.still && result.shop.units === 2 && result.shop.shut && result.shop.kept,
+  "robar por la espalda": result.lift.back >= 15 && result.lift.front === 0 && result.lift.twice === 0, "los muertos sueltan dinero": result.wads > 0 && result.cash >= 15,
+  "blindado: solo cede por detrás": !result.van.front.open && !result.van.shot.open && result.van.rear.open && result.van.rear.wads > 5 && result.van.rear.sum >= 2400 && result.van.rear.guards === 2, "circulan blindados": result.van.seen < 240,
+  "estamina": result.breath.full === 100 && result.breath.run > 5.5 && result.breath.tired < 3.2 && result.breath.back > 35 && result.breath.ok && /scaleX\(0\.\d/.test(result.breath.bar),
   "simulación ligera": result.msPerStep < 4,
 };
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? "  ok  " : " FALLA", name);

@@ -5,6 +5,9 @@ import type { Daylight } from "../world/daylight";
 const $ = (id: string) => document.getElementById(id)!;
 const icon = (box: HTMLElement, name: string) => { const use = box.querySelector("use")!, id = `#i-${name}`; if (use.getAttribute("href") !== id) use.setAttribute("href", id); };
 const write = (e: Element, text: string) => { if (e.textContent !== text) e.textContent = text; };
+const euro = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0, useGrouping: "always" as unknown as boolean });
+export const euros = (n: number) => `${euro.format(n)} €`;
+const fill = (id: string, k: number) => { ($(id).querySelector("i") as HTMLElement).style.transform = `scaleX(${k.toFixed(3)})`; };
 /** Del blanco al rojo según el daño. */
 const HEALTH = ["#fff", "#f2d27a", "#f29a3a", "#e2452c"];
 
@@ -12,22 +15,31 @@ const HEALTH = ["#fff", "#f2d27a", "#f29a3a", "#e2452c"];
 export class Hud {
   private red = 0;
   private place = ""; private shown = 0; private named = 0; private locate = 0;
+  /** Lo último ganado o gastado, y segundos que sigue a la vista. */
+  private won = 0; private winning = 0;
 
-  reset() { this.place = ""; this.shown = this.named = this.locate = this.red = 0; this.over(); this.chase(0, 0, false); }
+  reset() { this.place = ""; this.shown = this.named = this.locate = this.red = this.won = this.winning = 0; this.over(); this.chase(0, 0, false); }
   /** Un golpe tiñe de rojo los bordes. */
   hurt(amount: number) { this.red = Math.min(1, Math.max(this.red, 0.2 + amount / 30)); }
   /** Pantalla de eliminado o detenido; sin rótulo, la quita. */
   over(title?: "Eliminado" | "Detenido") { const o = $("over"); o.classList.toggle("on", !!title); if (title) { o.classList.toggle("held", title === "Detenido"); write(o.firstElementChild!, title); } }
   /** Lo que falta para librarse, para que lo esposen, y si está aturdido. */
   chase(evaded: number, arrest: number, stunned: boolean) {
-    for (const [id, k] of [["evade", evaded], ["arrest", arrest]] as const) { $(id).hidden = k <= 0; ($(id).querySelector("i") as HTMLElement).style.transform = `scaleX(${k.toFixed(3)})`; }
+    for (const [id, k] of [["evade", evaded], ["arrest", arrest]] as const) { $(id).hidden = k <= 0; fill(id, k); }
     $("stun").classList.toggle("on", stunned);
   }
-  /** Salud y estrellas de búsqueda. */
-  alive(dt: number, hp: number, stars: number, searching: boolean) {
+  earned(amount: number) { this.won = this.winning > 0 && Math.sign(this.won) === Math.sign(amount) ? this.won + amount : amount; this.winning = 2.5; }
+  /** Dinero, y lo que se acaba de ganar o gastar. */
+  purse(dt: number, money: number) {
+    const [now, change] = $("money").children;
+    write(now, euros(money)); change.classList.toggle("on", (this.winning -= dt) > 0);
+    if (this.winning > 0) { write(change, (this.won > 0 ? "+" : "−") + euros(Math.abs(this.won))); change.classList.toggle("spent", this.won < 0); }
+  }
+  /** Barras de vida y estamina, y estrellas de búsqueda. */
+  alive(dt: number, hp: number, stamina: number, winded: boolean, stars: number, searching: boolean) {
     this.red = Math.max(hp < 25 && hp > 0 ? 0.35 : 0, this.red - dt * 1.4);
     $("hurt").style.opacity = this.red.toFixed(2);
-    write($("health").lastElementChild!, String(Math.ceil(hp))); $("health").classList.toggle("low", hp < 25);
+    fill("health", hp / 100); fill("stamina", stamina / 100); $("health").classList.toggle("low", hp < 25); $("stamina").classList.toggle("low", winded);
     $("stars").hidden = !stars; $("stars").classList.toggle("search", searching);
     [...$("stars").children].forEach((s, i) => s.classList.toggle("on", i < stars));
   }
@@ -38,13 +50,14 @@ export class Hud {
   combat(c: Combat, driving: boolean, picking: boolean) {
     const w = c.weapon(driving), box = $("weapon"), use = box.querySelector("use")!, id = `#w-${w.id}`;
     box.hidden = w.grip === "fist" || (driving && c.aim < 0.2);
+    const count = w.single ? c.mags[c.index] : w.mag ? c.ammo(driving) : 0;
     if (use.getAttribute("href") !== id) use.setAttribute("href", id);
-    write(box.lastElementChild!, !w.mag ? "" : c.reloading > 0 ? "--" : String(c.ammo(driving)));
-    $("cross").toggleAttribute("hidden", picking || (driving ? c.aim < 0.2 : !c.gun));
+    write(box.lastElementChild!, !w.mag && !w.single ? "" : c.reloading > 0 ? "--" : String(count));
+    $("cross").toggleAttribute("hidden", picking || (driving ? c.aim < 0.2 || w.grip === "fist" : !c.gun));
     $("cross").classList.toggle("hit", c.marked < 0.12);
   }
 
-  update(dt: number, light: Daylight, car: Vehicle | null, near: Vehicle | null, where: () => { street: string; zone: string }) {
+  update(dt: number, light: Daylight, car: Vehicle | null, hint: [key: string, text: string] | null, lift: number, where: () => { street: string; zone: string }) {
     write($("clock").lastElementChild!, light.clock);
     icon($("clock"), light.hour >= 7 && light.hour < 21 ? "sun" : "moon");
 
@@ -54,8 +67,9 @@ export class Hud {
       write($("speed").children[1], String(Math.round(car.speed * 3.6)));
       ($("speed").firstElementChild as SVGElement).style.color = HEALTH[Math.min(3, Math.floor(car.damage * 4))];
     }
-    $("hint").hidden = !near;
-    if (near) { write($("hint").children[0], "F"); write($("hint").children[1], near.driver ? `Quitar ${near.spec.name}` : near.spec.name); }
+    $("hint").hidden = !hint;
+    if (hint) { write($("hint").children[0], hint[0]); write($("hint").children[1], hint[1]); }
+    $("lift").hidden = lift <= 0; fill("lift", lift);
 
     if ((this.locate -= dt) <= 0) {
       this.locate = 0.4;

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { bikeModel } from "./bikes";
-import { carModel, wheelModel } from "./cars";
+import { carModel, OPEN, wheelModel } from "./cars";
 import type { Humans } from "./humans";
 import { paintOf, SPECS } from "./specs";
 import type { Vehicle } from "./vehicle";
@@ -107,8 +107,8 @@ export class VehicleRenderer {
 
   constructor() {
     const bodies = new Map<string, THREE.BufferGeometry>(), panes = new Map<string, THREE.BufferGeometry>();
-    for (const [kind, s] of Object.entries(SPECS)) {
-      if (s.bike) { bodies.set(kind, bikeModel(kind, true)); continue; }
+    for (const kind of [...Object.keys(SPECS), OPEN]) {
+      if (SPECS[kind]?.bike) { bodies.set(kind, bikeModel(kind, true)); continue; }
       const { body, glass } = carModel(kind, true);
       bodies.set(kind, body); panes.set(kind, glass!);
     }
@@ -125,12 +125,12 @@ export class VehicleRenderer {
     for (const w of this.wheels.values()) w.count = 0;
     const seen = list.map((v) => ({ v, d: Math.hypot(v.x - eye.x, v.z - eye.z) })).filter((o) => o.d < FAR).sort((a, b) => a.d - b.d);
     for (const [i, { v, d }] of seen.entries()) {
-      const s = v.spec, hurt = v.dents.some((k) => k > 0), fine = v.player || (s.bike ? d < 18 : (i < FINE && d < CLOSE + s.length) || (hurt && d < 90)), color = v.wreck ? 0x16130f : paintOf(v.kind, v.paint), dim = 1 - v.damage * 0.35;
+      const s = v.spec, hurt = v.dents.some((k) => k > 0), fine = v.player || (s.bike ? d < 18 : (i < FINE && d < CLOSE + s.length) || ((hurt || v.open) && d < 90)), color = v.wreck ? 0x16130f : paintOf(v.kind, v.paint), dim = 1 - v.damage * 0.35, model = v.open ? OPEN : v.kind;
       this.m.compose(this.p.set(v.x, v.y + v.hop, v.z), this.q.setFromEuler(this.e.set(v.pitch, v.heading, v.roll + v.lean + v.tumble * Math.min(1, v.hop * 0.5))), this.s.set(1, 1, 1));
       if (fine) {
-        this.dent(this.bodies.put(v.kind, this.m, color, dim), v);
+        this.dent(this.bodies.put(model, this.m, color, dim), v);
         // los cristales van en su propio lote: ocupan la misma posición si se llenan en el mismo orden
-        if (!s.bike && !v.wreck) this.dent(this.panes.put(v.kind, this.m, 0xffffff), v);
+        if (!s.bike && !v.wreck) this.dent(this.panes.put(model, this.m, 0xffffff), v);
       } else this.rest.put(v.kind, this.m, color, dim);
       if (fine) this.roll(v);
       if ((v.driver ?? v.corpse) && (d < 60 || s.bike)) {

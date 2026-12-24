@@ -10,12 +10,14 @@ const FONT: Record<string, [number, number][][]> = {
   L: [[[0, 1], [0, 0], [0.55, 0]]], I: [[[0.3, 0], [0.3, 1]]], Í: [[[0.3, 0], [0.3, 0.86]], [[0.24, 1.14], [0.46, 1.34]]],
   S: [[[0.6, 0.86], [0.46, 1], [0.14, 1], [0, 0.86], [0, 0.66], [0.14, 0.53], [0.46, 0.47], [0.6, 0.34], [0.6, 0.14], [0.46, 0], [0.14, 0], [0, 0.14]]],
   A: [[[0, 0], [0.3, 1], [0.6, 0]], [[0.12, 0.3], [0.48, 0.3]]], N: [[[0, 0], [0, 1], [0.6, 0], [0.6, 1]]],
+  T: [[[0, 1], [0.6, 1]], [[0.3, 1], [0.3, 0]]], U: [[[0, 1], [0, 0.16], [0.14, 0], [0.46, 0], [0.6, 0.16], [0.6, 1]]],
+  G: [[[0.6, 0.84], [0.46, 1], [0.14, 1], [0, 0.84], [0, 0.16], [0.14, 0], [0.46, 0], [0.6, 0.16], [0.6, 0.48], [0.34, 0.48]]], R: [[[0, 0], [0, 1], [0.45, 1], [0.6, 0.86], [0.6, 0.6], [0.45, 0.46], [0, 0.46]], [[0.3, 0.46], [0.6, 0]]],
   5: [[[0.58, 1], [0.04, 1], [0, 0.56], [0.44, 0.58], [0.6, 0.44], [0.6, 0.14], [0.46, 0], [0.12, 0], [0, 0.12]]],
 };
-FONT[0] = FONT.O;
+FONT[0] = FONT.O; FONT[" "] = [];
 
 /** Rótulo de trazos: `put` lleva cada punto (avance, altura) a la chapa. */
-function write(s: Shape, text: string, size: number, wide: number, f: Finish, from: V3, put: (u: number, v: number) => V3, weight = 0.235) {
+export function write(s: Shape, text: string, size: number, wide: number, f: Finish, from: V3, put: (u: number, v: number) => V3, weight = 0.235) {
   let at = 0;
   for (const letter of text) {
     for (const line of FONT[letter]) for (let i = 1; i < line.length; i++) {
@@ -25,7 +27,7 @@ function write(s: Shape, text: string, size: number, wide: number, f: Finish, fr
     at += size * wide * (letter === "I" || letter === "Í" ? 0.86 : 0.88);
   }
 }
-const length = (text: string, size: number, wide: number) => text.length * size * wide * 0.88 - size * wide * 0.28;
+export const length = (text: string, size: number, wide: number) => text.length * size * wide * 0.88 - size * wide * 0.28;
 
 /** «Polisía Nasional»: parodia del coche patrulla español. Franja diagonal, rótulos y una naranja por escudo. */
 export function livery(s: Shape, { skin, hood, fine, nose, tail }: Panel, o: { /** Franja: arriba y abajo. */ stripe: [number, number]; top: number; foot: number; /** Dónde empieza el rótulo por delante, y cuánto cabe. */ text: [number, number]; size: number; number: number; bonnet: number }) {
