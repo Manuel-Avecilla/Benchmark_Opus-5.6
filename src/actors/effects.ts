@@ -3,7 +3,7 @@ import type { Terrain } from "../world/data";
 import type { Smoke } from "./smoke";
 
 const MAX = 220, SCRAPS = 70, SCARS = 24;
-interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; grow: number; /** Caída. */ g: number; /** Largo, si es un trazo en la dirección en que se mueve. */ long?: number; hot: boolean }
+interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; grow: number; /** Caída. */ g: number; /** Largo, si es un trazo en la dirección en que se mueve. */ long?: number; hot: boolean; /** Chispa eléctrica, azulada. */ cold?: boolean }
 interface Scrap { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; size: number; spin: number }
 
 const r = () => Math.random() * 2 - 1;
@@ -41,6 +41,13 @@ export class Effects {
     this.light(x, y, z, 0.3);
   }
   sparks(x: number, y: number, z: number, n = 5) { for (let i = 0; i < n; i++) this.bit({ x, y, z, vx: r() * 4, vy: 1 + Math.random() * 3, vz: r() * 4, life: 0.15 + Math.random() * 0.25, size: 0.015, long: 0.14, g: 12, hot: true }); }
+  /** Hilos de la pistola eléctrica, tendidos un momento hasta donde se clavan. */
+  wire(x: number, y: number, z: number, tx: number, ty: number, tz: number) {
+    const dx = tx - x, dy = ty - y, dz = tz - z, d = Math.hypot(dx, dy, dz) || 1;
+    for (const o of [-0.05, 0.05]) this.bit({ x: (x + tx) / 2, y: (y + ty) / 2 + o, z: (z + tz) / 2, vx: (dx / d) * 1e-3, vy: ((dy + o) / d) * 1e-3, vz: (dz / d) * 1e-3, life: 0.5, size: 0.009, long: d / 2, hot: true, cold: true });
+    this.volt(x, y, z, 2); this.volt(tx, ty, tz, 6); this.light(tx, ty, tz, 0.2);
+  }
+  volt(x: number, y: number, z: number, n = 1) { for (let i = 0; i < n; i++) this.bit({ x: x + r() * 0.12, y: y + r() * 0.12, z: z + r() * 0.12, vx: r() * 2.5, vy: r() * 2.5, vz: r() * 2.5, life: 0.06 + Math.random() * 0.1, size: 0.01, long: 0.09, hot: true, cold: true }); }
   dust(x: number, y: number, z: number, size = 0.16) { this.smoke.add({ x, y, z, size, life: 0.5, tone: 0xcfc4ae, rise: 0.5, vx: r() * 0.4, vz: r() * 0.4 }); }
 
   /** Llama que sube: una por llamada. */
@@ -79,7 +86,7 @@ export class Effects {
       const size = b.size * Math.max(0.05, 1 + b.grow * t) * (b.long ? 1 : 1 - Math.max(0, t - 0.6) * 1.6);
       if (b.long) this.q.setFromUnitVectors(this.ahead, this.v.set(b.vx, b.vy, b.vz).normalize()); else this.q.identity();
       this.glow.setMatrixAt(i, this.m.compose(this.p.set(b.x, b.y, b.z), this.q, this.s.set(size, size, b.long ?? size)));
-      this.glow.setColorAt(i, b.hot ? this.c.setHex(0xfff0b8) : (t += (i % 5) * 0.09 - 0.18) < 0.3 ? this.c.setHex(0xffd25e) : t < 0.65 ? this.c.setHex(0xff8a1f) : this.c.setHex(0xb8390f));
+      this.glow.setColorAt(i, b.hot ? this.c.setHex(b.cold ? 0x9fdcff : 0xfff0b8) : (t += (i % 5) * 0.09 - 0.18) < 0.3 ? this.c.setHex(0xffd25e) : t < 0.65 ? this.c.setHex(0xff8a1f) : this.c.setHex(0xb8390f));
     });
     this.scraps.forEach((s, i) => this.junk.setMatrixAt(i, this.m.makeRotationFromEuler(new THREE.Euler(s.age * s.spin * (s.vy ? 1 : 0), s.spin, 0)).scale(this.s.setScalar(s.size)).setPosition(s.x, s.y, s.z)));
     this.glow.count = this.bits.length; this.junk.count = this.scraps.length;

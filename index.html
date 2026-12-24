@@ -32,15 +32,21 @@
   <symbol id="w-fusil" viewBox="0 0 48 24"><path d="M1 7h11l2-1.500h7V3h7v2.500h7L36 7h4V5h2v2h5v1.800H35.500L34 11h-6q0 6 3 10l-4.500 1.500Q23 17 23 11.500h-3L18.500 18H14l1.500-6.500L1 14z"/></symbol>
   <symbol id="w-lanzacohetes" viewBox="0 0 48 24"><path d="M1 5l5 1.500h30L39 4l8 4.500L39 13l-3-2.500h-9L26 17h-4l.5-6.500H15L13.500 18H9l1.500-7.500H6L1 12z"/></symbol>
   <symbol id="w-granada" viewBox="0 0 48 24"><path d="M21 4h7l5 1-.5 2.200L28 6.500V8q6 2 6 8 0 7-9.500 7T15 16q0-6 6-8zM20 5a3 3 0 11-3-3v1.500A1.500 1.500 0 1018.500 5z"/></symbol>
+  <symbol id="w-electrica" viewBox="0 0 48 24"><path d="M9 5h24v7H22l-1 3h-4l-2 8H8l2.500-11H9zM35 4h3v9h-3z"/><path d="M42.500 3l-3 6h2.500l-2 5.500 5.500-7H43l2-4.500z"/></symbol>
+  <symbol id="w-porra" viewBox="0 0 48 24"><path d="M4 19l2 3.500L43 6q3-2 1.500-4T40 2zM12 11l4-1.500 3 6-4 2z"/></symbol>
+  <symbol id="i-cuffs" viewBox="0 0 48 24"><path d="M12 4a9 9 0 108.600 11.500h6.800A9 9 0 1036 4a9 9 0 00-8.600 6.500h-6.800A9 9 0 0012 4zm0 3.500a5.500 5.500 0 110 11 5.500 5.500 0 010-11zm24 0a5.500 5.500 0 110 11 5.500 5.500 0 010-11z" fill-rule="evenodd"/></symbol>
 </defs></svg>
 <div id="hud" hidden>
   <div id="hurt"></div>
+  <div id="stun"></div>
   <div id="side">
     <div id="clock"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><b></b></div>
     <div id="health"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><b>100</b></div>
     <div id="weapon" hidden><svg aria-hidden="true"><use href="#w-pistola"/></svg><b></b></div>
     <div id="stars" hidden><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></div>
+    <div id="evade" class="gauge" hidden><i></i></div>
   </div>
+  <div id="arrest" hidden><svg aria-hidden="true"><use href="#i-cuffs"/></svg><div class="gauge"><i></i></div></div>
   <svg id="cross" viewBox="-20 -20 40 40" aria-hidden="true" hidden><path d="M-15 0h8M7 0h8M0-15v8M0 7v8"/></svg>
   <div id="wheel" hidden><svg viewBox="-215 -215 430 430" aria-hidden="true"></svg><div><b></b><span></span></div></div>
   <div id="fps" hidden></div>
@@ -61,7 +67,7 @@
   <dl id="controls" class="panel" hidden>
     <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Moverse y conducir</dd><dt><kbd>Ratón</kbd></dt><dd>Cámara</dd><dt><kbd>F</kbd></dt><dd>Entrar o salir</dd>
     <dt><kbd>Mayús</kbd></dt><dd>Correr o pedalear fuerte</dd><dt><kbd>Espacio</kbd></dt><dd>Saltar o freno de mano</dd><dt><kbd>H</kbd></dt><dd>Claxon o timbre</dd>
-    <dt><kbd>Clic</kbd></dt><dd>Disparar o golpear</dd><dt><kbd>Clic der.</kbd></dt><dd>Apuntar</dd><dt><kbd>Tab</kbd></dt><dd>Rueda de armas</dd><dt><kbd>R</kbd></dt><dd>Recargar</dd>
+    <dt><kbd>Clic</kbd></dt><dd>Disparar o golpear</dd><dt><kbd>Clic der.</kbd></dt><dd>Apuntar</dd><dt><kbd>Tab</kbd></dt><dd>Rueda de armas (o 1 a 0)</dd><dt><kbd>R</kbd></dt><dd>Recargar</dd>
     <dt><kbd>T</kbd></dt><dd>Adelantar una hora</dd><dt><kbd>I</kbd></dt><dd>Ver los FPS</dd><dt><kbd>Esc</kbd></dt><dd>Pausa y mapa</dd>
   </dl>
   <p id="credits" class="panel" hidden>Mapa: © colaboradores de OpenStreetMap (ODbL), Overture Maps Foundation e Instituto Geográfico Nacional. Relieve y ortofoto: PNOA y MDT, CC BY 4.0 scne.es. Alturas de parte de los edificios, fachadas y farolas: aproximadas. Tipografías Bowlby One y Barlow Condensed, SIL Open Font License.</p>

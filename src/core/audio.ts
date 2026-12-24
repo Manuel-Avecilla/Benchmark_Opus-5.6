@@ -130,6 +130,17 @@ export class Sound {
     // el casquillo cae y rebota
     else if (id !== "lanzacohetes") for (const [delay, n] of [[0.42, 1], [0.53, 0.5]]) this.tone(0.02 * n, 4300 * j, 3900, 0.07, { delay: delay + Math.random() * 0.1 });
   }
+  /** Descarga: chasquido y crepitar eléctrico que se apaga. */
+  zap(at?: Place) {
+    const { k, pan } = this.from(at, 16);
+    this.burst(0.5 * k, 2200, 0.05, { type: "highpass", pan });
+    for (let i = 0; i < 26; i++) { const delay = 0.03 + i * 0.034 + Math.random() * 0.012, v = 0.24 * k * (1 - i / 32); this.burst(v, 3000 + Math.random() * 2600, 0.014, { type: "highpass", delay, pan }); this.tone(v * 0.45, 150 + Math.random() * 40, 95, 0.026, { type: "square", delay, pan }); }
+  }
+  /** Grilletes que se cierran, uno y otro, y un acorde seco. */
+  cuffs() {
+    for (const from of [0.05, 0.55]) { for (let i = 0; i < 6; i++) this.burst(0.3, 3400 + i * 130, 0.018, { type: "bandpass", q: 6, delay: from + i * 0.035 }); this.tone(0.14, 1900, 1500, 0.09, { type: "triangle", delay: from + 0.23 }); }
+    for (const hz of [98, 147, 196]) this.tone(0.3, hz, hz * 0.98, 1.6, { type: "sawtooth", delay: 1, attack: 0.02 });
+  }
   /** Cambio de cargador, repartido en lo que dura la recarga. */
   reload(id: string, length: number) {
     if (id === "escopeta") { for (let i = 0; i < 4; i++) this.burst(0.2, 1300 + i * 60, 0.045, { type: "bandpass", q: 4, delay: 0.2 + i * length * 0.17 }); this.rack(length * 0.86); return; }

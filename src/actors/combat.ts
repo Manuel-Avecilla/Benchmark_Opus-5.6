@@ -11,7 +11,7 @@ import type { Player } from "./player";
 import { SPECS, type Spec } from "./specs";
 import type { Person, Traffic } from "./traffic";
 import type { Vehicle } from "./vehicle";
-import { WEAPONS, weaponModel, weaponTilt } from "./weapons";
+import { drivable, type Weapon, WEAPONS, weaponModel, weaponTilt } from "./weapons";
 
 /** Segundos que arde un vehículo antes de explotar, y alcance de una explosión en metros. */
 const FUSE = 5, REACH = 7.5;
@@ -43,6 +43,8 @@ export class Combat {
   private e = new THREE.Euler(0, 0, 0, "YXZ");
   /** El jugador sale despedido de su vehículo. */
   onEjected: () => void = () => {};
+  /** Una descarga lo tira de la moto. */
+  onThrown: () => void = () => {};
   /** Algo que la policía persigue, y a quién se lo ha hecho. */
   onCrime: (what: Crime, who?: Person) => void = () => {};
   /** Le ha pegado con las manos o con el bate. */
@@ -60,16 +62,18 @@ export class Combat {
   reset() { for (const s of this.shells) this.group.remove(s.mesh); this.shells.length = 0; this.aim = this.kick = this.shake = this.reloading = this.cool = this.hot = this.swing = 0; this.struck = true; this.effects.clear(); }
 
   /** Arma en uso. Al volante solo caben las de una mano. */
-  weapon(driving: boolean) { const w = WEAPONS[this.index]; return driving && w.grip !== "one" ? WEAPONS[3] : w; }
+  weapon(driving: boolean) { const w = WEAPONS[this.index]; return driving && !drivable(w) ? WEAPONS.find((o) => o.id === "subfusil")! : w; }
   ammo(driving: boolean) { return this.mags[WEAPONS.indexOf(this.weapon(driving))]; }
   choose(i: number) { i = (i + WEAPONS.length) % WEAPONS.length; if (i === this.index) return; this.index = i; this.reloading = this.swing = 0; this.struck = true; this.cool = 0.25; this.sound.click(); }
   /** Si hay que mostrar la mira y encarar hacia donde se mira. */
   get gun() { return !["fist", "melee"].includes(WEAPONS[this.index].grip); }
+  /** Lleva en la mano algo que mata a distancia. */
+  get deadly() { return this.gun && !WEAPONS[this.index].stun && this.ready; }
   get ready() { return this.aim > 0.3 || this.hot > 0; }
   get busy() { return this.swing > 0; }
 
   update(dt: number, k: Trigger, sight: Sight, player: Player, car: Vehicle | null) {
-    const w = this.weapon(!!car), i = WEAPONS.indexOf(w), able = player.down <= 0 && !player.dead, press = able && (k.tap || (k.held && !this.was));
+    const w = this.weapon(!!car), i = WEAPONS.indexOf(w), able = player.down <= 0 && !player.out, press = able && (k.tap || (k.held && !this.was));
     this.was = k.held;
     this.cool -= dt; this.hot -= dt; this.marked += dt;
     this.aim = damp(this.aim, able && (k.aim || this.hot > 0) && (this.gun || !!car || this.hot > 0 || k.aim) ? 1 : 0, 14, dt);
@@ -79,7 +83,7 @@ export class Combat {
     if (able && w.mag && this.reloading <= 0 && this.cool <= 0 && (this.mags[i] === 0 || (k.reload && this.mags[i] < w.mag))) { this.reloading = w.reload!; this.sound.reload(w.id, w.reload!); }
     if (this.swing > 0) {
       this.swing = Math.max(0, this.swing - dt / w.rate);
-      if (!this.struck && this.swing < 0.55) { this.struck = true; if (w.grip === "throw") this.toss(player, sight); else this.strike(w.damage, w.range, player); }
+      if (!this.struck && this.swing < 0.55) { this.struck = true; if (w.grip === "throw") this.toss(player, sight); else this.strike(w, player); }
     }
     if (able && this.cool <= 0 && this.reloading <= 0 && (press || (w.auto && k.held))) {
       this.cool = w.rate;
@@ -89,6 +93,8 @@ export class Combat {
     for (const s of this.shells) this.fly(s, dt);
     for (let j = this.shells.length - 1; j >= 0; j--) if (this.shells[j].age > 90) { this.group.remove(this.shells[j].mesh); this.shells.splice(j, 1); }
     this.burn(dt, car);
+    for (const p of this.traffic.people) if (p.volt && (p.volt -= dt) > 0 && Math.random() < dt * 25) this.effects.volt(p.x, p.y + 0.3, p.z); else if (p.volt! < 0) p.volt = 0;
+    if (player.stunned && player.volts && Math.random() < dt * 20) this.effects.volt(player.x, player.y + 0.3, player.z);
     this.effects.update(dt);
   }
 
@@ -153,13 +159,15 @@ export class Combat {
   private fire(w: (typeof WEAPONS)[number], sight: Sight, player: Player, car: Vehicle | null) {
     const { eye, dir } = sight, m = this.muzzle(w, sight.yaw, player, car);
     this.hot = 0.9; this.kick = 1; this.shake = Math.max(this.shake, w.pellets ? 0.25 : 0.08);
-    this.sound.shot(w.id); this.onNoise(player.x, player.z, 45); this.onCrime("disparo");
-    this.traffic.scare(player.x, player.z, 45);
+    const loud = w.stun ? 14 : 45;
+    if (w.stun) this.sound.zap(); else { this.sound.shot(w.id); this.onCrime("disparo"); }
+    this.onNoise(player.x, player.z, loud); this.traffic.scare(player.x, player.z, loud);
     // la cámara dice qué se apunta; se ignora lo que queda entre ella y el jugador
     const skip = Math.max(0, (player.x - eye.x) * dir.x + (player.y + 1.4 - eye.y) * dir.y + (player.z - eye.z) * dir.z) + 0.4;
     const from = { x: eye.x + dir.x * skip, y: eye.y + dir.y * skip, z: eye.z + dir.z * skip }, far = this.cast(from, dir, w.range, car).t;
     const start = car ? m : { x: player.x, y: player.y + 1.42, z: player.z }, want = towards(start, { x: from.x + dir.x * far, y: from.y + dir.y * far, z: from.z + dir.z * far }), d = want.x * dir.x + want.y * dir.y + want.z * dir.z > 0.3 ? want : dir;
     if (w.grip === "shoulder") { this.launch(true, m, d, 42); this.effects.shot(m.x, m.y, m.z, m.x, m.y, m.z); return; }
+    if (w.stun) { this.tase(w, m, start, d, car); return; }
     for (let i = 0; i < (w.pellets ?? 1); i++) {
       const s = w.spread! * (this.aim > 0.9 ? 1 : 1.7), j = () => (Math.random() + Math.random() - 1) * s, v = unit(d.x + j(), d.y + j(), d.z + j());
       const c = this.cast(start, v, w.range, car), x = start.x + v.x * c.t, y = start.y + v.y * c.t, z = start.z + v.z * c.t;
@@ -167,6 +175,14 @@ export class Combat {
       if (c.what === "muro" || c.what === "suelo") { this.effects.dust(x, y, z); if (i < 2) this.sound.impact("muro", { x, z }); }
       else if (c.what !== "nada") this.wound(c, w.damage, v, y, { x, y, z });
     }
+  }
+
+  /** Clava los dardos en el primero que encuentre: de una moto o una bici lo tira. */
+  private tase(w: Weapon, m: Vec, start: Vec, d: Vec, own: Vehicle | null) {
+    const c = this.cast(start, d, w.range, own), who = c.person ?? (c.driver && c.car!.spec.bike ? this.traffic.eject(c.car!) : null);
+    this.effects.wire(m.x, m.y, m.z, start.x + d.x * c.t, start.y + d.y * c.t, start.z + d.z * c.t);
+    if (!who) return;
+    this.marked = 0; this.traffic.wound(who, w.damage, d.x, d.z); this.traffic.stun(who, w.stun!, true); this.onCrime("golpe", who);
   }
 
   private wound(c: Contact, damage: number, d: Vec, y: number, at: Vec) {
@@ -192,10 +208,10 @@ export class Combat {
     v.dents[side] = Math.min(1, v.dents[side] + dent);
   }
 
-  private strike(damage: number, range: number, p: Player) {
+  private strike({ damage, range, grip, stun }: Weapon, p: Player) {
     const fx = -Math.sin(p.heading), fz = -Math.cos(p.heading), front = (x: number, z: number, r: number) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); return d < range + r && dx * fx + dz * fz > d * 0.45; };
     const who = this.traffic.people.find((o) => !o.dead && Math.abs(o.y - p.y) < 1.5 && front(o.x, o.z, 0));
-    if (who) { this.marked = 0; this.sound.thud(range > 1.8); this.shake = Math.max(this.shake, 0.12); this.traffic.wound(who, damage * (this.blow === 2 ? 1.3 : 1), fx * 3.5, fz * 3.5); this.onCrime("golpe", who); this.traffic.scare(p.x, p.z, 18); this.onMelee(who); return; }
+    if (who) { this.marked = 0; this.sound.thud(grip === "melee"); this.shake = Math.max(this.shake, 0.12); this.traffic.wound(who, damage * (this.blow === 2 ? 1.3 : 1), fx * 3.5, fz * 3.5); if (stun) this.traffic.stun(who, stun, false); this.onCrime("golpe", who); this.traffic.scare(p.x, p.z, 18); this.onMelee(who); return; }
     const c = this.cast({ x: p.x, y: p.y + 0.8, z: p.z }, { x: fx, y: 0, z: fz }, range);
     if (c.what !== "vehículo") return;
     const v = c.car ?? this.traffic.rouse(c.slot!);
@@ -291,16 +307,23 @@ export class Combat {
   hostile(p: Person, arm: Arm, ty: number) {
     const own = this.own, t = own ?? this.player, sin = Math.sin(p.a), cos = Math.cos(p.a), m = { x: p.x - sin * 0.75 + cos * 0.18, y: p.y + 1.42, z: p.z - cos * 0.75 - sin * 0.18 };
     const d = towards(m, { x: t.x, y: ty, z: t.z }), s = arm.spread + (own ? 0.012 : Math.min(0.05, this.player.speed * 0.007));
-    this.sound.shot(arm.id, p); this.onNoise(p.x, p.z, 45);
+    if (arm.stun) this.sound.zap(p); else { this.sound.shot(arm.id, p); this.onNoise(p.x, p.z, 45); }
     for (let i = 0; i < (arm.pellets ?? 1); i++) {
-      const j = () => (Math.random() + Math.random() - 1) * s, v = unit(d.x + j(), d.y + j(), d.z + j()), c = this.cast(m, v, arm.range * 2.2), q = this.player;
+      const j = () => (Math.random() + Math.random() - 1) * s, v = unit(d.x + j(), d.y + j(), d.z + j()), c = this.cast(m, v, arm.range * (arm.stun ? 1 : 2.2)), q = this.player;
       let far = c.t, hit = false;
-      if (!own && !q.dead) {
+      if (!own && !q.out) {
         const along = ((q.x - m.x) * v.x + (q.z - m.z) * v.z) / (v.x * v.x + v.z * v.z), h = m.y + v.y * along - q.y;
         hit = along > 0 && along < c.t && h > 0 && h < (q.low > 0.5 ? 0.5 : 1.85) && Math.hypot(m.x + v.x * along - q.x, m.z + v.z * along - q.z) < 0.32;
         if (hit) far = along;
       }
       const at = { x: m.x + v.x * far, y: m.y + v.y * far, z: m.z + v.z * far };
+      if (arm.stun) {
+        this.effects.wire(m.x, m.y, m.z, at.x, at.y, at.z);
+        // en moto o en bici, la descarga lo tira al suelo
+        if (own?.spec.bike && c.car === own) { this.onThrown(); hit = true; }
+        if (hit) { q.hurt(arm.damage, p.x, p.z); q.stun(arm.stun, true); }
+        return;
+      }
       if (!arm.pellets || i % 2 === 0) this.effects.shot(m.x, m.y, m.z, at.x, at.y, at.z);
       if (hit) { this.effects.dust(at.x, at.y, at.z, 0.09); q.hurt(arm.damage, p.x, p.z); }
       else if (c.car) {
@@ -314,7 +337,7 @@ export class Combat {
   private get listener() { return this.own ?? this.player; }
 
   /** Postura de los brazos del protagonista. */
-  get hold(): Hold { return { grip: WEAPONS[this.index].grip, aim: this.aim, pitch: this.pitch, kick: this.kick, swing: this.swing, reload: this.reloading > 0 ? clamp(1 - this.reloading / (WEAPONS[this.index].reload ?? 1), 0.001, 1) : 0, blow: this.blow }; }
+  get hold(): Hold { return this.player.busted ? { grip: "bound", aim: 0, pitch: 0, kick: 0, swing: 0, reload: 0 } : { grip: WEAPONS[this.index].grip, aim: this.aim, pitch: this.pitch, kick: this.kick, swing: this.swing, reload: this.reloading > 0 ? clamp(1 - this.reloading / (WEAPONS[this.index].reload ?? 1), 0.001, 1) : 0, blow: this.blow }; }
 
   /** Pone el arma en la mano que se acaba de dibujar. */
   draw(humans: Humans, player: Player, visible: boolean) {

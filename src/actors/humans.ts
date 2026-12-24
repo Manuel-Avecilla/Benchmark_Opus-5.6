@@ -12,7 +12,7 @@ export type Pose = "walk" | "air" | "drive" | "ride" | "pedal" | "scoot" | "fall
  * Lo que hacen los brazos con un arma, por encima de la postura: `aim` y `kick` de 0 a 1 (con los puños, `aim` es la guardia),
  * `pitch` en radianes, `swing` de 1 (empieza el golpe) a 0, `reload` de 0 a 1 mientras recarga y `blow`, el golpe que toca: derecha, izquierda o patada.
  */
-export interface Hold { grip: "fist" | "melee" | "one" | "two" | "shoulder" | "throw" | "phone"; aim: number; pitch: number; kick: number; swing: number; reload: number; blow?: number }
+export interface Hold { grip: "fist" | "melee" | "one" | "two" | "shoulder" | "throw" | "phone" | "bound" | "cuff"; aim: number; pitch: number; kick: number; swing: number; reload: number; blow?: number }
 const MAX = 60, COLORS = 8, WIDTH = BONES * 3 + COLORS;
 
 const TOPS = [0xb23a2e, 0x2e5fa3, 0xeae6da, 0x3f7a4c, 0xd9a531, 0x5b4a7d, 0x333333, 0xd98a9a, 0x7fa8c4, 0x8c2f45, 0xc9c0ad, 0x2f6f73, 0xe07b45, 0x55603a];
@@ -70,6 +70,9 @@ function keys(t: number, ...k: [number, number][]) {
 function armed(h: Hold, right: boolean, free: { a: number; b: number }) {
   const mix = (r: number[], a: number[]) => ({ a: lerp(r[0], a[0], h.aim), b: lerp(r[1], a[1], h.aim), in: lerp(r[2], a[2], h.aim) }), P = Math.PI / 2 + h.pitch + h.kick * 0.12, loose = [free.a, free.b, 0], t = 1 - h.swing;
   if (h.grip === "phone") return right ? { a: 0.62, b: 1.75, in: 0.35 } : { a: free.a, b: free.b, in: 0 };
+  // esposado, las manos a la espalda; y quien esposa, las manos por delante
+  if (h.grip === "bound") return { a: -0.62, b: 0.3, in: -0.62 };
+  if (h.grip === "cuff") return { a: 0.72, b: 0.62, in: 0.32 };
   if (h.reload > 0) {
     // la izquierda baja a por el cargador, lo encaja y monta el arma
     const l = h.reload;
@@ -104,7 +107,7 @@ class Motion {
   x = 0; y = 0; z = 0; heading = 0; speed = 0;
   /** Desfase que queda por recorrer desde el sitio anterior. */
   ox = 0; oy = 0; oz = 0; oh = 0;
-  turn = 0; push = 0; fall = 0; land = 0; jolt = 0; side = 1; rest = 0; shuffle = 0; gaze = 0;
+  turn = 0; push = 0; fall = 0; land = 0; jolt = 0; volt = 0; side = 1; rest = 0; shuffle = 0; gaze = 0;
   /** Hacia dónde quiere mirar la cabeza, respecto al cuerpo. */
   look: number | null = null;
 }
@@ -112,6 +115,8 @@ const motions = new WeakMap<Look, Motion>();
 const motionOf = (look: Look) => { let m = motions.get(look); if (!m) motions.set(look, (m = new Motion())); return m; };
 /** Encaja un golpe: el tronco se sacude y se rehace solo. */
 export function flinch(look: Look, force = 1) { const m = motionOf(look); m.jolt = Math.min(1, m.jolt * 0.5 + force); m.side = -m.side; }
+/** Se sacude por una descarga durante unos segundos. */
+export function shock(look: Look, seconds: number) { motionOf(look).volt = seconds; }
 /** Vuelve la cabeza hacia un ángulo respecto al cuerpo; si queda a la espalda, no lo sigue. */
 export function glance(look: Look, angle: number) { const a = wrap(angle); motionOf(look).look = Math.abs(a) < 1.9 ? clamp(a, -1.1, 1.1) : null; }
 
@@ -179,7 +184,7 @@ export class Humans {
     const m = motionOf(look), dt = this.clock - m.clock, moved = Math.hypot(x - m.x, z - m.z), fresh = dt > 0.6 || moved > 4.5 || Math.abs(y - m.y) > 4;
     const seed = (look.top ^ look.legs ^ look.hair) % 97, down = pose === "fall" ? amount : 0;
     let speed = pose === "walk" ? amount : 0;
-    if (fresh) { m.t = 1; m.turn = m.push = m.fall = m.land = m.jolt = m.gaze = m.ox = m.oy = m.oz = m.oh = 0; m.speed = speed; m.rest = Number(amount < 0.6); m.pose = pose; }
+    if (fresh) { m.t = 1; m.turn = m.push = m.fall = m.land = m.jolt = m.volt = m.gaze = m.ox = m.oy = m.oz = m.oh = 0; m.speed = speed; m.rest = Number(amount < 0.6); m.pose = pose; }
     else if (dt > 0) {
       const flying = pose === "air" || m.pose === "air";
       if (pose !== m.pose) {
@@ -252,6 +257,7 @@ export class Humans {
     // el peso pasa al pie de apoyo
     v[SIDE] = pose === "walk" ? -Math.cos(phase) * 0.026 * go * (1 - run * 0.5) + Math.sin(this.clock * 0.5 + seed) * 0.022 * still : 0;
     v[NOD] = (hold?.grip === "phone" ? -0.35 : 0) + Math.cos(2 * phase + 0.6) * 0.02 * go + breath * 0.01; v[FACE] = hold && hold.aim > 0.5 ? 0 : m.gaze * (pose === "fall" || pose === "slump" ? 0 : 1);
+    if (m.volt > 0) { m.volt -= Math.max(0, dt); const k = Math.min(1, m.volt * 2) * 0.2; for (let i = 0; i < HIPS; i++) v[i] += Math.sin(this.clock * 58 + i * 2.3) * k; v[NOD] += Math.sin(this.clock * 47) * k; v[CHEST] += Math.sin(this.clock * 41) * k * 0.5; }
     const w = m.now, quick = fresh ? 1 : 1 - Math.exp(-30 * Math.max(0, dt));
     for (let i = 0; i < SIZE; i++) {
       const goal = m.t < 1 ? lerp(m.from[i], v[i], e) : v[i];

@@ -13,11 +13,16 @@ export class Hud {
   private red = 0;
   private place = ""; private shown = 0; private named = 0; private locate = 0;
 
-  reset() { this.place = ""; this.shown = this.named = this.locate = this.red = 0; this.over(false); }
+  reset() { this.place = ""; this.shown = this.named = this.locate = this.red = 0; this.over(); this.chase(0, 0, false); }
   /** Un golpe tiñe de rojo los bordes. */
   hurt(amount: number) { this.red = Math.min(1, Math.max(this.red, 0.2 + amount / 30)); }
-  /** Pantalla de eliminado. */
-  over(on: boolean) { $("over").classList.toggle("on", on); }
+  /** Pantalla de eliminado o detenido; sin rótulo, la quita. */
+  over(title?: "Eliminado" | "Detenido") { const o = $("over"); o.classList.toggle("on", !!title); if (title) { o.classList.toggle("held", title === "Detenido"); write(o.firstElementChild!, title); } }
+  /** Lo que falta para librarse, para que lo esposen, y si está aturdido. */
+  chase(evaded: number, arrest: number, stunned: boolean) {
+    for (const [id, k] of [["evade", evaded], ["arrest", arrest]] as const) { $(id).hidden = k <= 0; ($(id).querySelector("i") as HTMLElement).style.transform = `scaleX(${k.toFixed(3)})`; }
+    $("stun").classList.toggle("on", stunned);
+  }
   /** Salud y estrellas de búsqueda. */
   alive(dt: number, hp: number, stars: number, searching: boolean) {
     this.red = Math.max(hp < 25 && hp > 0 ? 0.35 : 0, this.red - dt * 1.4);

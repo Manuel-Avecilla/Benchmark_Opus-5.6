@@ -7,7 +7,7 @@ import { Foes } from "./actors/foes";
 import { glance, Humans } from "./actors/humans";
 import { Police } from "./actors/police";
 import { Smoke } from "./actors/smoke";
-import { Traffic } from "./actors/traffic";
+import { type Person, Traffic } from "./actors/traffic";
 import type { Vehicle } from "./actors/vehicle";
 import { VehicleRenderer } from "./actors/fleet";
 import { Sound } from "./core/audio";
@@ -28,6 +28,8 @@ const STEP = 1 / 60;
 const ON_FOOT = ["x", "z", "y", "heading", "phase"], WALKER = ["x", "z", "y", "a", "phase"], CAR = ["x", "z", "y", "heading", "pitch", "roll", "lean", "spin", "crank", "hop"];
 /** Segundos reales tras caer hasta que aparece el rótulo, y hasta que vuelve a la calle. */
 const TITLE = 1.1, BACK = 5;
+/** Punto de policía de Montequinto según OpenStreetMap, junto al centro de reciclaje: ahí sale quien ha sido detenido. */
+const STATION = { x: -472, z: -975 };
 
 /** Con rumbo, el sitio exacto; sin él, la acera de la calle más próxima. */
 export interface Start { x: number; z: number; a?: number }
@@ -101,7 +103,9 @@ export class Game {
     combat.onCrime = (what, who) => police.crime(what, who);
     combat.onMelee = (p) => foes.provoke(p);
     combat.onNoise = (x, z, r) => { this.birds.scare(x, z, r); traffic.scare(x, z, r); };
-    foes.onDrag = () => this.dragOut();
+    foes.onDrag = () => this.dragOut(); foes.onArrest = (by) => this.taken(by);
+    combat.onThrown = () => { if (this.car) this.leave(this.car); };
+    player.onStun = () => { combat.shake = Math.max(combat.shake, 0.6); this.wheel.hide(); };
     player.onHurt = (n) => { this.hudView.hurt(n); combat.shake = Math.max(combat.shake, Math.min(0.5, n / 30)); sound.grunt(0.15); if (player.dead) this.fallen(); };
   }
 
@@ -140,7 +144,7 @@ export class Game {
       this.arm();
       // con la rueda abierta el tiempo va a cámara lenta
       if (this.wheel.open) dt *= 0.2; else this.look();
-      if (this.player.dead) dt *= this.farewell(real);
+      if (this.player.out) dt *= this.farewell(real);
       this.acc = Math.min(this.acc + dt, 0.1);
       const jump = this.input.tapped("Space"), tap = !this.wheel.open && this.input.tapped("Mouse0");
       if (this.input.tapped("KeyF")) this.useDoor();
@@ -180,11 +184,19 @@ export class Game {
     this.over = 0; this.wheel.hide(); this.sound.silence(); this.sound.defeat();
     if (c) { c.corpse = c.driver; c.driver = null; }
   }
-  /** Rótulo de eliminado y vuelta a la calle desde el centro de salud más cercano. Devuelve la velocidad del tiempo. */
+  /** Un agente lo esposa por la espalda. */
+  private taken(by: Person) {
+    const p = this.player;
+    this.over = 0; this.wheel.hide(); this.sound.silence(); this.sound.cuffs();
+    p.arrest(Math.atan2(-(p.x - by.x), -(p.z - by.z)));
+  }
+  /** Rótulo de eliminado o detenido, y vuelta a la calle desde el centro de salud más cercano o la policía. Devuelve la velocidad del tiempo. */
   private farewell(real: number) {
     this.over += real;
-    if (this.over > TITLE) this.hudView.over(true);
-    if (this.over < BACK) return 0.35;
+    const held = this.player.busted > 0;
+    if (this.over > TITLE) this.hudView.over(held ? "Detenido" : "Eliminado");
+    if (this.over < BACK) return held ? 0.8 : 0.35;
+    if (held) { this.begin(STATION); return 1; }
     const { x, z } = this.player, care = this.world.info.signs.filter((s) => /^Centro (de Salud|Médico) (- |Al |Los )/.test(s.n)).map((s) => ({ x: s.x / 10, z: s.z / 10 }));
     const near = care.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
     this.begin(near ?? { x, z });
@@ -194,7 +206,7 @@ export class Game {
   /** Un agente abre la puerta y lo echa al suelo. */
   private dragOut() {
     const c = this.car;
-    if (!c || this.player.dead) return;
+    if (!c || this.player.out) return;
     this.leave(c); this.player.hurt(6, c.x, c.z); this.player.down = 1.1;
   }
 
@@ -209,14 +221,14 @@ export class Game {
   /** Cambio de arma: rueda con Tab, rueda del ratón o números. */
   private arm() {
     const i = this.input, w = this.wheel, c = this.combat;
-    if (i.held("Tab") && this.player.down <= 0 && !this.player.dead) {
+    if (i.held("Tab") && this.player.down <= 0 && !this.player.out) {
       if (!w.open) w.show(c.index);
       w.move(i.dx, i.dy); w.draw(c.mags, !!this.car);
       return;
     }
     if (w.open) { w.hide(); c.choose(w.choice); }
     if (i.wheel) c.choose(c.index + Math.sign(i.wheel));
-    for (let n = 0; n < c.mags.length; n++) if (i.tapped(`Digit${n + 1}`)) c.choose(n);
+    for (let n = 0; n < c.mags.length; n++) if (i.tapped(`Digit${(n + 1) % 10}`)) c.choose(n);
   }
 
   /** Hacia dónde apunta la cámara, según su giro. */
@@ -241,7 +253,7 @@ export class Game {
   }
 
   private step(dt: number, jump: boolean, tap = false) {
-    const i = this.input, p = this.player, able = Number(!p.dead), fwd = able * i.axis(["KeyS", "ArrowDown"], ["KeyW", "ArrowUp"]), side = able * i.axis(["KeyA", "ArrowLeft"], ["KeyD", "ArrowRight"]), air = !p.grounded;
+    const i = this.input, p = this.player, able = Number(!p.out), fwd = able * i.axis(["KeyS", "ArrowDown"], ["KeyW", "ArrowUp"]), side = able * i.axis(["KeyA", "ArrowLeft"], ["KeyD", "ArrowRight"]), air = !p.grounded;
     if (this.car) {
       const c = this.car;
       c.step(dt, { gas: c.spec.pedal && fwd > 0 && !i.held("ShiftLeft", "ShiftRight") ? 0.65 : fwd, steer: side, brake: !able || i.held("Space") }, this.world);
@@ -268,7 +280,7 @@ export class Game {
     this.traffic.playerY = p.y; this.traffic.watch = this.car ? null : p;
     this.combat.own = this.car;
     const look = { x: -Math.sin(this.yaw), z: -Math.cos(this.yaw) };
-    this.foes.update(); this.police.update(dt, look);
+    this.foes.update(dt); this.police.update(dt, look);
     this.traffic.update(dt, p.x, p.z, this.car, look);
     this.combat.update(dt, { held: !this.wheel.open && i.held("Mouse0"), tap, aim: !this.wheel.open && i.held("Mouse2"), reload: i.held("KeyR") }, this.view, p, this.car);
     this.smoke.update(dt, this.traffic.cars);
@@ -303,7 +315,7 @@ export class Game {
 
   private useDoor() {
     const p = this.player;
-    if (p.dead) return;
+    if (p.out) return;
     if (this.car) { if (this.car.speed <= 5) this.leave(this.car); return; }
     const v = this.reachable();
     if (!v || !p.grounded || p.down > 0) return;
@@ -322,11 +334,11 @@ export class Game {
       this.yaw = dampAngle(this.yaw, c.heading + (c.vf < -3 ? Math.PI : 0), 3.2, dt);
       this.pitch = damp(this.pitch, 0.2, 2, dt);
     }
-    // abatido: la cámara se aparta, sube y gira despacio a su alrededor
-    if (p.dead) { this.yaw += dt * 0.35; this.pitch = damp(this.pitch, 0.62, 2.2, dt); }
-    const want = c ? (c.spec.bike ? 5 : Math.max(6.4, c.spec.length * 1.25 + 0.6)) + Math.abs(c.vf) * 0.05 : p.dead ? 5.2 : lerp(lerp(4.2, 3.2, this.shoulder), 1.9, this.combat.aim), h = (c ? 1.35 : 1.55) + (c ? this.shoulder * 0.9 : 0);
+    // fuera de juego: la cámara se aparta, sube y gira despacio a su alrededor
+    if (p.out) { this.yaw += dt * 0.35; this.pitch = damp(this.pitch, 0.62, 2.2, dt); }
+    const want = c ? (c.spec.bike ? 5 : Math.max(6.4, c.spec.length * 1.25 + 0.6)) + Math.abs(c.vf) * 0.05 : p.out ? 5.2 : lerp(lerp(4.2, 3.2, this.shoulder), 1.9, this.combat.aim), h = (c ? 1.35 : 1.55) + (c ? this.shoulder * 0.9 : 0);
     // con un arma de fuego la cámara va al hombro y deja libre el centro
-    this.shoulder = damp(this.shoulder, c ? Number(this.combat.aim > 0.3) : Number(this.combat.gun && p.down <= 0), 9, dt);
+    this.shoulder = damp(this.shoulder, c ? Number(this.combat.aim > 0.3) : Number(this.combat.gun && p.down <= 0 && !p.out), 9, dt);
     const off = c ? 0 : 0.62 * this.shoulder, rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw), wide = off * this.world.walls.ray(p.x, p.z, p.x + rx * (off + 0.3), p.z + rz * (off + 0.3)), px = p.x + rx * wide, pz = p.z + rz * wide;
     const y = damp(this.focus.y || p.y + h, p.y + h, 14, dt);
     this.focus.set(p.x, Math.abs(y - p.y) > 6 ? p.y + h : y, p.z);
@@ -357,9 +369,10 @@ export class Game {
   private hud(dt: number) {
     const c = this.car, p = this.player, { streets } = this.world;
     this.map.drawRadar(p.x, p.z, this.yaw, this.yaw - (c ? c.heading : p.heading), !!c, this.police.marks());
-    this.hudView.alive(dt, p.hp, p.dead ? 0 : this.police.stars, this.police.searching);
+    this.hudView.alive(dt, p.hp, p.out ? 0 : this.police.stars, this.police.searching);
+    this.hudView.chase(p.out ? 0 : this.police.evaded, p.out ? 0 : this.foes.arrest, p.stunned);
     this.hudView.combat(this.combat, !!c, this.wheel.open);
-    this.hudView.update(dt, this.light, c, c || p.dead ? null : this.reachable(), () => {
+    this.hudView.update(dt, this.light, c, c || p.out ? null : this.reachable(), () => {
       const n = streets.nearest(p.x, p.z, 30, (e) => !!e.n);
       return { street: n && n.d < n.e.w / 2 + 12 ? n.e.n : "", zone: streets.zone(p.x, p.z) };
     });
@@ -372,9 +385,9 @@ export class Game {
     this.lights.draw(this.traffic.cars, this.car, this.world.lamps.nearest(f.x, f.z), this.camera.position, this.effects.flash);
     this.humans.begin(dt); this.foes.begin();
     const p = this.player, shown = this.running && !this.car;
-    if (shown && !p.dead) glance(HERO, wrap(this.yaw - p.heading));
+    if (shown && !p.out) glance(HERO, wrap(this.yaw - p.heading));
     if (shown) this.humans.draw(p.x, p.y, p.z, p.heading, HERO, p.low > 0.05 ? "fall" : p.grounded ? "walk" : "air", p.phase, p.low > 0.05 ? p.low : p.speed, 0, this.combat.hold);
-    this.combat.draw(this.humans, p, shown);
+    this.combat.draw(this.humans, p, shown && !p.busted);
     this.traffic.drawPeople(this.humans);
     this.traffic.parked.draw(this.camera.position);
     this.vehicles.draw(this.traffic.cars, this.humans, this.camera.position);

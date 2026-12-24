@@ -35,6 +35,7 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 | `actors/livery.ts` | Rotulación de los vehículos de policía, letra incluida |
 | `actors/weapons.ts`, `combat.ts` | Ficha y modelo de cada arma; disparos, proyectiles, incendios y explosiones |
 | `actors/effects.ts`, `smoke.ts` | Fuego, chispas, restos, marcas y humo |
+| `actors/sight.ts` | Conos de visión de agentes y patrullas |
 | `actors/police.ts` | Estrellas, refuerzos, rutas por las calles y persecución en coche |
 | `actors/foes.ts` | Quien se enfrenta al jugador a pie: agentes y vecinos que se defienden |
 | `actors/birds.ts` | Palomas y bandada |

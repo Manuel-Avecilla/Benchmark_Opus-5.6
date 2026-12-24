@@ -5,6 +5,7 @@ import type { World } from "../world/world";
 import { glowMaterial, glowQuad } from "../world/lights";
 import type { Combat, Crime } from "./combat";
 import { ARMS, copLook, type Foes, isCop } from "./foes";
+import { type Eye, IN_CAR, inCone, type Mark, ON_FOOT } from "./sight";
 import { PATROL } from "./specs";
 import { type Driver, patrolState, type Person, type Traffic, unseen } from "./traffic";
 import { Vehicle } from "./vehicle";
@@ -13,10 +14,12 @@ import { Vehicle } from "./vehicle";
 const STARS = [20, 60, 130, 240, 400];
 /** Por nivel de búsqueda: coches a la vez, agentes en total y segundos entre refuerzos. */
 const CARS = [0, 1, 2, 3, 4, 5], AGENTS = [0, 2, 4, 6, 8, 10], EVERY = [0, 5, 5, 4, 3, 2.5];
-const ARSENAL = [["porra"], ["porra"], ["pistola"], ["pistola", "pistola", "escopeta"], ["subfusil", "escopeta", "subfusil"], ["fusil", "subfusil", "fusil"]];
+const ARSENAL = [["porra"], ["porra", "electrica"], ["electrica", "pistola"], ["pistola", "electrica", "escopeta"], ["subfusil", "escopeta", "subfusil"], ["fusil", "subfusil", "fusil"]];
 const COST: Record<Crime | "robo" | "atropello", number> = { disparo: 3, golpe: 10, herir: 12, conductor: 45, explosión: 40, robo: 22, atropello: 15 };
 /** Un coche patrulla no entra en caminos peatonales ni en la autovía. */
 const ROAD = /^(primary|secondary|tertiary|unclassified|residential|living_street|service)/;
+/** Segundos fuera de la vista de todos para librarse, por estrella. */
+const ESCAPE = [0, 14, 18, 22, 26, 30];
 const LAMPS = 12, GAP = 4;
 interface Step { x: number; z: number; a: number; e: Street; s: number }
 
@@ -49,23 +52,28 @@ export class Police {
     this.spill = new THREE.InstancedMesh(glowQuad([[-5, 0.07, 5], [5, 0.07, 5], [5, 0.07, -5], [-5, 0.07, -5]], 0x2a5dff, 0.8), glowMaterial(), LAMPS);
     for (const m of [this.lamps, this.spill]) { m.count = 0; m.visible = m.frustumCulled = false; this.group.add(m); }
     foes.onBoard = (p, car) => this.board(p, car);
+    foes.tipped = () => this.hidden < 2;
     foes.route = (x, z) => this.path(x, z);
   }
 
   get stars() { let n = 0; while (n < 5 && this.heat >= STARS[n]) n++; return n; }
   /** Lo han perdido de vista: las estrellas parpadean. */
   get searching() { return this.stars > 0 && this.hidden > 2; }
+  /** Cuánto le falta para librarse, de 0 a 1. */
+  get evaded() { return this.searching && this.met ? Math.min(1, this.hidden / ESCAPE[this.stars]) : 0; }
   private get target() { return this.combat.own ?? this.combat.player; }
 
   reset() { this.heat = this.hidden = this.timer = 0; this.traffic.chase = null; this.from.x = 1e9; this.met = false; }
 
   crime(what: keyof typeof COST, who?: Person) {
-    if (!this.active || this.combat.player.dead) return;
+    if (!this.active || this.combat.player.out) return;
     const t = this.target, cop = !!who && isCop(who.look);
     let points = COST[what] * (cop ? 2 : 1);
     if (who?.dead && !this.counted.has(who)) { this.counted.add(who); points += cop ? 60 : 30; }
     // un delito a la vista de un agente se paga más caro
-    if (this.agents().some((p) => Math.hypot(p.x - t.x, p.z - t.z) < 35) || this.traffic.drivers.some((d) => d.cop && Math.hypot(d.car.x - t.x, d.car.z - t.z) < 45)) { points *= 1.5; if (!this.stars) points = Math.max(points, STARS[0] - this.heat); }
+    if (this.agents().some((p) => p.down <= 0 && this.sees(ON_FOOT, p, p.a, 1.5)) || this.traffic.drivers.some((d) => d.cop && this.sees(IN_CAR, d.car, d.car.heading, 1.2))) { points *= 1.5; if (!this.stars) points = Math.max(points, STARS[0] - this.heat); }
+    // un tiro o una explosión delatan dónde está
+    if (this.stars && (what === "disparo" || what === "explosión") && [...this.agents(), ...this.sirens()].some((m) => Math.hypot(m.x - t.x, m.z - t.z) < 60)) { this.hidden = 0; this.known = { x: t.x, z: t.z }; }
     const before = this.stars;
     this.heat = Math.min(480, this.heat + points);
     if (this.stars > before) { this.hidden = 0; this.known = { x: t.x, z: t.z }; this.timer = Math.min(this.timer, before ? 1.5 : 3); }
@@ -73,7 +81,11 @@ export class Police {
 
   private agents() { return this.traffic.people.filter((p) => !p.dead && isCop(p.look)); }
 
+  /** Lo tiene dentro de su cono y sin nada en medio. */
+  private sees(eye: Eye, o: { x: number; y: number; z: number }, a: number, tall: number) { const t = this.target; return Math.abs(o.y - t.y) < 6 && inCone(eye, o.x, o.z, a, t.x, t.z) && this.foes.clear(o.x, o.y + tall, o.z, t.x, t.y + 1.1, t.z); }
+
   update(dt: number, look: { x: number; z: number }) {
+    if (this.combat.player.busted) { this.clock += dt; return; }
     const { traffic, foes } = this, stars = this.active && !this.combat.player.dead ? this.stars : 0, t = this.target;
     this.clock += dt;
     if (!stars) {
@@ -88,20 +100,22 @@ export class Police {
       this.watch = 0.25;
       let seen = false;
       for (const d of traffic.drivers) if (d.cop) {
-        const c = d.car, away = Math.hypot(c.x - t.x, c.z - t.z);
-        d.cop.see = away < 85 && Math.abs(c.y - t.y) < 6 && foes.clear(c.x, c.y + 1.2, c.z, t.x, t.y + 1.1, t.z); seen ||= d.cop.see; c.siren = true;
+        const c = d.car, away = Math.hypot(c.x - t.x, c.z - t.z), eyes = this.sees(IN_CAR, c, c.heading, 1.2);
+        // con aviso de un compañero sabe hacia dónde ir, pero solo cuenta como visto lo que cae en su cono
+        d.cop.eyes = eyes; d.cop.see = eyes || (this.hidden < 2 && away < 85 && Math.abs(c.y - t.y) < 6 && foes.clear(c.x, c.y + 1.2, c.z, t.x, t.y + 1.1, t.z)); seen ||= eyes; c.siren = true;
       }
       for (const p of this.agents()) {
         if (!p.foe) { p.foe = foes.make(true, this.pick(stars), traffic.cars.find((c) => PATROL.has(c.kind) && !c.driver && !c.wreck && Math.hypot(c.x - p.x, c.z - p.z) < 25) ?? null); p.seat = undefined; }
         // si la cosa se pone seria, guardan la porra
-        if ((stars > 1 || (this.combat.gun && this.combat.ready)) && p.foe.arm === ARMS.porra) p.foe.arm = ARMS[this.pick(Math.max(2, stars))];
-        seen ||= p.foe.lost < 0.5;
+        if ((stars > 2 || this.combat.deadly) && p.foe.arm === ARMS.porra) p.foe.arm = ARMS[this.pick(Math.max(3, stars))];
+        seen ||= p.down <= 0 && p.foe.eyes;
       }
       // aunque lo pierdan de vista, unos segundos saben por la radio por dónde va
-      if (seen || !this.met || this.hidden < 5) { this.met ||= seen; if (seen) this.hidden = 0; this.known = { x: t.x, z: t.z }; this.hunt = this.known; }
+      if (seen || !this.met || this.hidden < 3) { this.met ||= seen; if (seen) this.hidden = 0; this.known = { x: t.x, z: t.z }; this.hunt = this.known; }
     }
     this.hidden += dt * (this.met ? 1 : 0.35);
-    if (this.hidden > 9 + stars * 1.5) { this.heat = stars > 1 ? (STARS[stars - 2] + STARS[stars - 1]) / 2 : 0; this.hidden = 3; }
+    // el tiempo justo fuera de los conos y se ha librado del todo
+    if (this.hidden > ESCAPE[stars]) { this.heat = this.hidden = 0; return; }
     // sin pistas, se busca cada vez más lejos de donde se le vio
     if ((this.stale -= dt) <= 0) {
       this.stale = (this.met && this.hidden > 5) ? 6 : 0.7;
@@ -261,7 +275,15 @@ export class Police {
   }
 
   /** Coches y agentes que lo persiguen, para el radar. */
-  marks() { if (!this.stars) return []; return [...this.traffic.drivers.filter((d) => d.cop).map((d) => d.car), ...this.agents()]; }
+  marks(): Mark[] {
+    if (!this.stars) return [];
+    const { player } = this.combat, mark = (o: { x: number; y: number; z: number }, a: number, eye: Eye, tall: number, sees: boolean, blind = false): Mark => ({ x: o.x, z: o.z, sees, cone: blind || Math.hypot(o.x - player.x, o.z - player.z) > 210 ? [] : this.outline(o, a, eye, tall) });
+    return [...this.traffic.drivers.filter((d) => d.cop).map((d) => mark(d.car, d.car.heading, IN_CAR, 1.2, d.cop!.eyes)), ...this.agents().map((p) => mark(p, p.a, ON_FOOT, 1.5, !!p.foe?.eyes, p.down > 0))];
+  }
+  private outline(o: { x: number; y: number; z: number }, a: number, { range, half }: Eye, tall: number) {
+    const N = 10, y = o.y + tall;
+    return Array.from({ length: N + 1 }, (_, i) => { const t = a - half + (2 * half * i) / N, dx = -Math.sin(t) * range, dz = -Math.cos(t) * range, k = this.world.walls.shot(o.x, y, o.z, o.x + dx, y, o.z + dz); return { x: o.x + dx * k, z: o.z + dz * k }; });
+  }
   sirens() { return this.traffic.cars.filter((c) => c.siren && c.driver); }
 
   draw() {

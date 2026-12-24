@@ -1,4 +1,4 @@
-import { WEAPONS } from "../actors/weapons";
+import { drivable, WEAPONS } from "../actors/weapons";
 
 const NS = "http://www.w3.org/2000/svg", R0 = 92, R1 = 208, STEP = (Math.PI * 2) / WEAPONS.length;
 const el = <K extends keyof SVGElementTagNameMap>(tag: K, at: Record<string, string | number>, into: Element) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, String(at[k])); into.append(e); return e; };
@@ -32,8 +32,8 @@ export class Wheel {
 
   draw(mags: number[], driving: boolean) {
     const w = WEAPONS[this.choice];
-    this.slices.forEach((g, i) => { g.classList.toggle("on", i === this.choice); g.classList.toggle("off", driving && WEAPONS[i].grip !== "one"); });
+    this.slices.forEach((g, i) => { g.classList.toggle("on", i === this.choice); g.classList.toggle("off", driving && !drivable(WEAPONS[i])); });
     this.root.querySelector("b")!.textContent = w.name;
-    this.root.querySelector("span")!.textContent = driving && w.grip !== "one" ? "A pie" : w.mag ? `${mags[this.choice]} / ${w.mag}` : "";
+    this.root.querySelector("span")!.textContent = driving && !drivable(w) ? "A pie" : w.mag ? `${mags[this.choice]} / ${w.mag}` : "";
   }
 }

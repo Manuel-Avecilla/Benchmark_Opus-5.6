@@ -180,8 +180,9 @@ const result = await page.evaluate(() => {
   const frozen = (p, f) => { const { x, z } = p; f(() => { p.x = x; p.z = z; }); };
   out.guns = {};
   for (const id of W) {
+    if (id === "electrica") continue; // no mata: la comprueba la otra prueba
     field(id);
-    const near = ["punos", "bate"].includes(id), dist = near ? -1.1 : id === "granada" ? -15 : -9, p = person(0, dist);
+    const near = ["punos", "bate", "porra"].includes(id), dist = near ? -1.1 : id === "granada" ? -15 : -9, p = person(0, dist);
     g.pitch = near || id === "granada" ? 0 : 0.03; for (let i = 0; i < 20; i++) g.follow(0.05);
     frozen(p, (back) => { for (let i = 0; i < 24 && !p.dead; i++) { back(); hold("Mouse0", 0.1); back(); g.simulate(0.3); } });
     out.guns[id] = p.dead > 0;
@@ -204,7 +205,7 @@ const result = await page.evaluate(() => {
   { const order = [], { draw, resize } = g; g.draw = () => { order.push("d"); draw.call(g); }; g.resize = () => { order.push("r"); resize.call(g); }; g.frame = 40; g.adaptTimer = 9; g.tick(0.016); g.draw = draw; g.resize = resize; g.frame = 16; out.flicker = order.join(""); }
   // rueda con Tab
   g.running = true; c.index = 0; key("Tab", 1); g.tick(0.016); const opened = !document.getElementById("wheel").hidden; g.input.dx = 0; g.input.dy = 80; g.tick(0.016); key("Tab", 0); g.tick(0.016); g.running = false;
-  out.wheel = opened && document.getElementById("wheel").hidden && W[c.index] === "escopeta"; c.index = 0;
+  out.wheel = opened && document.getElementById("wheel").hidden && W[c.index] === "fusil"; c.index = 0;
   }
   delete g.traffic.update; delete g.traffic.populate; out.restored = g.traffic.update === free;
   // tráfico: casi todos los coches deben seguir en marcha tras un minuto
@@ -264,7 +265,7 @@ const checks = {
   "sube al coche": result.entered, "acelera": result.topSpeed > 8, "no sale del mapa": result.escaped === 0, "baja del coche": result.exited,
   "hay bicicletas": result.bikes > 0, "la bicicleta pedalea": result.easy > 4 && result.hard > result.easy + 1 && result.hard < 11,
   "todos los vehículos se conducen": Object.keys(result.fleet).length === 19 && result.restored && Object.values(result.fleet).every((v) => v.in && v.out && v.top > Math.min(3, v.limit * 0.2) && v.turn > 0.1 && v.stop < 1),
-  "todas las armas abaten": Object.keys(result.guns).length === 8 && Object.values(result.guns).every(Boolean), "los vehículos arden y explotan": result.blast.lit && result.blast.wreck && result.blast.beside > 0.1 && result.blast.far === 0 && result.blast.closed,
+  "todas las armas abaten": Object.keys(result.guns).length === 9 && Object.values(result.guns).every(Boolean), "los vehículos arden y explotan": result.blast.lit && result.blast.wreck && result.blast.beside > 0.1 && result.blast.far === 0 && result.blast.closed,
   "los muros cubren": result.cover.low < 0.7 && result.cover.high === 1, "conductor abatido": result.slumped, "sale despedido y se levanta": result.flung, "rueda de armas": result.wheel, "sin parpadeo al ajustar la resolución": result.flicker === "rd", "sin niños en la calle": result.adults,
   "letra propia, iconos y sin emojis": result.ui.fonts && !result.ui.emoji && result.ui.icons === 0,
   "abolla el lado golpeado": result.dents.every((d) => d > 0.2), "sale humo": result.puffs > 2,

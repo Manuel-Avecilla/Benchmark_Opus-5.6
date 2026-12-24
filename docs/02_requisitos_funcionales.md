@@ -16,6 +16,7 @@ Prioridad: **I** imprescindible; **R** recortable si peligra el mapa o el rendim
 | RF-10 | Daño visual en coches | R |
 | RF-10b | Salud del jugador, muerte con pantalla de «Eliminado» y vuelta junto a un centro de salud | I |
 | RF-10c | Policía con búsqueda de una a cinco estrellas | I |
+| RF-10e | Conos de visión de la policía, detención con pantalla de «Detenido» y aturdimiento | I |
 | RF-10d | Algunos peatones se defienden de los golpes | R |
 | RF-11 | Menú inicial con un único comienzo: la entrada de Montequinto, junto al cartel (antes, tres o cuatro puntos) | I |
 | RF-11b | Intro de carga: negro, música y láminas en movimiento, sin fin hasta que carga el juego y con un mínimo de 30 s | I |

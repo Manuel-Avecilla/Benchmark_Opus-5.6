@@ -7,7 +7,7 @@ export type Grip = "fist" | "melee" | "one" | "two" | "shoulder" | "throw";
 export interface Weapon {
   id: string; name: string; grip: Grip;
   /** Daño por impacto; una persona aguanta 100. */ damage: number; /** Segundos entre disparos o golpes. */ rate: number; range: number;
-  auto?: boolean; pellets?: number; /** Dispersión en radianes. */ spread?: number; mag?: number; reload?: number;
+  /** Segundos que deja aturdido. */ stun?: number; auto?: boolean; pellets?: number; /** Dispersión en radianes. */ spread?: number; mag?: number; reload?: number;
   /** Boca del cañón respecto a la empuñadura: altura y avance. */ muzzle?: [number, number];
 }
 
@@ -21,9 +21,13 @@ export const WEAPONS: Weapon[] = [
   { id: "fusil", name: "Fusil", grip: "two", damage: 36, rate: 0.105, range: 180, auto: true, spread: 0.011, mag: 30, reload: 1.7, muzzle: [0.06, 0.62] },
   { id: "lanzacohetes", name: "Lanzacohetes", grip: "shoulder", damage: 0, rate: 0.6, range: 200, mag: 1, reload: 1.7, muzzle: [0.14, 0.7] },
   { id: "granada", name: "Granada", grip: "throw", damage: 0, rate: 0.9, range: 60 },
+  { id: "electrica", name: "Pistola eléctrica", grip: "one", damage: 4, rate: 0.5, range: 9, spread: 0.006, mag: 1, reload: 1.8, muzzle: [0.07, 0.16], stun: 4.5 },
+  { id: "porra", name: "Porra", grip: "melee", damage: 24, rate: 0.52, range: 1.75, stun: 2.4 },
 ];
+/** Se puede usar al volante. */
+export const drivable = (w: Weapon) => w.grip === "one" && !w.stun;
 
-const STEEL: Finish = [0x2c2f33, 0, 0.45], DARK: Finish = [0x17181a, 0, 0.15], WOOD: Finish = [0x7a4a26, 0, 0.3], ASH: Finish = [0xc99a5e, 0, 0.35], OLIVE: Finish = [0x4d5636, 0, 0.12], BRASS: Finish = [0xb8862e, 0, 0.6];
+const STEEL: Finish = [0x2c2f33, 0, 0.45], DARK: Finish = [0x17181a, 0, 0.15], WOOD: Finish = [0x7a4a26, 0, 0.3], ASH: Finish = [0xc99a5e, 0, 0.35], OLIVE: Finish = [0x4d5636, 0, 0.12], BRASS: Finish = [0xb8862e, 0, 0.6], YELLOW: Finish = [0xe8b81c, 0, 0.35];
 
 /** Giro del arma en la mano: cabeceo, y desvío respecto al rumbo de quien la lleva. */
 export function weaponTilt(grip: Grip, h: Hold, forearm: number) {
@@ -40,6 +44,8 @@ export function weaponModel(id: string): THREE.BufferGeometry | null {
     s.tube([0, 0, 0.1], [0, 0, -0.42], 0.017, DARK, 8); s.blob(0.02, 0.02, 0.014, 0, 0, -0.42, DARK);
   } else if (id === "pistola") {
     s.box(0.03, 0.045, 0.2, 0, 0.075, -0.09, STEEL); s.box(0.028, 0.025, 0.17, 0, 0.042, -0.085, DARK); s.box(0.03, 0.12, 0.05, 0, -0.01, 0.0, DARK, 0.22); s.box(0.008, 0.008, 0.05, 0, 0.012, -0.055, DARK); s.box(0.006, 0.012, 0.01, 0, 0.102, -0.18, DARK); s.disc(0.009, 0, 0.078, -0.192, DARK, "z", -1);
+  } else if (id === "electrica") {
+    s.box(0.036, 0.055, 0.16, 0, 0.07, -0.07, YELLOW); s.box(0.042, 0.06, 0.045, 0, 0.07, -0.165, DARK); s.box(0.032, 0.12, 0.05, 0, -0.01, 0.0, DARK, 0.22); s.box(0.008, 0.008, 0.05, 0, 0.012, -0.055, DARK); s.box(0.038, 0.012, 0.08, 0, 0.075, -0.06, DARK); for (const y of [0.056, 0.084]) s.disc(0.007, 0, y, -0.189, BRASS, "z", -1);
   } else if (id === "subfusil") {
     s.box(0.045, 0.07, 0.27, 0, 0.07, -0.1, STEEL); s.box(0.034, 0.12, 0.045, 0, -0.01, 0, DARK, 0.15); s.box(0.026, 0.2, 0.034, 0, -0.03, -0.1, STEEL, -0.06); s.tube([0, 0.075, -0.23], [0, 0.075, -0.31], 0.012, DARK, 8); s.box(0.01, 0.02, 0.012, 0, 0.115, -0.21, DARK); s.box(0.012, 0.012, 0.2, 0, 0.09, 0.12, DARK); s.box(0.014, 0.08, 0.014, 0, 0.06, 0.22, DARK);
   } else if (id === "escopeta") {

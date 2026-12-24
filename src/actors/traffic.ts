@@ -5,7 +5,7 @@ import type { World } from "../world/world";
 import { Parked, type Slot } from "./parked";
 import { Dogs } from "./dogs";
 import { copLook, type Foe } from "./foes";
-import { cadence, flinch, glance, type Hold, type Humans, type Look, type Pose, randomLook } from "./humans";
+import { cadence, flinch, glance, type Hold, type Humans, type Look, type Pose, randomLook, shock } from "./humans";
 import { atKerb, LARGE, onRoad, PATROL, SPECS } from "./specs";
 import { crash, type Vehicle, Vehicle as Car } from "./vehicle";
 
@@ -15,7 +15,7 @@ const WIDE = /^(primary|secondary|tertiary)$/;
 const NO_PARKING = /motorway|trunk|primary|secondary|tertiary|_link/;
 
 export interface Driver { /** Solo las patrullas. */ cop?: ReturnType<typeof patrolState>; honk?: number; car: Vehicle; e: Street; dir: number; s: number; stuck: number; route: () => number; /** Segundos que le quedan de huida. */ fear: number }
-export interface Person { hp: number; /** Segundos desde que cayó abatido. */ dead: number; vy: number; /** Huida: segundos que quedan y de dónde. */ fear: number; fx: number; fz: number; x: number; z: number; y: number; a: number; e: Street; dir: number; side: number; s: number; look: Look; phase: number; v: number; down: number; /** Velocidad y caída que se ven, suavizadas. */ go: number; low: number; vx: number; vz: number; /** Banco en el que está sentada. */ seat?: number; /** Semilla de su perro. */ dog?: number; /** Se enfrenta al jugador. */ foe?: Foe; /** Segundos parado mirando alrededor. */ pause?: number; /** Va hablando por teléfono. */ phone?: boolean }
+export interface Person { hp: number; /** Segundos de descarga que le quedan. */ volt?: number; /** Segundos desde que cayó abatido. */ dead: number; vy: number; /** Huida: segundos que quedan y de dónde. */ fear: number; fx: number; fz: number; x: number; z: number; y: number; a: number; e: Street; dir: number; side: number; s: number; look: Look; phase: number; v: number; down: number; /** Velocidad y caída que se ven, suavizadas. */ go: number; low: number; vx: number; vz: number; /** Banco en el que está sentada. */ seat?: number; /** Semilla de su perro. */ dog?: number; /** Se enfrenta al jugador. */ foe?: Foe; /** Segundos parado mirando alrededor. */ pause?: number; /** Va hablando por teléfono. */ phone?: boolean }
 const CALL: Hold = { grip: "phone", aim: 0, pitch: 0, kick: 0, swing: 0, reload: 0 };
 
 /** Vida en la calle: coches aparcados, tráfico y peatones, solo alrededor del jugador. */
@@ -95,6 +95,9 @@ export class Traffic {
     if (p.dead || vy > 0.5 || damage > 40) { p.vx = vx; p.vz = vz; p.vy = vy; p.down = Math.max(p.down, 2.2); }
     else p.go *= 0.3;
   }
+
+  /** Lo deja en el suelo un rato, vivo. */
+  stun(p: Person, seconds: number, volts: boolean) { if (p.dead) return; p.down = Math.max(p.down, seconds); if (volts) { p.volt = seconds; shock(p.look, seconds); } }
 
   /** Quien oye disparos o explosiones corre en dirección contraria; quien conduce, acelera. */
   scare(x: number, z: number, r: number) {
@@ -375,6 +378,6 @@ export class Traffic {
 }
 
 /** Patrulla: marcha atrás, atasco e intentos, si lo ve y si puede ir derecha, y esperas. */
-export const patrolState = () => ({ back: 0, jam: 0, tries: 0, see: false, direct: false, check: 0, halt: 0, wait: 0 });
+export const patrolState = () => ({ back: 0, jam: 0, tries: 0, see: false, eyes: false, direct: false, check: 0, halt: 0, wait: 0 });
 /** Fuera de la vista del jugador, dado lo que lo separa de él y hacia dónde mira. */
 export function unseen(dx: number, dz: number, look: { x: number; z: number }) { const d = Math.hypot(dx, dz); return d > 120 || (d > 45 && (dx * look.x + dz * look.z) / d < 0.2); }
