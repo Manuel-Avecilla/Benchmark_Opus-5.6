@@ -177,6 +177,7 @@ export class VehicleRenderer {
     }
     this.wheels = add(wheelGeometry(), plain(), MAX * 4);
     this.wheels.castShadow = false; // la chapa ya da la sombra
+    for (const s of this.sets.values()) s.trim.castShadow = false;
     this.spoked = add(spokedWheelGeometry(), plain(), MAX * 2);
   }
 

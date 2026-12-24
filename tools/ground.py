@@ -5,24 +5,32 @@ from PIL import Image, ImageDraw
 from shapely.geometry import box
 
 import landmarks
+import parking
 import street
 from config import E0, E1, N0, N1, OX, OZ
 
 SECTOR = 200
 BASE, ASPHALT, SIDEWALK, GRASS, PLAZA, PITCH, WATER, TRACK, CYCLE, RAIL, PAINT, KERB = range(12)
+WALK = 1.7  # acera mínima ante una fachada
 RAISE = 0.12  # todo lo que no es calzada queda un bordillo por encima
 
 
-def surfaces(osm, roads, paths, rails, items):
+def surfaces(osm, roads, paths, rails, items, bands):
     """Polígonos por clase, de mayor a menor prioridad y mutuamente excluyentes."""
     u = shapely.unary_union
     lane = [r["line"].buffer(r["w"] / 2, cap_style="round", quad_segs=4) for r in roads]
-    parking = [g for g, t in osm.areas(lambda t: t.get("amenity") == "parking" and t.get("parking") not in ("underground", "multi-storey") and "building" not in t)]
-    asphalt = u(lane + parking)
+    lots = parking.lots(osm, True) + parking.strips(roads, bands)
+    asphalt = u(lane + lots)
     # se rellenan las rendijas entre calzadas casi pegadas
     asphalt = asphalt.buffer(0.8, quad_segs=2).buffer(-0.8, quad_segs=2)
-    urban = [r["line"].buffer(r["w"] / 2 + (1.8 if r["w"] < 6 else 2.4), quad_segs=4) for r in roads
-             if r["cls"] not in ("motorway", "motorway_link", "trunk", "primary", "service")]
+    # ante una fachada siempre queda acera: el asfalto solo pasa de ahí por el carril imprescindible
+    walls = u([b["geom"] for b in items]).buffer(WALK, join_style="mitre")
+    core = u([r["line"].buffer(min(r["w"] / 2, 1.7 if r["oneway"] else 2.5), cap_style="flat") for r in roads])
+    asphalt = asphalt.difference(walls.difference(core)).buffer(-0.7, quad_segs=2).buffer(0.7, quad_segs=2).simplify(0.12)
+    urban = [r["line"].buffer(r["w"] / 2 + (1.5 if r["cls"] == "service" else 1.8 if r["w"] < 6 else 2.4), quad_segs=4) for r in roads
+             if not r["cls"].startswith("motorway") and not r["aisle"]]
+    urban += [g.buffer(1.8, join_style="mitre") for g in lots + parking.lots(osm, False)]
+    field = u(parking.lots(osm, False))
 
     def ways(*cls):
         return u([p["line"].buffer(p["w"] / 2, quad_segs=3) for p in paths if p["cls"] in cls and not p["area"]])
@@ -38,10 +46,10 @@ def surfaces(osm, roads, paths, rails, items):
         (RAIL, u([r.buffer(1.7) for r in rails]) if rails else shapely.Polygon()),
         (WATER, area(lambda t: t.get("leisure") == "swimming_pool" or t.get("natural") == "water")),
         (CYCLE, ways("cycleway")),
-        (SIDEWALK, u(urban)),
+        (SIDEWALK, u(urban).difference(field).simplify(0.15)),
         (PITCH, area(lambda t: t.get("leisure") == "pitch")),
         (PLAZA, u([plaza, ways("footway", "pedestrian", "steps")])),
-        (TRACK, u([ways("track", "path"), dirt])),
+        (TRACK, u([ways("track", "path"), dirt, *parking.lots(osm, False)])),
         (GRASS, area(lambda t: t.get("leisure") in ("park", "garden", "golf_course") or t.get("landuse") == "grass" or t.get("natural") in ("grassland", "scrub")).union(lawn)),
     ]
     used, out = shapely.Polygon(), {}
@@ -53,7 +61,7 @@ def surfaces(osm, roads, paths, rails, items):
     garden = street.pool_gardens(osm, items).difference(shapely.union_all([out[c] for c in (ASPHALT, RAIL, CYCLE, SIDEWALK, PITCH, PLAZA, TRACK)] + [solid]))
     lawn = garden.difference(used)
     out[GRASS] = u([out[GRASS], lawn])
-    out[SIDEWALK] = u([out[SIDEWALK], street.frontage(u([out[ASPHALT], out[SIDEWALK]]), items).difference(u([used, lawn]))])
+    out[SIDEWALK] = u([out[SIDEWALK], street.frontage(u([out[ASPHALT], out[SIDEWALK]]), items).simplify(0.2).difference(u([used, lawn]))])
     return out, garden
 
 

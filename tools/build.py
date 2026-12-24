@@ -18,6 +18,7 @@ import street
 import ground as gd
 import nature
 import ortho
+import parking
 import roads as rd
 from config import E0, E1, N0, N1, OUT, OX, OZ, PLAYABLE
 from sources import Mesh10, Osm, Terrain, overrides, overture_buildings, overture_places
@@ -45,7 +46,7 @@ def trees_job():
 
 def street_job():
     s = STATE
-    return street.build(s["osm"], s["classes"], s["items"], s["playable"], s["pools"])
+    return street.build(s["osm"], s["classes"], s["items"], s["playable"], s["pools"], s["rails"], s["road"])
 
 
 def sector_job(key):
@@ -134,14 +135,16 @@ def main():
     sites.apply(items)
     street.styles(items)
     road, paths, rails, passages = rd.collect(osm, [b["geom"] for b in items])
-    classes, pools = gd.surfaces(osm, road, paths, rails, items)
+    bands = parking.bays(osm, road, items, image)
+    classes, pools = gd.surfaces(osm, road, paths, rails, items, bands)
+    slots = parking.stalls(osm, road, bands, classes[gd.ASPHALT], items)
     raster = gd.class_raster(classes)
     roof = Image.new("1", (E1 - E0, N1 - N0))
     d = ImageDraw.Draw(roof)
     for b in items:
         d.polygon([(e - E0, N1 - n) for e, n in b["geom"].exterior.coords], fill=1)
     # tres trabajos independientes a la vez
-    STATE.update(items=items, aerial=aerial, passages=passages, playable=playable, image=image, raster=raster, roof=np.asarray(roof), osm=osm, classes=classes, terrain=terrain, pools=pools)
+    STATE.update(items=items, aerial=aerial, passages=passages, playable=playable, image=image, raster=raster, roof=np.asarray(roof), osm=osm, classes=classes, terrain=terrain, pools=pools, rails=rails, road=road)
     with ProcessPoolExecutor(3) as pool:
         jobs = [pool.submit(job) for job in (pieces_job, trees_job, street_job)]
         pieces, (te, tn, tr), (fences, extras) = (j.result() for j in jobs)
@@ -155,12 +158,13 @@ def main():
     keep = ~shapely.contains_xy(clear, te, tn)
     te, tn, tr, species = (a[keep] for a in (te, tn, tr, species))
 
+    cars = parking.cars(slots, np.column_stack([te, tn]), playable, [shapely.LineString([(x / 10 + OX, OZ - z / 10) for x, z in zip(f[::2], f[1::2])]) for _, f in fences])
     by_sector = {}
     for p in pieces:
         x, z = p["r"][0][0] / 10 + OX - E0, p["r"][0][1] / 10 + N1 - OZ
         by_sector.setdefault((int(x // gd.SECTOR), int(z // gd.SECTOR)), []).append(p)
     STATE.update(classes=classes, terrain=terrain, tint=nature.ground_tint(image), pitches=gd.pitch_colors(osm, image), by_sector=by_sector,
-                 paint=rd.markings(road, osm, classes[gd.ASPHALT]), road_tree=shapely.STRtree([r["line"] for r in road]))
+                 paint=rd.markings(road, osm) + parking.lines(slots), road_tree=shapely.STRtree([r["line"] for r in road]))
     keys = [(i, j) for i in range((E1 - E0) // gd.SECTOR) for j in range((N1 - N0) // gd.SECTOR)]
     with ProcessPoolExecutor() as pool:  # fork: los procesos heredan STATE
         sectors = list(pool.map(sector_job, keys, chunksize=4))
@@ -179,6 +183,7 @@ def main():
     save("terrain.bin", np.round(terrain.h * 100).astype("<u2").tobytes())
     save("classes.bin", raster.tobytes())
     save("trees.bin", np.column_stack([np.round((te - OX) * 10), np.round((OZ - tn) * 10), species * 1000 + np.round(tr * 10)]).astype("<i2").tobytes())
+    save("cars.bin", cars.tobytes())
     save("world.bin", {
         "origin": [OX, OZ], "west": E0 - OX, "north": OZ - N1, "size": [E1 - E0, N1 - N0], "cell": terrain.CELL, "sector": gd.SECTOR,
         "fences": fences, "extras": extras, "landmarks": special, "decks": decks.build(osm, road, terrain) + foot, "rails": rails, "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
@@ -192,7 +197,7 @@ def main():
         "edificios_fuente": len(items), "edificios_en_limite": len(inside), "piezas": len(pieces),
         "alturas_estimadas": sum(b["est"] for b in inside), "superficie_con_altura_estimada_pct": round(100 * est / area, 1),
         "vias": len(road), "km_vias": round(sum(r["line"].length for r in road) / 1000, 1), "tramos_grafo": len(edges),
-        "arboles": len(te), "triangulos_suelo": sum(s[2] for s in sectors),
+        "arboles": len(te), "plazas": len(slots), "coches_aparcados": len(cars), "km_bateria": round(sum(b[3] - b[2] for b in bands) / 1000, 1), "triangulos_suelo": sum(s[2] for s in sectors),
         "relieve_m": [float(terrain.h.min()), float(terrain.h.max())], "pasajes": len(passages),
         "MB": round(sum(f.stat().st_size for f in OUT.iterdir()) / 1e6, 2),
     }

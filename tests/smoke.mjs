@@ -128,6 +128,15 @@ const result = await page.evaluate(() => {
     out.fences++;
     if ((g.player.x - mx) * nx + (g.player.z - mz) * nz < 0 && Math.abs((g.player.x - mx) * dx + (g.player.z - mz) * dz) / l < l / 20) out.leaks++;
   });
+  // aparcamientos: llenos; al acercarse, los coches son de verdad y se conducen; al alejarse, vuelven a su plaza
+  const lot = g.traffic.parked, crowd = (s) => lot.near(s.x, s.z, 12).length, home = lot.near(-330, -410, 25).sort((a, b) => crowd(b) - crowd(a))[0];
+  out.parkedCars = lot.count;
+  start(home.x, home.z); g.player.place(home.x + Math.cos(home.a) * 1.25, home.z - Math.sin(home.a) * 1.25, 0, g.world); g.simulate(0.5);
+  const by = lot.near(g.player.x, g.player.z, 14);
+  out.woken = by.length; out.dormant = by.filter((s) => !lot.taken.has(s.id)).length;
+  out.inPlace = Math.max(...g.traffic.cars.filter((c) => lot.near(c.x, c.z, 0.2).length).map((c) => c.speed));
+  g.player.place(home.x + 120, home.z - 160, 0, g.world); g.simulate(1);
+  out.asleep = !lot.taken.has(home.id);
   // tráfico: casi todos los coches deben seguir en marcha tras un minuto
   start(-60, -340); const t0 = performance.now(); g.simulate(60);
   out.msPerStep = (performance.now() - t0) / 3600;
@@ -144,6 +153,7 @@ const checks = {
   "sube al coche": result.entered, "acelera": result.topSpeed > 8, "no sale del mapa": result.escaped === 0, "baja del coche": result.exited,
   "hay bicicletas": result.bikes > 0, "la bicicleta pedalea": result.easy > 4 && result.hard > result.easy + 1 && result.hard < 11,
   "abolla el lado golpeado": result.dents.every((d) => d > 0.2), "sale humo": result.puffs > 2,
+  "aparcamientos llenos": result.parkedCars > 3000 && result.woken > 15 && result.dormant === 0 && result.inPlace < 0.1 && result.asleep,
   "las vallas frenan": result.fences > 50 && result.leaks === 0,
   "se cruza por encima": result.levels.length === 3 && result.levels.every((l) => l.over > 0.95 && l.gap > 2.5),
   "se cruza la pasarela": result.footbridge.every((f) => f.reached === 1 && f.top > 4.5 && f.end < 0.3),

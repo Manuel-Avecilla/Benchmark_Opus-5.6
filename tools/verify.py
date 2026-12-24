@@ -6,7 +6,7 @@ import sys
 import numpy as np
 import shapely
 from scipy.ndimage import gaussian_filter, sobel
-from shapely.geometry import Point, Polygon
+from shapely.geometry import LineString, Point, Polygon
 
 import ortho
 from config import E0, E1, N0, N1, OUT, OX, OZ, PLAYABLE
@@ -15,6 +15,7 @@ import looks
 import sites
 from looks import DATA as LOOKS
 from roads import DRIVE
+from ground import ASPHALT, CYCLE, PLAZA, SIDEWALK
 
 
 def load(name):
@@ -34,6 +35,34 @@ def edge_offset(items, image):
             scores[(de, dn)] = grad[r[ok], c[ok]].mean()
     best = max(scores, key=scores.get)
     return [float(v) for v in best], round(float(scores[best] / np.mean(list(scores.values()))), 2)
+
+
+def kerbside(world, solid, playable):
+    """Recorre los dos lados de cada calle: qué hay al acabar el asfalto y cuánto falta hasta la fachada."""
+    grid = np.frombuffer(gzip.decompress((OUT / "classes.bin").read_bytes()), np.uint8).reshape(N1 - N0, E1 - E0)
+    at = lambda q: grid[(N1 - q[:, 1]).astype(int).clip(0, N1 - N0 - 1), (q[:, 0] - E0).astype(int).clip(0, E1 - E0 - 1)]
+    pts, dirs = [], []
+    for e in world["edges"]:
+        if e["c"].startswith("motorway") or e["c"] == "service" or e["u"]:
+            continue
+        p = np.array(e["p"], float).reshape(-1, 2) / 10
+        line = LineString(np.column_stack([p[:, 0] + OX, OZ - p[:, 1]]))
+        for s in np.arange(8, line.length - 8, 8):
+            a, b = (np.array(line.interpolate(s + k).coords[0]) for k in (-0.5, 0.5))
+            if playable.contains(Point(a)):
+                d = (b - a) / max(np.hypot(*(b - a)), 1e-6)
+                pts += [a, a]
+                dirs += [(d[1], -d[0]), (-d[1], d[0])]
+    pts, dirs = np.array(pts), np.array(dirs)
+    first, found = np.zeros(len(pts), int), np.zeros(len(pts), bool)
+    edge = pts.copy()
+    for r in np.arange(1, 30, 0.5):
+        cls = at(pts + dirs * r)
+        new = ~found & (cls != ASPHALT)
+        first[new], edge[new] = cls[new], (pts + dirs * r)[new]
+        found |= new
+    gap = shapely.distance(shapely.points(edge[found]), solid)
+    return float(np.isin(first[found], (SIDEWALK, PLAZA, CYCLE)).mean()), float((gap < 1).mean())
 
 
 def main():
@@ -93,7 +122,20 @@ def main():
     print("sin cubrir:", lost[:10])
     print("promociones mal aplicadas:", wrong)
     print("edificios singulares:", len(sites.DATA["sites"]), "con", len(ground + aerial), "piezas; mal aplicadas:", faulty)
-    sys.exit(bool(missing) or bool(wrong) or bool(faulty) or len(lost) > 0.002 * len(items))
+    solid = shapely.unary_union([g for g, p in zip(geoms, pieces) if "b" not in p])
+    walk, tight = kerbside(world, solid, playable)
+    print(f"bordes de calle con acera: {walk:.1%}; con la fachada a menos de 1 m del asfalto: {tight:.1%}")
+    # ningún muro cruza una calle ni un camino, y ningún coche aparcado pisa un edificio o el eje de una calle
+    utm = lambda p: LineString([(x / 10 + OX, OZ - z / 10) for x, z in zip(p[::2], p[1::2])])
+    axes = [utm(e["p"]) for e in world["edges"] if not e["u"]] + [g for refs, t in osm.ways.values() if t.get("highway") in ("footway", "pedestrian", "path", "steps", "cycleway")
+                                                    and t.get("tunnel") in (None, "no") and t.get("bridge") in (None, "no") and t.get("area") != "yes" and (g := osm.line(refs)) is not None]
+    walls = [utm(p) for _, p in world["fences"]]
+    crossed = len(np.unique(shapely.STRtree(walls).query(axes, predicate="intersects")[1]))
+    cars = np.frombuffer(gzip.decompress((OUT / "cars.bin").read_bytes()), "<i2").reshape(-1, 4)
+    spots = shapely.points(cars[:, 0] / 10 + OX, OZ - cars[:, 1] / 10)
+    bad = len(np.unique(np.r_[shapely.STRtree(spots).query(solid, predicate="dwithin", distance=0.8), shapely.STRtree(axes[:len(world["edges"])]).query(spots, predicate="dwithin", distance=1.5)[0]]))
+    print(f"muros que cortan un paso: {crossed} de {len(walls)}; coches aparcados mal puestos: {bad} de {len(cars)}")
+    sys.exit(walk < 0.9 or tight > 0.05 or crossed > 0 or bad > 0 or bool(missing) or bool(wrong) or bool(faulty) or len(lost) > 0.002 * len(items))
 
 
 if __name__ == "__main__":

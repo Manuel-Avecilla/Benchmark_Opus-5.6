@@ -89,14 +89,27 @@ Trazados a mano sobre la ortofoto: casetones, terrazas de dos colores, fuente y 
 | Elemento | Origen | Cantidad |
 |---|---|---|
 | Vallas de pistas, colegios, deportivos y juegos | Perímetro real de OSM; tipo de valla supuesto | Pistas 5,4 km, juegos 0,7 km |
-| Muretes de chalé | Deducidos: borde de acera con casa aislada detrás. Contrastados con la ortofoto en dos zonas | 36,4 km |
+| Muretes delanteros | Deducidos: borde de acera con casa aislada detrás, o patio de adosado con menos de 4,5 m hasta la calzada | 42,8 km |
+| Tapias entre vecinos y en solares | Deducidas: por el punto medio entre casas. **No son los linderos reales** (Catastro no es accesible desde aquí) | 77 km |
+| Setos, malla del metro y quitamiedos de la A-376 | Su sitio sale de datos reales (piscinas, césped, vía, autovía); que exista en cada punto es supuesto | 13,9 km, 0,6 km y 7,4 km |
 | Cierre y césped de piscinas comunitarias | Piscina real de OSM; el jardín se supone a 8 m | 9,5 km, junto con los recintos |
 | Acera hasta la fachada en hileras y bloques | Deducida y contrastada con la ortofoto | — |
 | Tejados a cuatro aguas | Se ven en la ortofoto; pendiente supuesta | Chalés |
 | Fuentes, hidrantes, aparcabicis, juegos | OSM | 5, 10, 1 y 13 |
 | Especies de árbol, bancos, contenedores, plazas pintadas | **Inventados**, según el tipo de lugar | — |
 
-Una primera versión ponía muretes también ante las hileras de adosados. La ortofoto mostró que ahí hay acera y aparcamiento público, y se corrigió.
+Los muretes ante adosados se quitaron una vez porque la ortofoto mostraba acera pública en algunas hileras. Las capturas nuevas enseñan patios en otras. Se ponen solo donde el hueco es estrecho; en una muestra de 12 puntos sin ese límite, unos 8 coincidían con un muro visible. El filtro quita los fallos vistos, pero puede quedar alguno.
+
+### Aceras y aparcamientos
+![Aceras y aparcamientos](img/aceras_y_aparcamientos.jpg)
+
+| Qué | Cómo | Medida |
+|---|---|---|
+| Acera ante la fachada | El asfalto se retira a 1,7 m de cualquier edificio, salvo el carril imprescindible | Fachada a menos de 1 m del asfalto en el 1,2 % de los puntos |
+| Acera en avenidas, vías de servicio y recintos de aparcamiento | Antes no tenían | Acera en el 99,5 % de los bordes de calle (sin autovía ni vías de servicio) |
+| Aparcamiento en batería | Detectado en la ortofoto por la alternancia de coches; faltan tramos bajo árboles o en sombra | 14,3 km |
+| Plazas en recintos | Recinto real de OSM; filas supuestas, alineadas con sus viales | 11.521 plazas en total |
+| Coches | **Inventados**, 8 de cada 9 plazas dentro del límite | 5.266 |
 
 ### Aspecto de las promociones
 ![Promociones](img/promociones.jpg)

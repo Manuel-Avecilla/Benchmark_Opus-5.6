@@ -9,6 +9,9 @@ const KINDS = [
   { h: 2, solid: 0.6, thick: 0.2, span: 2 }, // reja de recinto
   { h: 1.7, solid: 0.95, thick: 0.22, span: 2 }, // murete de jardín
   { h: 0.9, solid: 0, thick: 0, span: 1.6 }, // valla de juegos
+  { h: 1.9, solid: 1.9, thick: 0.2, span: 3 }, // tapia encalada
+  { h: 1.3, solid: 1.3, thick: 0.7, span: 2 }, // seto
+  { h: 0.75, solid: 0, thick: 0, span: 2 }, // quitamiedos
 ];
 const S = 64, CHUNK = 200;
 
@@ -30,6 +33,9 @@ function texture() {
   bars(1, 6, 2, 2, ["#2b332f"]); rail(1, 4, 3, "#2b332f"); rail(1, 38, 2, "#2b332f"); masonry(1, 0.3, 205);
   bars(2, 7, 2, 2, ["#26231f"]); rail(2, 3, 3, "#26231f"); masonry(2, 0.56, 226);
   bars(3, 8, 5, 6, ["#c8452f", "#e0a92e", "#3b7fb5", "#5a9a4a"]); rail(3, 14, 5, "#b98a55"); rail(3, 48, 5, "#b98a55");
+  masonry(4, 1, 222); g.fillStyle = "rgba(120,104,84,0.35)"; for (let i = 0; i < 26; i++) g.fillRect(rnd() * S, 4 * S + 40 + rnd() * 24, 2 + rnd() * 5, 2);
+  for (let i = 0; i < S; i += 4) for (let x = 0; x < S; x += 4) { const v = 34 + rnd() * 38; g.fillStyle = `rgb(${v * 0.72 | 0},${v * 1.35 | 0},${v * 0.5 | 0})`; g.fillRect(x, 5 * S + i, 4, 4); }
+  bars(6, 32, 5, 20, ["#7d8386"]); rail(6, 3, 24, "#a9afb1"); rail(6, 9, 3, "#7b8184"); rail(6, 18, 3, "#7b8184");
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = THREE.RepeatWrapping;
@@ -49,7 +55,9 @@ export function fences(list: [number, number[]][], terrain: Terrain, walls: Wall
     for (let i = 0; i + 3 < p.length; i += 2) {
       const x0 = p[i] / 10, z0 = p[i + 1] / 10, dx = p[i + 2] / 10 - x0, dz = p[i + 3] / 10 - z0, len = Math.hypot(dx, dz);
       if (len < 0.05) continue;
-      walls.add(x0, z0, x0 + dx, z0 + dz, -999, 999);
+      const g0 = terrain.bare(x0, z0), g1 = terrain.bare(x0 + dx, z0 + dz);
+      // con tope de altura: la pasarela y los puentes cruzan por encima
+      walls.add(x0, z0, x0 + dx, z0 + dz, Math.min(g0, g1) - 2, Math.max(g0, g1) + 2);
       const n = Math.ceil(len / 8), nx = -dz / len, nz = dx / len;
       for (let s = 0; s < n; s++) {
         const ax = x0 + (dx * s) / n, az = z0 + (dz * s) / n, bx = x0 + (dx * (s + 1)) / n, bz = z0 + (dz * (s + 1)) / n;
@@ -66,7 +74,7 @@ export function fences(list: [number, number[]][], terrain: Terrain, walls: Wall
         };
         // en v, la fila 0 está arriba; medio píxel de margen para no mezclar filas
         const v = (h: number) => (rows - 1 - kind + Math.min(0.992, Math.max(0.008, h / k.h))) / rows;
-        quad(0, k.solid, k.h, v(k.solid), v(k.h), 1);
+        if (k.solid < k.h) quad(0, k.solid, k.h, v(k.solid), v(k.h), 1);
         if (k.solid) {
           quad(k.thick / 2, 0, k.solid, v(0), v(k.solid - 0.06), 1);
           quad(-k.thick / 2, 0, k.solid, v(0), v(k.solid - 0.06), -1);

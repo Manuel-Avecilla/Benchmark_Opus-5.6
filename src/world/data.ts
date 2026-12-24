@@ -33,7 +33,8 @@ export interface WorldInfo {
   rails: number[][];
   west: number; north: number; size: [number, number]; cell: number; sector: number; playable: [number, number][];
   nodes: [number, number][]; edges: Edge[]; props: [string, number, number, string][]; metro: [string, number, number, string][];
-  signs: Sign[]; sectors: [number, number, number][]; parks: [string, number, number][];
+  signs: Sign[]; /** Coches que llenan los aparcamientos: x, z (dm), rumbo (milésimas) y semilla. */
+  cars: Int16Array; sectors: [number, number, number][]; parks: [string, number, number][];
 }
 
 async function inflate(name: string): Promise<ArrayBuffer> {
@@ -109,7 +110,8 @@ export class Terrain {
 }
 
 export async function loadWorld() {
-  const [info, h, classes, trees] = await Promise.all([
-    json<WorldInfo>("world.bin"), inflate("terrain.bin"), inflate("classes.bin"), inflate("trees.bin")]);
+  const [info, h, classes, trees, cars] = await Promise.all([
+    json<WorldInfo>("world.bin"), inflate("terrain.bin"), inflate("classes.bin"), inflate("trees.bin"), inflate("cars.bin")]);
+  info.cars = new Int16Array(cars);
   return { info, terrain: new Terrain(new Uint16Array(h), new Uint8Array(classes), info), trees: new Int16Array(trees) };
 }

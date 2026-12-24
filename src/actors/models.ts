@@ -42,9 +42,38 @@ function tone(g: THREE.BufferGeometry, hex: number) {
   return flat;
 }
 
+/** Medidas y volúmenes principales de un turismo o una furgoneta. */
+function shell(kind: string) {
+  const s = SPECS[kind], L = s.length / 2, W = s.width;
+  const van = kind === "furgoneta", sport = kind === "deportivo", hatch = kind === "utilitario";
+  const sill = 0.24, belt = van ? 1.0 : sport ? 0.68 : 0.82, top = van ? 2.0 : sport ? 1.18 : 1.42;
+  const front = van ? -L + 0.5 : hatch ? -L + 0.85 : -L + 1.25, rear = van || hatch ? L - 0.08 : L - 0.75;
+  const rf = front + (van ? 0.45 : 0.62), rr = rear - (van ? 0.05 : hatch ? 0.35 : 0.5), rw = W - (van ? 0.2 : 0.42);
+  const nose = belt - (sport ? 0.14 : 0.08);
+  const at = (t: number, inset: number) => [W - 0.08 + (rw - W + 0.08) * t + inset, front + (rf - front) * t, rear + (rr - rear) * t, belt + (top - belt) * t];
+  const paint = [
+    frustum([W - 0.06, -L + 0.04, L - 0.04, sill], [W, -L, L, 0.52]),
+    frustum([W, -L, L, 0.52], [W - 0.08, -L + 0.1, L - 0.06, nose]),
+    frustum([W - 0.1, -L + 0.3, L - 0.1, nose - 0.01], [W - 0.12, front - 0.05, rear + 0.02, belt]),
+    frustum(at(0.86, 0.01), at(1, 0)),
+  ];
+  return { van, sport, W, L, belt, top, front, rear, rw, nose, at, paint };
+}
+
+/** Coche de relleno: los mismos volúmenes en una sola malla de unos 90 triángulos. La chapa es blanca y se tiñe por instancia. */
+export function parkedGeometry(kind: string) {
+  const { W, L, nose, at, paint } = shell(kind), s = SPECS[kind], face = (w: number, h: number, x: number, y: number, z: number, hex: number) => tone(new THREE.PlaneGeometry(w, h).rotateY(z < 0 ? Math.PI : 0).translate(x, y, z), hex);
+  const parts = [...paint.map((g) => tone(g, 0xffffff)), tone(frustum(at(0, -0.02), at(0.88, -0.02)), 0x2a363e)];
+  for (const x of [-1, 1]) {
+    parts.push(face(0.32, 0.14, x * (W / 2 - 0.24), nose - 0.13, -L - 0.01, 0xfff3cf), face(0.28, 0.15, x * (W / 2 - 0.2), nose - 0.13, L + 0.01, 0xb81c14));
+    for (const z of [-s.axle, s.axle]) parts.push(tone(new THREE.CircleGeometry(s.wheel + 0.03, 8).rotateY((x * Math.PI) / 2).translate(x * (W / 2 + 0.02), s.wheel, z), 0x1b1b1b));
+  }
+  return merge(parts);
+}
+
 /** Devuelve la chapa (se tiñe por vehículo) y el resto de piezas (color propio). */
 export function vehicleGeometry(kind: string): { paint: THREE.BufferGeometry; bent?: THREE.BufferGeometry; trim: THREE.BufferGeometry } {
-  const s = SPECS[kind], L = s.length / 2, W = s.width;
+  const s = SPECS[kind];
   if (s.pedal) {
     const f = -s.axle, r = s.axle, w = s.wheel;
     return {
@@ -59,18 +88,7 @@ export function vehicleGeometry(kind: string): { paint: THREE.BufferGeometry; be
       trim: merge([tone(box(0.24, 0.1, 0.75, 0, 0.8, 0.35), 0x191919), tone(box(0.22, 0.3, 0.5, 0, 0.42, 0), 0x55585a), tone(box(0.62, 0.04, 0.05, 0, 1.02, -0.45), 0x222222), tone(new THREE.CylinderGeometry(0.035, 0.035, 0.85, 5).rotateX(0.42).translate(0, 0.62, -s.axle + 0.17), 0x999999), tone(box(0.18, 0.16, 0.08, 0, 0.9, big ? -0.74 : -0.62), 0xfff2c4), tone(box(0.12, 0.08, 0.04, 0, 0.72, 0.84), 0xc02018), tone(new THREE.CylinderGeometry(0.05, 0.06, 0.6, 6).rotateX(Math.PI / 2).translate(0.17, 0.34, 0.5), 0x8c8c8c)]),
     };
   }
-  const van = kind === "furgoneta", sport = kind === "deportivo", hatch = kind === "utilitario";
-  const sill = 0.24, belt = van ? 1.0 : sport ? 0.68 : 0.82, top = van ? 2.0 : sport ? 1.18 : 1.42;
-  const front = van ? -L + 0.5 : hatch ? -L + 0.85 : -L + 1.25, rear = van || hatch ? L - 0.08 : L - 0.75;
-  const rf = front + (van ? 0.45 : 0.62), rr = rear - (van ? 0.05 : hatch ? 0.35 : 0.5), rw = W - (van ? 0.2 : 0.42);
-  const nose = belt - (sport ? 0.14 : 0.08);
-  const at = (t: number, inset: number) => [W - 0.08 + (rw - W + 0.08) * t + inset, front + (rf - front) * t, rear + (rr - rear) * t, belt + (top - belt) * t];
-  const paint = [
-    frustum([W - 0.06, -L + 0.04, L - 0.04, sill], [W, -L, L, 0.52]),
-    frustum([W, -L, L, 0.52], [W - 0.08, -L + 0.1, L - 0.06, nose]),
-    frustum([W - 0.1, -L + 0.3, L - 0.1, nose - 0.01], [W - 0.12, front - 0.05, rear + 0.02, belt]),
-    frustum(at(0.86, 0.01), at(1, 0)),
-  ];
+  const { van, sport, W, L, belt, top, front, rear, rw, nose, at, paint } = shell(kind);
   // montantes y paneles de la carrocería cerrada
   for (const t of van ? [0.42] : [0.52]) {
     const z = front + (rear - front) * t;

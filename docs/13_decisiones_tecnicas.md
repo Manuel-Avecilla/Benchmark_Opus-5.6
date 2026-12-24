@@ -43,3 +43,7 @@
 | D-039 | Edificios singulares como piezas en datos (`tools/sites.json`): cada una con altura, cubierta de perfil libre, fachada y, si hace falta, elevada sobre pilares | Un solo sistema cubre naves, bóvedas, marquesinas y cubiertas piramidales sin modelos a mano ni código por edificio | Tomada |
 | D-040 | Las piezas parten la huella de la fuente; solo se traza de nuevo donde la ortofoto demuestra que está mal | Conserva la fidelidad geométrica (D-003) | Tomada |
 | D-041 | Pasarela peatonal transitable, con barandillas calculadas sobre el contorno del conjunto | Es el paso real entre Condequinto y el metro | Tomada |
+| D-042 | La acera manda sobre el asfalto junto a las fachadas; la calzada solo conserva el carril imprescindible | Con un ancho fijo por tipo de vía, los edificios se comían la acera | Tomada |
+| D-043 | Bandas de aparcamiento en batería detectadas en la ortofoto (`tools/parking.py`) | Son muy visibles en el barrio y OSM apenas las recoge | Tomada |
+| D-044 | Los coches de relleno son decorado instanciado y pasan a ser vehículos reales a menos de 16 m del jugador | Miles de coches sin coste de física, y se pueden conducir | Tomada |
+| D-045 | Tapias entre parcelas por el punto medio entre casas | No hay parcelario accesible; se sustituirán si se consigue | Tomada |

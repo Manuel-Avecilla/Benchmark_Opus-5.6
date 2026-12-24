@@ -53,6 +53,7 @@ export class Game {
     this.map = new MapView(world, $("radar"), $("map"));
     world.onBuildings = (r) => this.map.addBuildings(r);
     this.traffic = new Traffic(world);
+    this.scene.add(this.traffic.parked.group);
     this.traffic.onHit = (f) => this.sound.crash(f);
     addEventListener("resize", () => this.resize());
     this.resize();
@@ -228,6 +229,7 @@ export class Game {
     this.humans.begin();
     if (this.running && !this.car) this.humans.draw(this.player.x, this.player.y, this.player.z, this.player.heading, HERO, "walk", this.player.phase, this.player.speed < 0.2 ? 0 : this.player.stride);
     this.traffic.drawPeople(this.humans);
+    this.traffic.parked.draw(this.camera.position);
     this.vehicles.draw(this.traffic.cars, this.humans, this.camera.position);
     this.humans.end();
     this.smoke.draw();

@@ -1,0 +1,193 @@
+"""Aparcamiento: bandas en batería junto a la calzada, plazas de los recintos y coches aparcados.
+
+Los recintos son de OSM. Las bandas en batería se detectan en la ortofoto: una fila de coches se ve como una alternancia
+regular de claros y oscuros paralela a la calle. Qué coche hay en cada plaza es inventado.
+"""
+import numpy as np
+import shapely
+import shapely.ops
+from scipy.ndimage import binary_closing, binary_opening, uniform_filter1d
+from shapely.geometry import Point, Polygon
+
+import decks
+import ortho
+import sites
+from config import OX, OZ
+
+DEPTH, PITCH = 4.8, 2.5
+SKIP = ("motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link", "secondary_link", "tertiary_link")
+STEP = 0.5
+
+
+def rail(line, offsets, step=STEP):
+    """Puntos cada `step` metros a lo largo de la línea y desplazados a la derecha. (tramo, desplazamiento, 2) y dirección."""
+    s = np.arange(step / 2, line.length, step)
+    p = shapely.get_coordinates(shapely.line_interpolate_point(line, s))
+    a, b = (shapely.get_coordinates(shapely.line_interpolate_point(line, np.clip(s + k, 0, line.length))) for k in (-1.5, 1.5))
+    t = b - a
+    t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+    n = np.column_stack([t[:, 1], -t[:, 0]])
+    return s, p[:, None] + n[:, None] * np.asarray(offsets)[None, :, None], t, n
+
+
+def facades(line, tree, geoms, reach=16):
+    """Distancia desde el eje a la primera fachada a cada lado (derecha, izquierda)."""
+    s, p, _, n = rail(line, [0])
+    out = []
+    for side in (1, -1):
+        rays = shapely.linestrings(np.stack([p[:, 0], p[:, 0] + n * side * reach], 1))
+        d = np.full(len(s), float(reach))
+        ri, hi = tree.query(rays, predicate="intersects")
+        if len(ri):
+            np.minimum.at(d, ri, shapely.distance(shapely.points(p[ri, 0]), shapely.intersection(rays[ri], geoms[hi])))
+        out.append(d)
+    return out
+
+
+def rhythm(grey, green, line, side, start):
+    """Fuerza de la alternancia de coches en la franja, en niveles de gris, y parte tapada por árboles."""
+    _, p, _, _ = rail(line, side * (start + np.linspace(1, DEPTH - 0.8, 6)))
+    r, c = ortho.pixel(p[..., 0], p[..., 1])
+    r, c = r.clip(0, grey.shape[0] - 1), c.clip(0, grey.shape[1] - 1)
+    profile = grey[r, c].mean(1)
+    leaf = (green[r, c] > 7).mean(1)
+    band = uniform_filter1d(profile, 2) - uniform_filter1d(profile, 9)
+    return np.sqrt(uniform_filter1d(band ** 2, 31)), uniform_filter1d(leaf, 31)
+
+
+def lots(osm, paved=None):
+    """Aparcamientos en superficie de OSM: todos, solo los asfaltados o solo los de tierra."""
+    found = osm.areas(lambda t: t.get("amenity") == "parking" and t.get("parking") not in ("underground", "multi-storey") and "building" not in t)
+    return [g for g, t in found if paved is None or paved == (t.get("surface") not in ("ground", "dirt", "unpaved", "gravel", "earth"))]
+
+
+def bridge():
+    """Zona de la pasarela peatonal, con sus rampas."""
+    return shapely.unary_union([shapely.LineString(sites.utm(w)).buffer(3.5) for w in decks.FOOTBRIDGE["ways"] + [decks.FOOTBRIDGE["deck"]]])
+
+
+def bays(osm, roads, items, image):
+    """Bandas en batería: lista de (vía, lado, s0, s1). Se descartan parques, pistas, piscinas y jardines de chalés, que también dan rayas."""
+    taken = lots(osm) + [g for g, _ in osm.areas(lambda t: t.get("leisure") in ("pitch", "swimming_pool", "park", "playground", "garden") or t.get("landuse") == "grass")]
+    taken += [b["geom"].buffer(9, quad_segs=1) for b in items if b.get("lone")] + [bridge().buffer(4)]
+    grey = image.mean(2, dtype=np.float32)
+    green = image[..., 1] - (image[..., 0].astype(np.float32) + image[..., 2]) / 2
+    geoms = np.array([b["geom"] for b in items])
+    tree = shapely.STRtree(geoms)
+    lanes = [r["line"].buffer(r["w"] / 2 + 0.3, cap_style="flat") for r in roads]
+    lane_tree, taken = shapely.STRtree(lanes), shapely.STRtree(taken)
+    out = []
+    for i, r in enumerate(roads):
+        if r["cls"] in SKIP or r["ring"] or r["under"] or r["line"].length < 14 or r["aisle"]:
+            continue
+        gaps = facades(r["line"], tree, geoms)
+        s, mid, _, _ = rail(r["line"], [-(r["w"] / 2 + DEPTH / 2), r["w"] / 2 + DEPTH / 2])
+        for k, side in enumerate((1, -1)):
+            start = r["w"] / 2
+            force, leaf = rhythm(grey, green, r["line"], side, start)
+            ok = (force > 13) & (leaf < 0.3) & (gaps[k] > start + DEPTH + 1.2)
+            spots = shapely.points(mid[:, 1 if side > 0 else 0])
+            hit, other = lane_tree.query(spots, predicate="dwithin", distance=DEPTH / 2)
+            ok[hit[other != i]] = False
+            ok[taken.query(spots, predicate="dwithin", distance=1.5)[0]] = False
+            ok = binary_opening(binary_closing(np.pad(ok, 12), iterations=6)[12:-12] & (gaps[k] > start + DEPTH + 1.2), iterations=8)
+            cut = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0]))
+            out += [(i, side, float(s[a]), float(s[b - 1])) for a, b in zip(cut[::2], cut[1::2]) if b - a >= 15]
+    return out
+
+
+def strips(roads, bands):
+    """Suelo de cada banda."""
+    out = []
+    for i, side, s0, s1 in bands:
+        r = roads[i]
+        _, p, _, _ = rail(shapely.ops.substring(r["line"], s0, s1), [side * (r["w"] / 2 - 0.2), side * (r["w"] / 2 + DEPTH)], 1)
+        if len(p) > 2:
+            out.append(shapely.make_valid(Polygon(np.vstack([p[:, 0], p[::-1, 1]]))))
+    return out
+
+
+def grid(area):
+    """Plazas de una explanada: filas a 16 m, con la orientación y el arranque que mejor caben."""
+    c = shapely.get_coordinates(shapely.minimum_rotated_rectangle(area))
+    sides = sorted((c[1] - c[0], c[3] - c[0]), key=lambda v: -np.hypot(*v))
+    best = []
+    for a, b in (sides, sides[::-1]):
+        long, wide = np.hypot(*a), np.hypot(*b)
+        a, b = a / long, b / wide
+        for shift in range(0, 16, 2):
+            s, v = np.meshgrid(np.arange(1.4, long - 1.4, PITCH), [k * 16 + o - shift + 0.3 for k in range(int(wide // 16) + 2) for o in (0, 11)])
+            m = c[0] + a * (s.ravel()[:, None] + PITCH / 2) + b * (v.ravel()[:, None] + 2.5)
+            row = np.repeat(np.arange(v.shape[0]), v.shape[1])
+            keep = shapely.contains_xy(area, *m.T)
+            m, row, at = m[keep], row[keep], s.ravel()[keep]
+            if not len(m):
+                continue
+            box = [m + a * x + b * y for x, y in ((-1.2, -2.4), (1.2, -2.4), (1.2, 2.4), (-1.2, 2.4))]
+            ok = shapely.contains(area, shapely.polygons(np.stack(box, 1)))
+            m, row, at = m[ok], row[ok], at[ok]
+            # las filas sueltas de una o dos plazas no se pintan
+            run = np.cumsum((np.diff(row, prepend=-1) != 0) | (np.diff(at, prepend=-9) > PITCH + 0.1))
+            m = m[np.bincount(run)[run] > 2] if len(m) else m
+            if len(m) > len(best):
+                best, axes = m, (a, b)
+    return [(p, axes[0], axes[1]) for p in best]
+
+
+def stalls(osm, roads, bands, asphalt, items):
+    """Todas las plazas: (centro, a lo ancho, a lo largo, asfaltada)."""
+    tree = shapely.STRtree([r["line"] for r in roads])
+    out = []
+    dirt = lots(osm, False)
+    for area in lots(osm):
+        paved = area not in dirt
+        # los viales de OSM parten el recinto, y cada trozo ordena sus propias filas
+        aisles = shapely.unary_union([roads[i]["line"].buffer(2.6, cap_style="flat") for i in tree.query(area)])
+        for part in shapely.get_parts((area.intersection(asphalt) if paved else area.buffer(-1)).difference(aisles)):
+            if part.geom_type == "Polygon" and part.area > 60:
+                shapely.prepare(part)
+                out += [(*s, paved) for s in grid(part)]
+    for i, side, s0, s1 in bands:
+        r = roads[i]
+        _, p, t, n = rail(shapely.ops.substring(r["line"], s0, s1), [side * (r["w"] / 2 + DEPTH / 2)], PITCH)
+        out += [(q[0], a, b * side, True) for q, a, b in zip(p, t, n)]
+    # fuera las que pisan un paso de cebra, un edificio o a otra plaza
+    centre = shapely.points([o[0] for o in out])
+    zebra = [Point(osm.nodes[k]) for k, t in osm.node_tags.items() if t.get("highway") == "crossing"]
+    ok = np.ones(len(out), bool)
+    ok[shapely.STRtree(zebra).query(centre, predicate="dwithin", distance=5.5)[0]] = False
+    ok[shapely.STRtree([b["geom"] for b in items]).query(centre, predicate="dwithin", distance=2.6)[0]] = False
+    a, b = shapely.STRtree(centre).query(centre, predicate="dwithin", distance=2.2)
+    ok[a[(a > b) & ok[b]]] = False
+    return [o for o, k in zip(out, ok) if k]
+
+
+def lines(slots):
+    """Rayas entre plazas, como cuadriláteros."""
+    seen, out = set(), []
+    for p, a, b, paved in slots:
+        for x in (-PITCH / 2, PITCH / 2) if paved else ():
+            m = p + a * x
+            if tuple(np.round(m * 2)) not in seen:
+                seen.add(tuple(np.round(m * 2)))
+                out.append([m - a * 0.05 - b * 2.4, m + a * 0.05 - b * 2.4, m + a * 0.05 + b * 2.4, m - a * 0.05 + b * 2.4])
+    return out
+
+
+def cars(slots, trees, playable, fences):
+    """Coches que llenan las plazas: x, z (dm), rumbo (milésimas) y semilla. Ocho de cada nueve, ocupadas."""
+    centre = shapely.points([s[0] for s in slots])
+    ok = shapely.contains(playable, centre)
+    ok[shapely.STRtree(shapely.points(trees)).query(centre, predicate="dwithin", distance=1.5)[0]] = False
+    ok[shapely.STRtree(fences).query(centre, predicate="dwithin", distance=1.4)[0]] = False
+    ok &= ~shapely.dwithin(bridge(), centre, 2)
+    rnd = np.random.default_rng(11)
+    out = []
+    for (p, _, b, _), k in zip(slots, ok):
+        free, turn, slip, seed = rnd.random(), rnd.random(), rnd.normal(0, 0.12, 2), rnd.integers(32000)
+        if not k or free < 0.11:
+            continue
+        d = b * (1 if turn < 0.7 else -1)
+        x, z = p[0] - OX + slip[0], OZ - p[1] + slip[1]
+        out.append((round(x * 10), round(z * 10), round(float(np.arctan2(-d[0], d[1])) * 1000), seed))
+    return np.array(out, "<i2")

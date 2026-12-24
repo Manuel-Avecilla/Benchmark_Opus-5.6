@@ -1,10 +1,12 @@
 import { clamp, random, wrap } from "../core/math";
 import type { Street } from "../world/streets";
+import { Surface } from "../world/data";
 import type { World } from "../world/world";
+import { Parked } from "./parked";
 import { type Humans, type Look, type Pose, randomLook } from "./humans";
 import { crash, type Vehicle, Vehicle as Car } from "./vehicle";
 
-const CARS = 14, PEOPLE = 14, FAR = 230;
+const CARS = 14, PEOPLE = 14, FAR = 230, WAKE = 16;
 const SPEED: Record<string, number> = { motorway: 24, trunk: 20, primary: 15, secondary: 13, tertiary: 12, residential: 7.5, living_street: 5 };
 const NO_PARKING = /motorway|trunk|primary|secondary|tertiary|_link/;
 
@@ -17,14 +19,17 @@ export class Traffic {
   private drivers: Driver[] = [];
   private people: Person[] = [];
   private parkedEdges = new Map<number, Vehicle[]>();
+  /** Coches de relleno, y los que ahora mismo son vehículos por estar cerca. */
+  readonly parked: Parked;
+  private woken = new Map<number, Vehicle>();
   private rnd = random(Date.now());
   private timer = 0;
   playerY = 0;
   onHit: (force: number) => void = () => {};
 
-  constructor(private world: World) {}
+  constructor(private world: World) { this.parked = new Parked(world.info.cars, world.terrain); }
 
-  reset() { this.cars.length = this.drivers.length = this.people.length = 0; this.parkedEdges.clear(); this.timer = 0; }
+  reset() { this.cars.length = this.drivers.length = this.people.length = 0; this.parkedEdges.clear(); for (const id of this.woken.keys()) this.parked.free(id); this.woken.clear(); this.timer = 0; }
 
   /** Quita al conductor de su coche y lo deja como peatón. */
   eject(car: Vehicle) {
@@ -44,6 +49,7 @@ export class Traffic {
   }
 
   update(dt: number, px: number, pz: number, focus: Vehicle | null, look: { x: number; z: number }) {
+    this.wake(px, pz, focus);
     if ((this.timer -= dt) <= 0) { this.timer = 0.4; this.populate(px, pz, focus, look); }
     for (const d of this.drivers) this.drive(d, dt, px, pz, focus);
     // vehículos sin conductor que aún se mueven por un golpe
@@ -51,6 +57,23 @@ export class Traffic {
     const active = this.cars.filter((v) => v.speed > 0.05 || v === focus);
     for (const a of active) for (const b of this.cars) if (a !== b) crash(a, b);
     for (const p of this.people) this.walk(p, dt, focus);
+  }
+
+  /** Los coches de relleno a menos de WAKE metros pasan a ser vehículos; al alejarse, los que siguen en su plaza vuelven a ser decorado. */
+  private wake(px: number, pz: number, focus: Vehicle | null) {
+    for (const s of this.parked.near(px, pz, WAKE)) {
+      if (this.woken.has(s.id) || this.cars.some((c) => Math.hypot(c.x - s.x, c.z - s.z) < 2.1)) continue;
+      const v = new Car(s.kind, s.paint, s.x, s.z, s.a);
+      v.settle(this.world, 0);
+      this.cars.push(v); this.woken.set(s.id, v); this.parked.take(s.id);
+    }
+    for (const [id, v] of this.woken) {
+      const s = this.parked.slot(id), d = Math.hypot(s.x - px, s.z - pz), i = this.cars.indexOf(v);
+      if (d < WAKE + 8 || v === focus) continue;
+      const still = i >= 0 && !v.damage && Math.hypot(v.x - s.x, v.z - s.z) < 0.3;
+      if (still) this.cars.splice(i, 1);
+      if (still || (i < 0 && d > FAR)) { this.woken.delete(id); this.parked.free(id); }
+    }
   }
 
   private populate(px: number, pz: number, focus: Vehicle | null, look: { x: number; z: number }) {
@@ -111,9 +134,9 @@ export class Traffic {
     if (/motorway|trunk|_link/.test(e.c) || e.len < 20) return;
     const rnd = random(e.id * 31 + 7), { streets } = this.world;
     const put = (kind: string, seed: number, x: number, z: number, a: number, room: number, wall: number) => {
-      if (!streets.inside(x, z) || Math.hypot(x - px, z - pz) < 3 || this.cars.length > 80) return;
+      if (!streets.inside(x, z) || Math.hypot(x - px, z - pz) < 3 || this.cars.length - this.woken.size > 80 || this.parked.near(x, z, 4.3).length || (kind !== "bicicleta" && this.world.terrain.surface(x, z) !== Surface.Asphalt)) return;
       // si al salir de un cruce no cabe, se deja libre el hueco
-      if (this.world.walls.push({ x, z }, wall) || this.cars.some((c) => Math.hypot(c.x - x, c.z - z) < room)) return;
+      if (this.world.walls.push({ x, z }, wall, this.world.terrain.bare(x, z)) || this.cars.some((c) => Math.hypot(c.x - x, c.z - z) < room)) return;
       const v = new Car(kind, seed, x, z, a);
       v.settle(this.world, 0);
       list.push(v); this.cars.push(v);
@@ -190,7 +213,10 @@ export class Traffic {
       if (next.length) { const e = next[Math.floor(this.rnd() * next.length)]; p.e = e; p.dir = e.a === node ? 1 : -1; p.s = p.dir > 0 ? 0 : e.len; p.side = p.dir * (this.rnd() < 0.5 ? 1 : -1); }
       else p.dir = -p.dir;
     }
-    const goal = streets.at(p.e, clamp(p.s + p.dir * 1.5, 0, p.e.len), p.side * (p.e.w / 2 + 1.1));
+    const step = clamp(p.s + p.dir * 1.5, 0, p.e.len);
+    let goal = streets.at(p.e, step, p.side * (p.e.w / 2 + 1.1));
+    // con coches en batería, la acera queda por detrás de ellos
+    if (this.parked.near(goal.x, goal.z, 2.9).length) goal = streets.at(p.e, step, p.side * (p.e.w / 2 + 5.9));
     tx = goal.x - p.x; tz = goal.z - p.z;
     for (const c of this.cars) {
       if (c.speed < 2 || Math.abs(c.y - p.y) > 2) continue;
