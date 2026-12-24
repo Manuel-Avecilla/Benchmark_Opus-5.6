@@ -237,8 +237,16 @@ result.details = await page.evaluate(() => {
     const y = world.terrain.bare(x, z) + 0.5;
     if (world.walls.shot(x - (dz / l) * 2, y, z + (dx / l) * 2, x + (dz / l) * 2, y, z - (dx / l) * 2) === 1) open++;
   }
+  // cada marquesina se abre hacia su calle, y ningún coche aparcado pisa hierba de descampado
+  let askew = 0, stops = 0;
+  world.group.traverse((o) => { if (o.name === "bus") for (let i = 0; i < o.count; i++) {
+    const m = o.instanceMatrix.array.slice(i * 16, i * 16 + 16), [x, z, fx, fz] = [m[12], m[14], -m[8], -m[10]], n = world.streets.nearest(x, z), c = world.streets.at(n.e, n.s);
+    stops++; if (((c.x - x) * fx + (c.z - z) * fz) / n.d < 0.9) askew++;
+  } });
+  const cars = world.info.cars; let field = 0, lots = cars.length / 4;
+  for (let i = 0; i < cars.length; i += 4) if (world.terrain.surface(cars[i] / 10, cars[i + 1] / 10) === 12) field++;
   const count = (s) => { let n = 0; for (let x = -600; x < 700; x += 3) for (let z = -900; z < 900; z += 3) if (world.terrain.surface(x, z) === s) n++; return n; };
-  return { missing: ["hito", "separador", "media_esfera", "portada", "surtidor", "vidrio", "ropa", "pilares", "porteria", "canasta", "red"].filter((n) => !names.has(n)), screens: screens.length, open, words: world.info.words.length,
+  return { askew, stops, field, lots, signs: new Set(world.info.landmarks.letters.map((l) => l.c)).size, missing: ["hito", "separador", "media_esfera", "portada", "surtidor", "vidrio", "ropa", "pilares", "porteria", "canasta", "red"].filter((n) => !names.has(n)), screens: screens.length, open, words: world.info.words.length,
     // piscinas y patios privados que salen de la ortofoto, en metros cuadrados de una muestra de cada 9
     water: count(6), yards: count(13) };
 });
@@ -260,6 +268,7 @@ const checks = {
   "aparcamientos llenos": result.parkedCars > 3000 && result.woken > 8 && result.dormant === 0 && result.inPlace < 0.1 && result.asleep,
   "detalles de las capturas": !result.details.missing.length && result.details.screens > 5 && result.details.open === 0 && result.details.words > 3,
   "patios y piscinas de la ortofoto": result.details.water > 300 && result.details.yards > 20000,
+  "marquesinas de cara a la calle": result.details.stops > 30 && result.details.askew === 0, "aparcamientos sin hierba": result.details.lots > 3000 && result.details.field === 0, "carteles del mismo color": result.details.signs === 1,
   "las vallas frenan": result.fences > 50 && result.leaks === 0,
   "luces solo de noche": result.lights.noon === 0 && result.lights.night > 3, "pasa el tiempo": result.clock === "00:30",
   "descampados con hierba y sin muros": result.scrub > 200 && result.wildFence < 5, "vecinos distintos": result.looks > result.people * 0.9,

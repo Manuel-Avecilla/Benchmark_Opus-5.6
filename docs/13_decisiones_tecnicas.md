@@ -75,3 +75,6 @@
 | D-071 | Piscinas privadas y suelo de patios se detectan por color en la ortofoto | OSM no los tiene, y trazarlos a mano en todo el barrio no es viable. La licencia lo permite | Tomada |
 | D-072 | Patios como clase de suelo propia, con baldosa neutra teñida del color real de la foto | Una textura con color propio volvía rojizas todas las terrazas | Tomada |
 | D-073 | El asfalto se parte por calle y las vías rápidas no deciden el pavimento de las aceras vecinas | Evita bordes en dientes de sierra | Tomada |
+| D-074 | Los polígonos de suelo se vuelcan al ráster de mayor a menor contorno | El hueco de un anillo de asfalto borraba el aparcamiento interior y salía hierba seca encima | Tomada |
+| D-075 | Marquesinas con el lado largo paralelo a la calle, el panel detrás y abiertas hacia la calzada; comprobado en `npm test` | Es como están en la realidad; antes salían giradas | Tomada |
+| D-076 | La galería se dibuja a partir de escenas posadas en el propio juego | Los sitios que se ven son los del mapa, y se puede regenerar cuando este mejore | Tomada |

@@ -26,7 +26,10 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
       ...Array.from({ length: Math.round(w / 0.6) }, (_, k) => box(0.02, h, 0.02, -w / 2 + (k + 0.5) * 0.6, h / 2, d, net)), ...[0.25, 0.5, 0.75, 1].map((k) => box(w, 0.02, 0.02, 0, h * k, d, net))];
   };
   const MODELS: Record<string, () => THREE.BufferGeometry[]> = {
-    bus: () => [box(3.6, 0.1, 1.4, 0, 2.5, 0, 0x2f6b4f), box(3.6, 2.2, 0.06, 0, 1.3, 0.65, 0x9fb8c0), box(0.08, 2.5, 0.08, -1.7, 1.25, -0.5, 0x333333), box(0.08, 2.5, 0.08, 1.7, 1.25, -0.5, 0x333333), box(2.4, 0.08, 0.4, 0, 0.5, 0.35, 0x8a5a33)],
+    // marquesina: la espalda mira a +z; panel lateral y poste con la señal de parada
+    bus: () => [box(3.7, 0.12, 1.5, 0, 2.5, 0, 0x2f6b4f), box(3.5, 1.75, 0.05, 0, 1.4, 0.62, 0x9fb8c0), box(3.5, 0.06, 0.08, 0, 0.5, 0.62, 0x33383a), ...[[-1.72, 0.62], [1.72, 0.62], [-1.72, -0.5], [1.72, -0.5]].map(([x, z]) => box(0.08, 2.5, 0.08, x, 1.25, z, 0x33383a)),
+      box(0.12, 1.7, 0.95, 1.72, 1.35, 0.08, 0x33383a), box(0.14, 1.5, 0.75, 1.72, 1.35, 0.08, 0xe9e6dc), box(2.3, 0.07, 0.4, -0.35, 0.48, 0.32, 0x8a5a33), box(0.07, 0.46, 0.34, -1.3, 0.24, 0.32, 0x33383a), box(0.07, 0.46, 0.34, 0.6, 0.24, 0.32, 0x33383a),
+      box(0.07, 2.7, 0.07, 2.6, 1.35, -0.45, 0x888888), box(0.06, 0.62, 0.5, 2.6, 2.45, -0.45, 0x1d5fae), box(0.08, 0.34, 0.34, 2.6, 2.48, -0.45, 0xf2f2ee)],
     semaforo: () => [box(0.12, 3, 0.12, 0, 1.5, 0, 0x2b2b2b), box(0.32, 0.95, 0.28, 0, 3.2, 0, 0x1a1a1a), box(0.2, 0.2, 0.32, 0, 3.5, 0, 0xc22f22), box(0.2, 0.2, 0.32, 0, 3.2, 0, 0xc79a22), box(0.2, 0.2, 0.32, 0, 2.9, 0, 0x2fa04a)],
     stop: () => [box(0.07, 2.4, 0.07, 0, 1.2, 0, 0x888888), paint(new THREE.CylinderGeometry(0.4, 0.4, 0.05, 8).rotateX(Math.PI / 2).translate(0, 2.4, 0), 0xb8231c)],
     ceda: () => [box(0.07, 2.4, 0.07, 0, 1.2, 0, 0x888888), paint(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 3).rotateX(Math.PI / 2).rotateZ(Math.PI).translate(0, 2.3, 0), 0xe8e2d6)],
@@ -95,8 +98,15 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
     const side = n.d > n.e.w / 2 ? Math.sign(n.side) || 1 : 1, p = streets.at(n.e, n.s, side * Math.max(n.e.w / 2 + extra, n.d));
     return [p.x, p.z, p.a + (side > 0 ? 0 : Math.PI)];
   };
-  for (const kind of ["bus", "semaforo", "stop", "ceda"])
-    place(kind, info.props.filter((p) => p[0] === kind).map((p) => beside(p[1] / 10, p[2] / 10, kind === "bus" ? 1.3 : 0.5)));
+  for (const kind of ["semaforo", "stop", "ceda"])
+    place(kind, info.props.filter((p) => p[0] === kind).map((p) => beside(p[1] / 10, p[2] / 10, 0.5)));
+  // las señales miran a quien conduce; la marquesina se abre a la calzada
+  const stops = info.props.filter((p) => p[0] === "bus").map((p): Spot => { const [x, z, a] = beside(p[1] / 10, p[2] / 10, 1.35); return [x, z, a + Math.PI / 2]; });
+  place("bus", stops);
+  for (const [x, z, a] of stops) {
+    const bx = x + Math.sin(a) * 0.62, bz = z + Math.cos(a) * 0.62;
+    walls.add(bx - Math.cos(a) * 1.75, bz + Math.sin(a) * 1.75, bx + Math.cos(a) * 1.75, bz - Math.sin(a) * 1.75);
+  }
   for (const kind of ["fuente", "hidrante", "aparcabicis", "contenedor", "papel", "envases", "banco", "juegos", "hito", "separador", "media_esfera", "portada", "surtidor", "terraza", "pilares", "ropa", "porteria", "porteria_sala", "canasta", "red"])
     place(kind, info.extras.filter((p) => p[0] === kind).map((p) => [p[1] / 10, p[2] / 10, p[3]]));
   // lo que no se puede atravesar: tramos a lo largo del modelo [desde, hasta]

@@ -124,9 +124,9 @@ def class_raster(classes):
             continue
         layer = Image.new("1", img.size, 0)
         d = ImageDraw.Draw(layer)
-        for g in shapely.get_parts(classes[cls]):
-            if g.geom_type != "Polygon" or g.is_empty:
-                continue
+        # de fuera adentro: el hueco de un anillo de calles no puede borrar el aparcamiento que tiene dentro
+        rings = [g for g in shapely.get_parts(shapely.get_parts(classes[cls])) if g.geom_type == "Polygon" and not g.is_empty]
+        for g in sorted(rings, key=lambda g: -shapely.Polygon(g.exterior).area):
             d.polygon([(e - E0, N1 - n) for e, n in g.exterior.coords], fill=1)
             for hole in g.interiors:
                 d.polygon([(e - E0, N1 - n) for e, n in hole.coords], fill=0)
