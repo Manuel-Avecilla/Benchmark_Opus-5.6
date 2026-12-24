@@ -48,6 +48,8 @@ export class Effects {
     this.volt(x, y, z, 2); this.volt(tx, ty, tz, 6); this.light(tx, ty, tz, 0.2);
   }
   volt(x: number, y: number, z: number, n = 1) { for (let i = 0; i < n; i++) this.bit({ x: x + r() * 0.12, y: y + r() * 0.12, z: z + r() * 0.12, vx: r() * 2.5, vy: r() * 2.5, vz: r() * 2.5, life: 0.06 + Math.random() * 0.1, size: 0.01, long: 0.09, hot: true, cold: true }); }
+  /** Lluvia de cristales. */
+  glass(x: number, y: number, z: number, n = 16) { for (let i = 0; i < n; i++) this.bit({ x: x + r() * 0.25, y: y + r() * 0.18, z: z + r() * 0.25, vx: r() * 2.2, vy: Math.random() * 1.8, vz: r() * 2.2, life: 0.35 + Math.random() * 0.4, size: 0.012 + Math.random() * 0.014, long: 0.03, g: 9, hot: true, cold: true }); }
   dust(x: number, y: number, z: number, size = 0.16) { this.smoke.add({ x, y, z, size, life: 0.5, tone: 0xcfc4ae, rise: 0.5, vx: r() * 0.4, vz: r() * 0.4 }); }
 
   /** Llama que sube: una por llamada. */

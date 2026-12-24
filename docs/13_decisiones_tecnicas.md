@@ -90,3 +90,6 @@
 | D-086 | El jugador empieza desarmado y compra las armas; precios, botines y probabilidades puestos a ojo | Petición del usuario; las cifras están por afinar jugando | Provisional |
 | D-087 | El furgón blindado es una parodia: «Tunsagur», con un atún en vez del emblema de la marca | Petición del usuario, con foto de referencia; la marca y su logotipo no se copian | Tomada |
 | D-088 | Dinero y armas se conservan al caer o ser detenido | Es lo que ya pasaba con las armas; pendiente de que lo confirme el usuario | Provisional |
+| D-089 | Música solo en las persecuciones, a bajo volumen; sustituye al «sin música» de la entrevista | Petición del usuario, que aporta el tema | Tomada |
+| D-090 | La policía es más dura en cantidad, vista y tiempo para librarse, pero sin pasarse: un primer ajuste no dejaba escapar nunca a un conductor simulado y se rebajó | Petición del usuario («un poco más difícil»); por afinar jugando | Provisional |
+| D-091 | Las llaves solo están puestas en los vehículos que circulan; los aparcados piden romper la ventanilla o la ganzúa | Petición del usuario | Tomada |

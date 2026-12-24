@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { bikeModel } from "./bikes";
-import { carModel, OPEN, wheelModel } from "./cars";
+import { BOOTS, carModel, LIFTED, OPEN, wheelModel } from "./cars";
 import type { Humans } from "./humans";
 import { paintOf, SPECS } from "./specs";
 import type { Vehicle } from "./vehicle";
@@ -14,7 +14,7 @@ export function finished(glass: boolean, dents?: THREE.DataTexture) {
   m.onBeforeCompile = (s) => {
     if (dents) s.uniforms.uDents = { value: dents };
     s.vertexShader = s.vertexShader
-      .replace("void main() {", `attribute vec2 finish; varying float vShine; ${dents ? "uniform highp sampler2D uDents;" : ""}\nvoid main() { vShine = finish.y;`)
+      .replace("void main() {", `attribute vec2 finish; varying float vShine; ${dents ? "uniform highp sampler2D uDents; varying float vHole;" : ""}\nvoid main() { vShine = finish.y;`)
       .replace("#include <color_vertex>", `vColor = vec4(color, 1.0);
         #ifdef USE_BATCHING_COLOR
           vColor.rgb *= mix(vec3(1.0), getBatchingColor(getIndirectIndex(gl_DrawID)).rgb, finish.x);
@@ -33,9 +33,12 @@ export function finished(glass: boolean, dents?: THREE.DataTexture) {
           transformed.y += (front + back) * 0.12 * bump.y;
           transformed.x += (left - right) * (0.15 + 0.1 * bump.z);
         }
+        // lunas rotas: 1, ventanilla izquierda; 2, parabrisas; 4, ventanilla derecha
+        int broken = int(size.w / 10.0); float edge = mod(size.w, 10.0) - 5.0;
+        vHole = ((broken & 1) != 0 && normal.x < -0.6) || ((broken & 4) != 0 && normal.x > 0.6) ? edge - position.z : (broken & 2) != 0 && normal.z < -0.25 && abs(normal.x) < 0.6 ? 1.0 : -1.0;
         // calcinado: todo negro y sin brillo
         if (size.z > 0.5) { vColor.rgb = vColor.rgb * 0.05 + vec3(0.012 + 0.02 * fract(sin(dot(floor(position * 9.0), vec3(12.9, 78.2, 37.7))) * 4375.5)); vShine *= 0.06; }` : ""}`);
-    s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float vShine;\nvoid main() {").replace("#include <opaque_fragment>", `
+    s.fragmentShader = s.fragmentShader.replace("void main() {", `varying float vShine; ${glass && dents ? "varying float vHole;" : ""}\nvoid main() { ${glass && dents ? "if (vHole > 0.0) discard;" : ""}`).replace("#include <opaque_fragment>", `
       vec3 eye = normalize(vViewPosition), ray = reflect(-eye, normal);
       float up = inverseTransformDirection(ray, viewMatrix).y, rim = pow(1.0 - max(dot(eye, normal), 0.0), 3.0);
       vec3 sky = vec3(0.6);
@@ -107,7 +110,7 @@ export class VehicleRenderer {
 
   constructor() {
     const bodies = new Map<string, THREE.BufferGeometry>(), panes = new Map<string, THREE.BufferGeometry>();
-    for (const kind of [...Object.keys(SPECS), OPEN]) {
+    for (const kind of [...Object.keys(SPECS), OPEN, ...[...BOOTS].map((k) => k + LIFTED)]) {
       if (SPECS[kind]?.bike) { bodies.set(kind, bikeModel(kind, true)); continue; }
       const { body, glass } = carModel(kind, true);
       bodies.set(kind, body); panes.set(kind, glass!);
@@ -125,7 +128,7 @@ export class VehicleRenderer {
     for (const w of this.wheels.values()) w.count = 0;
     const seen = list.map((v) => ({ v, d: Math.hypot(v.x - eye.x, v.z - eye.z) })).filter((o) => o.d < FAR).sort((a, b) => a.d - b.d);
     for (const [i, { v, d }] of seen.entries()) {
-      const s = v.spec, hurt = v.dents.some((k) => k > 0), fine = v.player || (s.bike ? d < 18 : (i < FINE && d < CLOSE + s.length) || ((hurt || v.open) && d < 90)), color = v.wreck ? 0x16130f : paintOf(v.kind, v.paint), dim = 1 - v.damage * 0.35, model = v.open ? OPEN : v.kind;
+      const s = v.spec, hurt = v.dents.some((k) => k > 0), fine = v.player || (s.bike ? d < 18 : (i < FINE && d < CLOSE + s.length) || ((hurt || v.open || v.boot || v.broken) && d < 90)), color = v.wreck ? 0x16130f : paintOf(v.kind, v.paint), dim = 1 - v.damage * 0.35, model = v.open ? OPEN : v.boot ? v.kind + LIFTED : v.kind;
       this.m.compose(this.p.set(v.x, v.y + v.hop, v.z), this.q.setFromEuler(this.e.set(v.pitch, v.heading, v.roll + v.lean + v.tumble * Math.min(1, v.hop * 0.5))), this.s.set(1, 1, 1));
       if (fine) {
         this.dent(this.bodies.put(model, this.m, color, dim), v);
@@ -135,7 +138,7 @@ export class VehicleRenderer {
       if (fine) this.roll(v);
       if ((v.driver ?? v.corpse) && (d < 60 || s.bike)) {
         this.p.set(...s.seat).applyMatrix4(this.m);
-        humans.draw(this.p.x, this.p.y, this.p.z, v.heading, (v.driver ?? v.corpse)!, v.driver ? s.pose ?? "drive" : "slump", s.pedal && s.pose === "pedal" ? v.crank : v.steer, Math.abs(v.vf), s.bike ? v.lean : 0);
+        humans.draw(this.p.x, this.p.y, this.p.z, v.heading, (v.driver ?? v.corpse)!, v.driver && (v.keys || s.bike) ? s.pose ?? "drive" : "slump", s.pedal && s.pose === "pedal" ? v.crank : v.steer, Math.abs(v.vf), s.bike ? v.lean : 0);
       }
       if (v.mate && d < 45) { this.p.set(-s.seat[0], s.seat[1], s.seat[2]).applyMatrix4(this.m); humans.draw(this.p.x, this.p.y, this.p.z, v.heading, v.mate, "seat"); }
     }
@@ -145,7 +148,7 @@ export class VehicleRenderer {
   }
 
   private dent(slot: number, v: Vehicle) {
-    if (slot >= 0) this.data.set([...v.dents, v.spec.length / 2, v.spec.width / 2, v.wreck ? 1 : 0, 0], slot * 8);
+    if (slot >= 0) this.data.set([...v.dents, v.spec.length / 2, v.spec.width / 2, v.wreck ? 1 : 0, v.broken * 10 + v.spec.seat[2] + 5.2], slot * 8);
   }
   private roll(v: Vehicle) {
     const s = v.spec, wheel = this.wheels.get(s.rim ?? "llanta")!, tyre = s.tyre ?? 0.19;

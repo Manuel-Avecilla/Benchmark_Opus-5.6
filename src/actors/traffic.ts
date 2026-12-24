@@ -114,7 +114,7 @@ export class Traffic {
   rouse(s: Slot) {
     const old = this.woken.get(s.id);
     if (old) return old;
-    const v = new Car(s.kind, s.paint, s.x, s.z, s.a);
+    const v = new Car(s.kind, s.paint, s.x, s.z, s.a).shut();
     v.settle(this.world, 0);
     this.cars.push(v); this.woken.set(s.id, v); this.parked.take(s.id);
     return v;
@@ -148,7 +148,7 @@ export class Traffic {
     for (const [id, v] of this.woken) {
       const s = this.parked.slot(id), d = Math.hypot(s.x - px, s.z - pz), i = this.cars.indexOf(v);
       if (d < WAKE + 8 || v === focus) continue;
-      const still = i >= 0 && !v.damage && Math.hypot(v.x - s.x, v.z - s.z) < 0.3;
+      const still = i >= 0 && !v.damage && !v.broken && !v.boot && v.alarm <= 0 && Math.hypot(v.x - s.x, v.z - s.z) < 0.3;
       if (still) this.cars.splice(i, 1);
       if (still || (i < 0 && d > FAR)) { this.woken.delete(id); this.parked.free(id); }
     }
@@ -228,7 +228,7 @@ export class Traffic {
       if (!streets.inside(x, z) || Math.hypot(x - px, z - pz) < 3 || this.cars.length - this.woken.size > 80 || this.parked.near(x, z, 4.3).length || (!SPECS[kind].pedal && this.world.terrain.surface(x, z) !== Surface.Asphalt)) return;
       // si al salir de un cruce no cabe, se deja libre el hueco
       if (this.world.walls.push({ x, z }, wall, this.world.terrain.bare(x, z)) || this.cars.some((c) => Math.hypot(c.x - x, c.z - z) < room)) return;
-      const v = new Car(kind, seed, x, z, a);
+      const v = new Car(kind, seed, x, z, a).shut();
       v.settle(this.world, 0);
       list.push(v); this.cars.push(v);
     };

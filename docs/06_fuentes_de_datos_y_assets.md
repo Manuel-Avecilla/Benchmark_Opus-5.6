@@ -26,6 +26,8 @@ Conclusión: **descartado como fuente de geometría.**
 Las capturas aportadas por el usuario se usaron como referencia visual (plantas, colores, tipos de fachada), sin calcar ni redistribuir. Ver documento 05.
 
 ## Assets candidatos
+**Persecuciones (`public/music/`):** tema «Night Pursuit in Sevilla», aportado por el usuario (WAV de 60 s). `tools/loop.py` lo deja en un MP3 de 44 s (0,7 MB): suenan una vez los primeros 43 segundos y después se repite el tramo de 17,90 a 43,17 s, 14 compases justos a 133 pulsaciones por minuto.
+
 **Intro (`public/intro/`):** música aportada por el usuario (MP3, 1,2 MB) y las diez láminas de `docs/galeria/` en WebP (1,1 MB), dibujadas a partir del propio juego. Las nueve láminas iniciales del usuario se retiraron a petición suya.
 
 **Tipografías (`public/fonts/`):** Bowlby One y Barlow Condensed, SIL Open Font License 1.1, con su licencia al lado. Pricedown, la letra asociada a GTA, no es de licencia abierta y no se usa. **Iconos:** SVG propios. **Vehículos y personas:** modelos propios generados por código.

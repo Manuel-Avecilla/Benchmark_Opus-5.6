@@ -217,6 +217,7 @@ export class Combat {
   /** Daña un vehículo y abolla el lado del golpe. */
   hurt(v: Vehicle, amount: number, dx: number, dz: number, dent: number) {
     if (v.wreck || v.spec.pedal) return;
+    v.rattled = true;
     v.damage = Math.min(1, v.damage + amount / Math.max(0.5, v.spec.mass) ** 0.6);
     const f = (dx * v.fx + dz * v.fz) / v.spec.length, r = (-dx * v.fz + dz * v.fx) / v.spec.width, side = Math.abs(f) > Math.abs(r) ? (f > 0 ? 0 : 1) : r < 0 ? 2 : 3;
     v.dents[side] = Math.min(1, v.dents[side] + dent);

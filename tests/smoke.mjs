@@ -41,7 +41,8 @@ const result = await page.evaluate(() => {
   start(60, 140); g.simulate(1);
   const car = g.traffic.cars.filter((c) => !c.driver && !c.spec.bike).sort((a, b) => Math.hypot(a.x - g.player.x, a.z - g.player.z) - Math.hypot(b.x - g.player.x, b.z - g.player.z))[0];
   g.player.x = car.x + car.fz * 1.5; g.player.z = car.z - car.fx * 1.5;
-  g.useDoor(); out.entered = g.car === car;
+  g.useDoor(); g.simulate(4); out.entered = g.car === car && car.keys;
+  g.player.safe = 1e9; // los choques que siguen miden otra cosa
   key("KeyW", 1); let top = 0;
   for (let i = 0; i < 40; i++) { g.simulate(0.1); top = Math.max(top, car.speed); }
   out.topSpeed = top;
@@ -160,11 +161,11 @@ const result = await page.evaluate(() => {
   for (const kind of window.VEHICLES) {
     start(-410, 175); g.traffic.update = () => {}; g.traffic.cars.length = g.traffic.people.length = 0;
     const v = new Any(kind, 1, -410, 175, Math.PI / 2); v.settle(g.world, 0); g.traffic.cars.push(v);
-    g.player.place(v.x, v.z - v.spec.width / 2 - 0.6, 0, g.world); g.simulate(0.2); g.useDoor();
+    g.player.place(v.x, v.z - v.spec.width / 2 - 0.6, 0, g.world); g.simulate(0.2); g.useDoor(); g.player.safe = 1e9;
     const r = out.fleet[kind] = { in: g.car === v, top: 0 }, h = v.heading, limit = v.spec.top;
     key("KeyW", 1); for (let i = 0; i < 40; i++) { g.simulate(0.05); r.top = Math.max(r.top, v.speed); }
     key("KeyA", 1); g.simulate(0.6); key("KeyA", 0); key("KeyW", 0); r.turn = Math.abs(v.heading - h);
-    key("KeyS", 1); for (let i = 0; i < 60 && v.speed > 0.6; i++) g.simulate(0.05); key("KeyS", 0); v.fwd = 0; r.stop = v.speed;
+    key("KeyS", 1); for (let i = 0; i < 180 && v.speed > 0.6 && v.vf > 0; i++) g.simulate(0.01); key("KeyS", 0); v.fwd = 0; r.stop = v.speed;
     g.simulate(0.3); g.useDoor(); g.simulate(0.2);
     const dx = g.player.x - v.x, dz = g.player.z - v.z;
     r.out = !g.car && Math.abs(dx * v.fz - dz * v.fx) > v.spec.width / 2; r.limit = limit;

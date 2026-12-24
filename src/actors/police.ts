@@ -13,14 +13,16 @@ import { Vehicle } from "./vehicle";
 /** Puntos con los que se alcanza cada estrella. */
 const STARS = [20, 60, 130, 240, 400];
 /** Por nivel de búsqueda: coches a la vez, agentes en total y segundos entre refuerzos. */
-const CARS = [0, 1, 2, 3, 4, 5], AGENTS = [0, 2, 4, 6, 8, 10], EVERY = [0, 5, 5, 4, 3, 2.5];
+const CARS = [0, 2, 2, 3, 4, 6], AGENTS = [0, 3, 4, 6, 8, 11], EVERY = [0, 5, 4.5, 3.8, 3, 2.4];
 const ARSENAL = [["porra"], ["porra", "electrica"], ["electrica", "pistola"], ["pistola", "electrica", "escopeta"], ["subfusil", "escopeta", "subfusil"], ["fusil", "subfusil", "fusil"]];
-const COST: Record<Crime | "robo" | "atropello" | "hurto", number> = { asalto: 130, hurto: 0, disparo: 3, golpe: 10, herir: 12, conductor: 45, explosión: 40, robo: 22, atropello: 15 };
+const COST: Record<Crime | "robo" | "atropello" | "hurto" | "forzar" | "alarma", number> = { asalto: 130, hurto: 0, forzar: 8, alarma: 14, disparo: 3, golpe: 10, herir: 12, conductor: 45, explosión: 40, robo: 22, atropello: 15 };
 /** Un coche patrulla no entra en caminos peatonales ni en la autovía. */
 const ROAD = /^(primary|secondary|tertiary|unclassified|residential|living_street|service)/;
 /** Segundos fuera de la vista de todos para librarse, por estrella. */
-const ESCAPE = [0, 14, 18, 22, 26, 30];
-const LAMPS = 12, GAP = 4;
+const ESCAPE = [0, 22, 28, 35, 43, 52];
+/** Metros a los que una patrulla que lo ha perdido deja su puesto a otra que sale de una calle cercana, y segundos que la radio lo sigue situando. */
+const BEHIND = 105, RADIO = 4;
+const LAMPS = 18, GAP = 4;
 interface Step { x: number; z: number; a: number; e: Street; s: number }
 
 /** Búsqueda de una a cinco estrellas: sube con los delitos, manda patrullas y baja si nadie ve al jugador. */
@@ -31,7 +33,9 @@ export class Police {
   heat = 0;
   /** Segundos sin que ningún agente lo vea. */
   hidden = 0;
-  private timer = 0; private watch = 0; private stale = 0; private clock = 0; private seed = 1;
+  private timer = 0; private watch = 0; private stale = 0; private clock = 0; private seed = 1; private relief = 0; private trap = 8;
+  /** Velocidad que llevaba la última vez que se supo de él. */
+  private going = { x: 0, z: 0 };
   /** Último sitio donde se le vio, y punto por el que se le busca. */
   private known = { x: 0, z: 0 }; private hunt = { x: 0, z: 0 };
   /** Metros por la calle desde cada cruce hasta el punto buscado. */
@@ -52,7 +56,7 @@ export class Police {
     this.spill = new THREE.InstancedMesh(glowQuad([[-5, 0.07, 5], [5, 0.07, 5], [5, 0.07, -5], [-5, 0.07, -5]], 0x2a5dff, 0.8), glowMaterial(), LAMPS);
     for (const m of [this.lamps, this.spill]) { m.count = 0; m.visible = m.frustumCulled = false; this.group.add(m); }
     foes.onBoard = (p, car) => this.board(p, car);
-    foes.tipped = () => this.hidden < 2;
+    foes.tipped = () => this.hidden < 3;
     foes.route = (x, z) => this.path(x, z);
   }
 
@@ -63,7 +67,7 @@ export class Police {
   get evaded() { return this.searching && this.met ? Math.min(1, this.hidden / ESCAPE[this.stars]) : 0; }
   private get target() { return this.combat.own ?? this.combat.player; }
 
-  reset() { this.heat = this.hidden = this.timer = 0; this.traffic.chase = null; this.from.x = 1e9; this.met = false; }
+  reset() { this.heat = this.hidden = this.timer = 0; this.trap = 8; this.traffic.chase = null; this.from.x = 1e9; this.met = false; }
 
   crime(what: keyof typeof COST, who?: Person) {
     if (!this.active || this.combat.player.out) return;
@@ -102,7 +106,7 @@ export class Police {
       for (const d of traffic.drivers) if (d.cop) {
         const c = d.car, away = Math.hypot(c.x - t.x, c.z - t.z), eyes = this.sees(IN_CAR, c, c.heading, 1.2);
         // con aviso de un compañero sabe hacia dónde ir, pero solo cuenta como visto lo que cae en su cono
-        d.cop.eyes = eyes; d.cop.see = eyes || (this.hidden < 2 && away < 85 && Math.abs(c.y - t.y) < 6 && foes.clear(c.x, c.y + 1.2, c.z, t.x, t.y + 1.1, t.z)); seen ||= eyes; c.siren = true;
+        d.cop.eyes = eyes; d.cop.see = eyes || (this.hidden < RADIO && away < 85 && Math.abs(c.y - t.y) < 6 && foes.clear(c.x, c.y + 1.2, c.z, t.x, t.y + 1.1, t.z)); seen ||= eyes; c.siren = true;
       }
       for (const p of this.agents()) {
         if (!p.foe) { p.foe = foes.make(true, this.pick(stars), traffic.cars.find((c) => PATROL.has(c.kind) && !c.driver && !c.wreck && Math.hypot(c.x - p.x, c.z - p.z) < 25) ?? null); p.seat = undefined; }
@@ -111,21 +115,28 @@ export class Police {
         seen ||= p.down <= 0 && p.foe.eyes;
       }
       // aunque lo pierdan de vista, unos segundos saben por la radio por dónde va
-      if (seen || !this.met || this.hidden < 3) { this.met ||= seen; if (seen) this.hidden = 0; this.known = { x: t.x, z: t.z }; this.hunt = this.known; }
+      if (seen || !this.met || this.hidden < RADIO) { const own = this.combat.own; this.going = own ? { x: own.fx * own.vf, z: own.fz * own.vf } : { x: 0, z: 0 }; this.met ||= seen; if (seen) this.hidden = 0; this.known = { x: t.x, z: t.z }; this.hunt = this.known; }
     }
     this.hidden += dt * (this.met ? 1 : 0.35);
     // el tiempo justo fuera de los conos y se ha librado del todo
     if (this.hidden > ESCAPE[stars]) { this.heat = this.hidden = 0; return; }
-    // sin pistas, se busca cada vez más lejos de donde se le vio
+    // sin pistas, se busca cada vez más lejos y hacia donde iba
     if ((this.stale -= dt) <= 0) {
-      this.stale = (this.met && this.hidden > 5) ? 6 : 0.7;
-      if (this.met && this.hidden > 5) { const a = Math.random() * 6.28, r = 15 + this.hidden * 4; this.hunt = { x: this.known.x + Math.cos(a) * r, z: this.known.z + Math.sin(a) * r }; }
+      this.stale = (this.met && this.hidden > RADIO) ? 4 : 0.7;
+      if (this.met && this.hidden > RADIO) { const a = Math.random() * 6.28, r = 15 + this.hidden * 2.5, t = Math.min(9, this.hidden * 0.8); this.hunt = { x: this.known.x + this.going.x * t + Math.cos(a) * r, z: this.known.z + this.going.z * t + Math.sin(a) * r }; }
       this.survey();
     }
+    // la patrulla que se ha quedado muy atrás deja su puesto a otra que sale de una calle cercana
+    if ((this.relief -= dt) <= 0) {
+      this.relief = 0.8;
+      const before = traffic.drivers.length;
+      traffic.drivers = traffic.drivers.filter((d) => { const c = d.car, late = d.cop && Math.hypot(c.x - t.x, c.z - t.z) > (d.cop.see ? 170 : BEHIND) && unseen(c.x - t.x, c.z - t.z, look); if (late) traffic.cars.splice(traffic.cars.indexOf(c), 1); return !late; });
+      if (traffic.drivers.length < before) this.timer = Math.min(this.timer, 0.4);
+    }
+    const own = this.combat.own;
+    if (stars > 2 && own && own.vf > 9 && this.met && this.hidden < RADIO && (this.trap -= dt) <= 0) this.trap = this.barrier(stars, own, look) ? 24 + Math.random() * 12 : 1.5;
     if ((this.timer -= dt) <= 0) {
-      this.timer = EVERY[stars] * ((this.met && this.hidden > 5) ? 2.5 : 1);
-      // la patrulla que se ha quedado muy atrás deja su puesto a otra más cercana
-      traffic.drivers = traffic.drivers.filter((d) => { const c = d.car, late = d.cop && Math.hypot(c.x - t.x, c.z - t.z) > 150 && unseen(c.x - t.x, c.z - t.z, look); if (late) traffic.cars.splice(traffic.cars.indexOf(c), 1); return !late; });
+      this.timer = EVERY[stars] * ((this.met && this.hidden > RADIO) ? 1.5 : 1);
       const cars = traffic.drivers.filter((d) => d.cop).length, agents = this.agents().length;
       if (cars < CARS[stars] && agents + cars * 2 < AGENTS[stars] + 1) this.send(stars, look);
       // los coches que se quedaron vacíos atrás se retiran
@@ -198,20 +209,53 @@ export class Police {
     return r.list;
   }
 
-  /** Una patrulla nueva entra por una calle fuera de la vista. */
+  /** Una patrulla nueva entra por una calle cercana, fuera de la vista; si él va deprisa, mejor por delante. */
   private send(stars: number, look: { x: number; z: number }) {
-    const t = this.target, { streets, terrain } = this.world, roads = streets.near(this.hunt.x, this.hunt.z, 150).filter((e) => ROAD.test(e.c) && e.c !== "service" && e.len > 14);
+    const t = this.target, { streets, terrain } = this.world, go = this.combat.own && this.hidden < RADIO ? this.going : { x: 0, z: 0 }, roads = streets.near(this.hunt.x + go.x * 2, this.hunt.z + go.z * 2, 150).filter((e) => ROAD.test(e.c) && e.c !== "service" && e.len > 14);
     if (!this.goal || !roads.length) return;
-    for (let k = 0; k < 24; k++) {
+    let best: { e: Street; s: number; dir: number; p: ReturnType<World["streets"]["at"]>; k: number } | null = null;
+    for (let k = 0, found = 0; k < 28 && found < 5; k++) {
       const e = roads[Math.floor(Math.random() * roads.length)], s = Math.random() * e.len, dir = this.way(e, s), p = streets.at(e, s, dir * Math.min(1.6, e.w / 4)), d = Math.hypot(p.x - t.x, p.z - t.z), road = dir > 0 ? this.far[e.b] + e.len - s : this.far[e.a] + s;
-      if (d < 60 || d > 145 || road > 330 || !unseen(p.x - t.x, p.z - t.z, look) || !streets.inside(p.x, p.z) || this.traffic.cars.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 7)) continue;
-      const riot = stars > 3 && Math.random() < 0.6, seed = Math.floor(random(++this.seed * 7919)() * 1e6), car = new Vehicle(riot ? "furgon" : "policia", seed, p.x, p.z, p.a + (dir > 0 ? 0 : Math.PI));
-      car.driver = copLook(seed, riot); car.mate = copLook(seed + 1, riot); car.parked = false; car.siren = true; car.vf = 10;
+      if (d < 60 || d > 145 || road > 400 || !unseen(p.x - t.x, p.z - t.z, look) || !streets.inside(p.x, p.z) || this.traffic.cars.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 7)) continue;
+      found++;
+      const ahead = (p.x - t.x) * go.x + (p.z - t.z) * go.z - road * 0.5;
+      if (!best || ahead > best.k) best = { e, s, dir, p, k: ahead };
+    }
+    if (best) {
+      const { e, s, dir, p } = best, riot = stars > 3 && Math.random() < 0.6, seed = Math.floor(random(++this.seed * 7919)() * 1e6), car = new Vehicle(riot ? "furgon" : "policia", seed, p.x, p.z, p.a + (dir > 0 ? 0 : Math.PI));
+      car.driver = copLook(seed, riot); car.mate = copLook(seed + 1, riot); car.parked = false; car.siren = true; car.vf = 13;
       car.y = e.u ? terrain.bare(p.x, p.z) : 999; car.settle(this.world, 0);
       this.traffic.cars.push(car); this.traffic.drivers.push({ car, e, dir, s, stuck: 0, fear: 0, route: random(seed), cop: patrolState() });
       return;
     }
     this.timer = Math.min(this.timer, 0.8);
+  }
+
+  /** Control: dos patrullas cruzadas en la calle por la que va, con los agentes ya fuera. */
+  private barrier(stars: number, own: Vehicle, look: { x: number; z: number }) {
+    const { streets, terrain } = this.world, n = streets.nearest(own.x, own.z, 14, (e) => ROAD.test(e.c)), wide = (e: Street) => e.w >= 5 && e.c !== "service";
+    if (!n || this.agents().length > AGENTS[stars]) return false;
+    // sigue la calle, lo más recto posible, hasta más allá de la vista
+    let e = n.e, dir = Math.cos(streets.at(e, n.s).a - own.heading) > 0 ? 1 : -1, s = n.s, left = 128 + Math.random() * 15;
+    for (let i = 0; i < 14; i++) {
+      const room = dir > 0 ? e.len - s : s;
+      if (left < room) break;
+      left -= room;
+      const node = dir > 0 ? e.b : e.a, a = streets.at(e, dir > 0 ? e.len : 0).a + (dir > 0 ? 0 : Math.PI), last = e, out = this.links[node].filter((o) => o !== last && (!o.o || o.a === node)).map((o) => { const way = o.a === node ? 1 : -1; return { o, way, turn: Math.abs(wrap(streets.at(o, way > 0 ? 1 : o.len - 1).a + (way > 0 ? 0 : Math.PI) - a)) }; }).sort((p, q) => p.turn - q.turn)[0];
+      if (!out || out.turn > 0.9) return false;
+      e = out.o; dir = out.way; s = dir > 0 ? 0 : e.len;
+    }
+    s = clamp(s + dir * left, 0, e.len);
+    const mid = streets.at(e, s), away = Math.hypot(mid.x - own.x, mid.z - own.z);
+    if (!wide(e) || away < 85 || !unseen(mid.x - own.x, mid.z - own.z, look) || !streets.inside(mid.x, mid.z) || this.traffic.cars.some((c) => Math.hypot(c.x - mid.x, c.z - mid.z) < (c.driver ? 8 : 3.4))) return false;
+    for (const side of e.w > 7.5 ? [-1, 1] : [0]) {
+      const p = streets.at(e, s, side * Math.min(2.6, e.w / 4 + 0.4)), seed = Math.floor(random(++this.seed * 7919)() * 1e6), riot = stars > 3 && side > 0, car = new Vehicle(riot ? "furgon" : "policia", seed, p.x, p.z, p.a + Math.PI / 2 + side * 0.25);
+      car.driver = copLook(seed, riot); car.mate = copLook(seed + 1, riot); car.parked = false; car.siren = true;
+      car.y = e.u ? terrain.bare(p.x, p.z) : 999; car.settle(this.world, 0);
+      const d: Driver = { car, e, dir, s, stuck: 0, fear: 0, route: random(seed), cop: patrolState() };
+      this.traffic.cars.push(car); this.traffic.drivers.push(d); this.dismount(d);
+    }
+    return true;
   }
 
   /** Persecución en coche: por las calles hasta tenerlo a la vista, y entonces derecho a por él. */
@@ -229,13 +273,13 @@ export class Police {
     if (stop && !k.direct && away < 55 && route.length < 4 && last && Math.hypot(last.x - c.x, last.z - c.z) < 9) { this.dismount(d); return; }
     const lead = own ? Math.min(0.8, away / 30) : 0, reach = 3.5 + c.vf * 0.38, near = k.direct ? { x: t.x + (own ? own.fx * own.vf * lead : 0), z: t.z + (own ? own.fz * own.vf * lead : 0) } : route.find((p) => Math.hypot(p.x - c.x, p.z - c.z) > reach) ?? last ?? t;
     const err = wrap(Math.atan2(-(near.x - c.x), -(near.z - c.z)) - c.heading);
-    let speed = (15 + stars * 1.8) * (1 - Math.min(0.75, Math.abs(err) * 0.9)), steer = clamp(-err * 2.6, -1, 1);
+    let speed = (16 + stars * 2) * (1 - Math.min(0.75, Math.abs(err) * 0.9)), steer = clamp(-err * 2.6, -1, 1);
     // frena a tiempo para cada curva, según lo cerrada que sea y lo que falta para llegar
     if (!k.direct) for (let i = 2, room = GAP; i < route.length; i++, room += GAP) {
       const [a, b, o] = [route[i - 2], route[i - 1], route[i]], turn = Math.abs(wrap(Math.atan2(o.x - b.x, o.z - b.z) - Math.atan2(b.x - a.x, b.z - a.z)));
       if (turn > 0.15 && Math.hypot(o.x - b.x, o.z - b.z) > 1) speed = Math.min(speed, Math.sqrt(46 / turn + 14 * room));
     }
-    if (k.direct) speed = own ? Math.max(speed, Math.min(c.spec.top, own.speed + 7)) * (Math.abs(err) > 1 ? 0.35 : 1) : Math.min(speed, Math.sqrt(Math.max(0, away - 8) * 9));
+    if (k.direct) speed = own ? Math.max(speed, Math.min(c.spec.top, own.speed + 8)) * (Math.abs(err) > 1 ? 0.35 : 1) : Math.min(speed, Math.sqrt(Math.max(0, away - 8) * 9));
     if (own && stop && away < 13) speed = Math.min(speed, Math.max(0, away - 7));
     // esquiva lo que tiene delante, y frena por la gente
     const see = 4 + c.vf * 0.9, sight = (x: number, z: number) => { const ox = x - c.x, oz = z - c.z; return { f: ox * c.fx + oz * c.fz, r: -ox * c.fz + oz * c.fx }; };

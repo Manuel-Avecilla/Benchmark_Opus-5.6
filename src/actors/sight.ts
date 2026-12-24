@@ -2,7 +2,7 @@ import { wrap } from "../core/math";
 
 /** Lo que abarca la vista: alcance, medio ángulo en radianes y distancia a la que nota a alguien aunque esté detrás. */
 export interface Eye { range: number; half: number; near: number }
-export const ON_FOOT: Eye = { range: 42, half: 0.95, near: 4 }, IN_CAR: Eye = { range: 58, half: 0.8, near: 6 };
+export const ON_FOOT: Eye = { range: 45, half: 0.95, near: 4.5 }, IN_CAR: Eye = { range: 64, half: 0.82, near: 7 };
 
 /** Si un punto cae dentro del cono de quien está en `x`, `z` con rumbo `a`. No mira si hay muros. */
 export function inCone(e: Eye, x: number, z: number, a: number, tx: number, tz: number) {

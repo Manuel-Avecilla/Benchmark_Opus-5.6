@@ -9,6 +9,8 @@ Montequinto (Dos Hermanas, Sevilla) en 3D y en el navegador, con el aire de los 
 - **Diecinueve vehículos**, todos conducibles: coches, motos, autobús, camión, patrullas, bicicleta y patinete, cada uno con su motor y su claxon, y con abolladuras, fuego y explosiones.
 - **Vida en la calle:** tráfico, peatones que pasean, se sientan o sacan al perro, palomas y ciclo de día y noche. Algunos vecinos se defienden si les pegas.
 - **Armas:** diez, en una rueda de selección. Empiezas con las manos vacías: se compran en seis autocaravanas aparcadas en descampados a las afueras.
+- **Coches cerrados:** se rompe la ventanilla y se hace el puente, con riesgo de alarma. Con la ganzúa se abren sin ruido y también se fuerzan los maleteros.
+- **Choques:** quitan vida y, a gran velocidad, el conductor sale despedido.
 - **Dinero:** roba carteras por la espalda, recoge lo que sueltan los muertos o revienta las puertas traseras de un furgón blindado de «Tunsagur».
 - **Policía:** de una a cinco estrellas de búsqueda, con conos de visión en el radar: mantente fuera de ellos y te librarás. Pueden aturdirte y detenerte. Si te eliminan, vuelves junto a un centro de salud.
 - Mundo abierto para explorar, sin misiones. Todo funciona en el navegador, sin servidor ni cuentas.
@@ -40,7 +42,7 @@ Abre la dirección que aparece en la terminal.
 | Mayús | Correr o pedalear fuerte |
 | Espacio | Saltar o freno de mano |
 | Clic / clic derecho | Disparar o golpear / apuntar |
-| E | Comprar, o robar por la espalda (mantener) |
+| E | Comprar; robar por la espalda o forzar un maletero (mantener) |
 | Tab / R | Rueda de armas / recargar |
 | H | Claxon o timbre |
 | T | Adelantar una hora |

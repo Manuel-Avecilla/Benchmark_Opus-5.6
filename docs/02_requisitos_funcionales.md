@@ -20,12 +20,15 @@ Prioridad: **I** imprescindible; **R** recortable si peligra el mapa o el rendim
 | RF-10f | Barras de vida y estamina | I |
 | RF-10g | Dinero: robo por la espalda, muertos y furgones blindados que se abren con una explosión detrás | I |
 | RF-10h | El jugador empieza desarmado y compra las armas en autocaravanas situadas en descampados | I |
+| RF-10i | Coches aparcados cerrados: ventanilla rota o ganzúa, puente, alarmas y maleteros | I |
+| RF-10j | Los choques quitan vida; a gran velocidad, el jugador sale despedido | I |
+| RF-10k | Patrullas que salen de calles cercanas y controles en la calle | I |
 | RF-10d | Algunos peatones se defienden de los golpes | R |
 | RF-11 | Menú inicial con un único comienzo: la entrada de Montequinto, junto al cartel (antes, tres o cuatro puntos) | I |
 | RF-11b | Intro de carga: negro, música y láminas en movimiento, sin fin hasta que carga el juego y con un mínimo de 30 s | I |
 | RF-12 | Pausa con mapa grande y nombres de calles | I |
 | RF-13 | HUD: velocímetro, radar circular giratorio, calle y zona al cambiar | I |
 | RF-14 | Teclado y ratón, esquema GTA de PC, fijo | I |
-| RF-15 | Efectos de sonido; sin música | I |
+| RF-15 | Efectos de sonido, y música solo en las persecuciones (y en la intro) | I |
 | RF-16 | Interfaz solo en español | I |
 | RF-17 | Sin guardado: cada partida empieza de cero | I |

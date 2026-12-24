@@ -36,6 +36,14 @@ export class Vehicle {
   /** Puertas traseras reventadas. */
   open = false;
   parked = true;
+  /** Cerrado con llave, y si quien lo conduce puede arrancarlo; sin llaves hay que hacer el puente. */
+  locked = false; keys = true;
+  /** Lunas rotas: 1, ventanilla izquierda; 2, parabrisas; 4, ventanilla derecha. */
+  broken = 0;
+  /** Maletero forzado. */
+  boot = false;
+  /** Segundos que le quedan a la alarma, y si algo lo acaba de golpear. */
+  alarm = 0; rattled = false;
   touched = false;
   private offsets: number[];
   impact = 0; // golpe del último paso, para sonido y daños
@@ -47,6 +55,9 @@ export class Vehicle {
     const o = this.spec.length / 2 - this.radius, n = Math.max(this.spec.bike ? 2 : 3, Math.ceil(this.spec.length / (this.radius * 2)));
     this.offsets = Array.from({ length: n }, (_, i) => o - (2 * o * i) / (n - 1));
   }
+
+  /** Aparcado por su dueño: cerrado y sin llaves. */
+  shut() { this.locked = !this.spec.bike; this.keys = !!this.spec.pedal; return this; }
 
   get fx() { return -Math.sin(this.heading); }
   get fz() { return -Math.cos(this.heading); }

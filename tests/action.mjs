@@ -110,6 +110,33 @@ const result = await page.evaluate(async () => {
   // estamina: se agota corriendo, obliga a ir al paso y se recupera
   alone(); g.input.down.add("KeyW"); g.input.down.add("ShiftLeft"); g.yaw = Math.PI / 2; const st = out.breath = { full: g.player.stamina }; for (let i = 0; i < 40 && !g.player.winded; i++) { g.simulate(0.5); if (i === 6) st.run = g.player.speed; g.player.x = -410; } g.simulate(0.4); st.tired = g.player.speed; g.input.down.clear(); g.simulate(3); st.back = g.player.stamina; st.ok = !g.player.winded; g.running = true; tick(1 / 60); g.running = false; st.bar = document.querySelector("#stamina i").style.transform;
   delete g.traffic.populate; g.police.active = true;
+  // cerraduras: sin ganzúa rompe la ventanilla, salta la alarma y hace el puente; con ella, entra sin ruido
+  const Car = g.traffic.rouse({ id: 1e6 + 1, kind: "berlina", paint: 0, x: -410, z: 170, a: 0 }).constructor;
+  const put = (kind, x, z, a = 0, paint = 0) => { const v = new Car(kind, paint, x, z, a).shut(); v.settle(g.world, 0); g.traffic.cars.push(v); return v; };
+  const steal = (pick, kind = "berlina") => {
+    alone(); g.police.reset(); g.police.active = true; g.locks.pick = pick; const v = put(kind, -410, 188); g.player.place(-411.6, 188, 0, g.world); g.player.safe = 1e9;
+    g.useDoor(); const r = { straight: g.car === v }; g.simulate(pick ? 1.9 : 0.8); Object.assign(r, { in: g.car === v, keys: v.keys, broken: v.broken, alarm: v.alarm > 0, stars: g.police.stars });
+    g.input.down.add("KeyW"); g.simulate(0.8); r.still = v.speed; g.simulate(3.5); r.go = v.speed; r.quiet = v.alarm <= 0; g.input.down.clear(); g.police.active = false; g.police.reset(); return r;
+  };
+  out.break = { smash: steal(false), pick: steal(true), bike: steal(false, "moto") };
+  const boots = (pick) => { let got = 0, open = 0; for (let i = 0; i < 30; i++) { alone(); g.locks.pick = pick; const v = put("utilitario", -410, 186, 0, 9); g.player.place(-410, 188.6, 0, g.world); g.simulate(0.1); g.input.down.add("KeyE"); g.simulate(2.6); g.input.down.clear(); open += v.boot; got += g.loot.money > 0; } return { open, got }; };
+  out.boots = { with: boots(true), without: boots(false) }; g.locks.pick = false;
+  // choques: despacio no pasa nada; deprisa duele, y muy deprisa sale despedido
+  const slam = (kind, v0) => { alone(); const o = put("camion", -410, 172, Math.PI / 2), v = put(kind, -410, 180); o.spec.mass; v.keys = true; v.locked = false; g.board(v); g.player.safe = 0; v.vf = v0; const z = g.player.z; let far = 0; for (let i = 0; i < 90; i++) { g.simulate(1 / 60); far = Math.max(far, z - g.player.z); } return { out: !g.car, lost: 100 - g.player.hp, dead: g.player.dead > 0, far, glass: v.broken }; };
+  const many = (kind, v0) => Array.from({ length: 12 }, () => slam(kind, v0)); out.slam = { slow: slam("berlina", 6), mid: slam("berlina", 20), fast: many("berlina", 44), bike: slam("moto", 17), mad: slam("moto", 55) };
+  // si se aleja mucho, salen patrullas de calles cercanas; librarse cuesta más
+  delete g.traffic.populate; start(-193, 18); g.police.active = true; hot(3); g.simulate(8); g.player.place(-60, -340, 0, g.world); g.player.safe = 1e9; g.police.known = g.police.hunt = { x: -60, z: -340 }; g.police.hidden = 0;
+  let near4 = 0; for (; near4 < 20 && !g.traffic.drivers.some((d) => d.cop && Math.hypot(d.car.x - g.player.x, d.car.z - g.player.z) < 100); near4 += 0.5) { hot(3); g.simulate(0.5); } out.fresh = near4;
+  // control de carretera
+  const avenue = streets.edges.filter((e) => /primary|secondary|tertiary/.test(e.c) && e.w > 7.5 && e.len > 60); let shut = 0, tried = 0;
+  for (const e of avenue.slice(0, 60)) { const p = streets.at(e, 2); if (!streets.inside(p.x, p.z)) continue; tried++; g.traffic.reset(); g.player.place(p.x, p.z, p.a, g.world); if (g.police.barrier(3, { x: p.x, z: p.z, heading: p.a }, { x: -Math.sin(p.a), z: -Math.cos(p.a) })) { shut++; if (g.police.agents().length < 2) shut = -99; } } out.barrier = { shut, tried };
+  // música: empieza con la búsqueda, y el empalme del bucle no se oye
+  g.sound.start(); for (let i = 0; i < 100 && !g.sound.theme; i++) await new Promise((r) => setTimeout(r, 50));
+  const song = g.sound.theme; start(-193, 18); const m = out.music = { before: !!g.sound.tune }; hot(2); g.running = true; tick(1 / 60); m.on = g.sound.tune?.level; m.loop = g.sound.tune?.s.loop;
+  if (song) { const { loopStart: a, loopEnd: b } = g.sound.tune.s, d = song.getChannelData(0), R = song.sampleRate, i = Math.round(a * R), j = Math.round(b * R), n = Math.round(R * 0.4); let ab = 0, aa = 0, bb = 0; for (let k = 0; k < n; k++) { ab += d[i + k] * d[j + k]; aa += d[i + k] ** 2; bb += d[j + k] ** 2; } m.seam = ab / Math.sqrt(aa * bb); m.jump = Math.abs(d[i] - d[j]); m.length = b - a; }
+  g.police.reset(); tick(1 / 60); m.off = g.sound.tune.level === 0; g.running = false; g.sound.chase(false, false, 9); m.gone = !g.sound.tune;
+  out.alarms = [await listen("ulula", 0.8, (s) => s.alarm([{ x: 0, z: -3 }])), await listen("bocina", 0.8, (s) => s.alarm([undefined, { x: 0, z: -3 }]))];
+  g.police.active = true;
   // coste con cinco estrellas
   start(-60, -340); const t0 = performance.now(); for (let i = 0; i < 30; i++) { hot(5); g.player.hp = 100; g.simulate(0.5); } out.msPerStep = (performance.now() - t0) / 900;
   return out;
@@ -136,6 +163,13 @@ const checks = {
   "robar por la espalda": result.lift.back >= 15 && result.lift.front === 0 && result.lift.twice === 0, "los muertos sueltan dinero": result.wads > 0 && result.cash >= 15,
   "blindado: solo cede por detrás": !result.van.front.open && !result.van.shot.open && result.van.rear.open && result.van.rear.wads > 5 && result.van.rear.sum >= 2400 && result.van.rear.guards === 2, "circulan blindados": result.van.seen < 240,
   "estamina": result.breath.full === 100 && result.breath.run > 5.5 && result.breath.tired < 3.2 && result.breath.back > 35 && result.breath.ok && /scaleX\(0\.\d/.test(result.breath.bar),
+  "roba coches rompiendo la ventanilla": !result.break.smash.straight && result.break.smash.in && !result.break.smash.keys && result.break.smash.broken === 1 && result.break.smash.alarm && result.break.smash.stars >= 1 && result.break.smash.still < 0.3 && result.break.smash.go > 3 && result.break.smash.quiet,
+  "con ganzúa, sin romper ni ruido": result.break.pick.in && !result.break.pick.broken && !result.break.pick.alarm && !result.break.pick.stars && result.break.pick.go > 3, "a las motos se les hace el puente": result.break.bike.straight && !result.break.bike.keys && !result.break.bike.broken && result.break.bike.go > 3,
+  "maleteros con ganzúa": result.boots.with.open === 30 && result.boots.with.got > 8 && result.boots.with.got < 30 && result.boots.without.open === 0,
+  "los choques hacen daño": !result.slam.slow.lost && !result.slam.slow.out && result.slam.mid.lost > 5, "sale despedido a gran velocidad": result.slam.fast.some((s) => s.out && s.far > 6 && s.glass & 2 && s.lost > 50) && result.slam.bike.out && result.slam.bike.lost > 15 && result.slam.mad.dead,
+  "patrullas nuevas si se aleja": result.fresh < 12, "controles en la calle": result.barrier.shut > 5,
+  "música en la persecución": !result.music.before && result.music.on > 0 && result.music.loop && result.music.off && result.music.gone, "bucle sin empalme": result.music.seam > 0.95 && result.music.jump < 0.05,
+  "alarmas distintas": result.alarms.every((a) => a.peak > 0.03 && a.peak < 0.6) && result.alarms[0].mark !== result.alarms[1].mark,
   "simulación ligera": result.msPerStep < 4,
 };
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? "  ok  " : " FALLA", name);

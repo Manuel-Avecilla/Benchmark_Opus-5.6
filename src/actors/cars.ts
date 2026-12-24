@@ -23,6 +23,27 @@ interface Body {
 
 /** El blindado con las puertas de atrás reventadas. */
 export const OPEN = "blindado abierto";
+/** Coches con maletero que se puede forzar: con portón, o con tapa. Al nombre se le añade `LIFTED` para el modelo con él abierto. */
+const HATCH = ["utilitario", "familiar", "todocamino", "furgoneta"], DECK = ["berlina", "taxi", "deportivo", "descapotable"];
+export const BOOTS = new Set([...HATCH, ...DECK]), LIFTED = " forzado";
+
+/** Maletero abierto, sobre la carrocería cerrada: el hueco oscuro, lo que hay dentro y la tapa levantada. */
+function boot(s: Shape, kind: string, b: Body) {
+  const { length: L, width: W } = SPECS[kind], c = b.cabin, y = at(b.line, c.back), w = W * 0.4, VOID: Finish = [0x060606, 0, 0];
+  if (HATCH.includes(kind)) {
+    const top = c.top - 0.05, z = c.roof[1] + 0.05, rear = Math.max(c.back, L / 2) + 0.07, long = Math.hypot(top - y, rear - z) + 0.3;
+    // de la luneta al parachoques, por fuera
+    s.grid([-w, w].map((x) => [[top, z + 0.06], [y + 0.02, rear], [y - 0.42, rear]].map(([yy, q]): V3 => [x, yy, q])), VOID, [0, y, 0]);
+    s.box(w * 1.1, 0.2, 0.05, -w * 0.3, y - 0.3, rear + 0.01, [0x5b3a26, 0, 0]); s.box(w * 0.5, 0.13, 0.05, w * 0.6, y - 0.33, rear + 0.01, [0x3f5668, 0, 0]);
+    const lid = (from: number, to: number, f: Finish, t: number, k = 1) => s.grid([-w * k, w * k].map((x) => [from, to].map((q): V3 => [x, top + 0.05 + q * 0.3 + t, z + q * 0.95])), f, [0, t > 0 ? 0 : 9, z]);
+    for (const t of [0.03, -0.03]) { lid(0, long, t > 0 ? PAINT : TRIM, t); lid(0.12, long * 0.58, DARK_GLASS, t * 1.3, 0.86); }
+    return;
+  }
+  const z0 = c.back + 0.06, z1 = L / 2 - 0.08, long = z1 - z0 + 0.1;
+  s.grid([-w, w].map((x) => [z0, (z0 + z1) / 2, z1].map((q): V3 => [x, at(b.line, q) + 0.05, q])), VOID, [0, 0, (z0 + z1) / 2]);
+  s.box(w * 0.9, 0.05, long * 0.45, -w * 0.35, y + 0.05, (z0 + z1) / 2, [0x5b3a26, 0, 0]);
+  for (const t of [0.025, -0.025]) s.grid([-w, w].map((x) => [0, long].map((q): V3 => [x, y + 0.05 + q * 0.94, z0 + q * 0.34 - t])), t > 0 ? TRIM : PAINT, [0, y, t > 0 ? z0 - 9 : z0 + 9]);
+}
 
 const SEDAN: Body = {
   sill: 0.23, line: [[-2.25, 0.7], [-1.9, 0.77], [-0.98, 0.88], [0, 0.9], [1.35, 0.94], [2, 0.94], [2.25, 0.9]], bow: 0.12, rake: [0.1, -0.05],
@@ -146,6 +167,8 @@ const at = (line: [number, number][], z: number) => {
  * pasos de rueda, interior y cristales aparte; sin él, el mismo volumen en unos 200 triángulos.
  */
 export function carModel(kind: string, fine: boolean): { body: THREE.BufferGeometry; glass: THREE.BufferGeometry | null } {
+  const lifted = kind.endsWith(LIFTED);
+  if (lifted) kind = kind.slice(0, -LIFTED.length);
   if (kind.startsWith("blindado")) return armoured(fine, kind === OPEN);
   const spec = SPECS[kind], b = BODIES[kind], CROWN = b.crown ?? PAINT, c = b.cabin, s = new Shape(), g = new Shape(), W = spec.width, L = spec.length / 2;
   const zF = b.from ?? -L, zB = b.to ?? L, mid = (zF + zB) / 2, core: V3 = [0, 0.6, mid], R = spec.wheel + 0.07, round = b.round ?? 0.14;
@@ -339,6 +362,7 @@ export function carModel(kind: string, fine: boolean): { body: THREE.BufferGeome
   };
   s.warp(shape); g.warp(shape);
   b.extra?.(s, g, fine, L, W);
+  if (lifted) boot(s, kind, b);
   return { body: s.build(), glass: fine ? g.build() : null };
 }
 

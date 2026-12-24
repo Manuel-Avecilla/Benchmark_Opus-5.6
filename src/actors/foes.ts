@@ -32,7 +32,7 @@ export interface Foe {
   cop: boolean; /** Vigilante de un blindado: no se rinde. */ guard?: boolean; arm: Arm; cool: number; swing: number; blow: number; struck: boolean; aim: number; kick: number;
   /** Segundos sin ver al jugador, y hasta volver a comprobarlo. */ lost: number; check: number; shots: number;
   /** Último sitio al que ir, y coche en el que llegó. */ goal: { x: number; z: number } | null; home: Vehicle | null;
-  /** Segundos tirando de la puerta del jugador. */ pull: number; strafe: number; /** Lo tiene ahora mismo a la vista. */ eyes: boolean;
+  /** Segundos tirando de la puerta del jugador. */ pull: number; strafe: number; /** Rumbo con el que bordea un vehículo, y segundos que le quedan. */ round?: { x: number; z: number; t: number }; /** Lo tiene ahora mismo a la vista. */ eyes: boolean;
 }
 
 const COP: Look = { skin: 0xc98f66, hair: 0x20160f, top: 0x22365f, legs: 0x1b2740, shoes: 0x141416, tall: 1, extra: 0x1b2740, parts: 1 << Part.Cap };
@@ -64,7 +64,7 @@ export class Foes {
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, "YXZ"); private s = new THREE.Vector3(1, 1, 1);
   /** Agente que va a esposar al jugador, y cuánto lleva, de 0 a 1. */
   cuffer: Person | null = null; arrest = 0;
-  private yields = false; private clock = 0;
+  private yields = false; /** Segundos que lleva entregado sin que nadie llegue a esposarlo. */ private given = 0; private clock = 0;
   /** Lo detienen; y si la radio acaba de decir dónde está. */
   onArrest: (by: Person) => void = () => {}; tipped: () => boolean = () => false;
   /** Lo saca del coche. */
@@ -82,7 +82,7 @@ export class Foes {
     traffic.armed = (p, h) => this.arm(p, h);
   }
 
-  reset() { this.trail.length = 0; this.cuffer = null; this.arrest = 0; }
+  reset() { this.trail.length = 0; this.given = 0; this.cuffer = null; this.arrest = 0; }
   make(cop: boolean, arm: string, home: Vehicle | null = null, guard = false): Foe { return { cop, guard, arm: ARMS[arm], cool: 0.6 + Math.random() * 0.5, swing: 0, blow: 0, struck: true, aim: 0, kick: 0, lost: 0, check: Math.random() * 0.2, shots: 0, goal: null, home, pull: 0, strafe: Math.random() < 0.5 ? 1 : -1, eyes: false }; }
 
   /** Golpeado a mano: unos se defienden y otros huyen. El carácter de cada cual no cambia. */
@@ -113,10 +113,10 @@ export class Foes {
     let best: Person | null = null, near = 14;
     if (this.yields) for (const p of this.traffic.people) {
       const d = Math.hypot(p.x - q.x, p.z - q.z);
-      if (p.foe?.cop && !p.dead && p.down <= 0 && d < near && Math.abs(p.y - q.y) < 1.5 && p.foe.lost < 0.5 && (floored || soft(p.foe.arm))) { best = p; near = d; }
+      if (p.foe?.cop && !p.dead && p.down <= 0 && d < near && Math.abs(p.y - q.y) < 1.5 && p.foe.lost < 0.5 && (floored || soft(p.foe.arm) || this.given > 2.5)) { best = p; near = d; }
     }
-    this.cuffer = best;
-    this.arrest = clamp(this.arrest + (best && near < 1.5 ? dt / 1.6 : -dt * 1.5), 0, 1);
+    this.cuffer = best; this.given = best ? this.given + dt : 0;
+    this.arrest = clamp(this.arrest + (best && near < (this.given > 8 ? 3 : 1.5) ? dt / 1.6 : -dt * 1.5), 0, 1);
     if (best && this.arrest >= 1) this.onArrest(best);
   }
 
@@ -161,6 +161,7 @@ export class Foes {
       if (own && gap < stop + 0.5 && own.speed < 2.5) { if ((f.pull += dt) > 0.9) { f.pull = 0; this.onDrag(); } } else f.pull = 0;
     }
     if (f.swing > 0) want = Math.min(want, 0.8);
+    if (f.round) { if ((f.round.t -= dt) > 0 && want > 1) { tx = f.round.x; tz = f.round.z; } else f.round = undefined; }
     // cuerpo a cuerpo, sin meterse uno dentro del otro
     if (!own && d < 0.85 && Math.abs(t.y - p.y) < 1.5) { p.x -= (dx / d) * (0.85 - d); p.z -= (dz / d) * (0.85 - d); }
     // no se amontonan
@@ -174,7 +175,7 @@ export class Foes {
     const hit = walls.push(p, 0.3, p.y);
     // topa con una esquina: la rodea
     if (hit && p.go > 1) { const k = Math.sign(hit.nx * -tz + hit.nz * tx) || 1; p.x += -hit.nz * k * dt * 1.5; p.z += hit.nx * k * dt * 1.5; }
-    for (const v of this.traffic.cars) { if (Math.abs(v.y - p.y) > 2 || Math.hypot(v.x - p.x, v.z - p.z) > v.spec.length / 2 + 1) continue; for (const o of v.circles()) { const ox = p.x - v.x - v.fx * o, oz = p.z - v.z - v.fz * o, k = Math.hypot(ox, oz), r = v.radius + 0.3; if (k < r && k > 1e-3) { p.x += (ox / k) * (r - k); p.z += (oz / k) * (r - k); } } }
+    for (const v of this.traffic.cars) { if (Math.abs(v.y - p.y) > 2 || Math.hypot(v.x - p.x, v.z - p.z) > v.spec.length / 2 + 1) continue; for (const o of v.circles()) { const ox = p.x - v.x - v.fx * o, oz = p.z - v.z - v.fz * o, k = Math.hypot(ox, oz), r = v.radius + 0.3; if (k < r && k > 1e-3) { const nx = ox / k, nz = oz / k; p.x += nx * (r - k); p.z += nz * (r - k); if (want > 1 && !f.round && (tx * nx + tz * nz) / l < -0.4) { const a = -(v.x - p.x) * v.fx - (v.z - p.z) * v.fz, b = (t.x - v.x) * v.fx + (t.z - v.z) * v.fz, way = a + b > 0 ? 1 : -1; f.round = { x: v.fx * way + nx * 0.12, z: v.fz * way + nz * 0.12, t: Math.max(0.2, (v.spec.length / 2 + 0.7 - a * way) / pace) }; } } } }
     p.y = terrain.height(p.x, p.z, p.y);
     p.phase += p.go * dt * cadence(p.go) * (Math.cos(Math.atan2(-tx, -tz) - p.a) < -0.2 ? -1 : 1);
 

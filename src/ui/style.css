@@ -46,7 +46,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 .4em; border-radius: 3
 #shop header span { font-size: 22px; color: #9fd08a; }
 #shop b { font-weight: 400; }
 #shop ul { margin: 0; padding: 0; list-style: none; }
-#shop li { display: grid; grid-template-columns: 76px 1fr auto; align-items: center; gap: 14px; padding: 4px 20px; font-size: 20px; }
+#shop li { display: grid; grid-template-columns: 76px 1fr auto; align-items: center; gap: 14px; padding: 2px 20px; font-size: 20px; }
 #shop li b { font-size: 18px; text-shadow: none; }
 #shop li svg { width: 68px; height: 34px; fill: currentColor; }
 #shop .dear, #shop .mine { color: rgb(255 255 255 / .5); }

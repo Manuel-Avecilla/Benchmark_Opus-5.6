@@ -43,6 +43,7 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 | `core/blend.ts` | Posiciones intermedias entre dos pasos de la física |
 | `world/lettering.ts` | Carteles de entrada, letras sobre fachada y murales |
 | `ui/wheel.ts` | Rueda de armas |
+| `actors/locks.ts` | Cerraduras, puente, maleteros y alarmas |
 | `actors/loot.ts` | Dinero: fajos, robo por la espalda y asalto a blindados |
 | `actors/armoured.ts` | Modelo del furgón blindado, cerrado y reventado |
 | `world/dealers.ts`, `ui/shop.ts` | Autocaravanas y su tienda |

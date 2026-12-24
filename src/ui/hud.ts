@@ -68,7 +68,7 @@ export class Hud {
       ($("speed").firstElementChild as SVGElement).style.color = HEALTH[Math.min(3, Math.floor(car.damage * 4))];
     }
     $("hint").hidden = !hint;
-    if (hint) { write($("hint").children[0], hint[0]); write($("hint").children[1], hint[1]); }
+    if (hint) { ($("hint").children[0] as HTMLElement).hidden = !hint[0]; write($("hint").children[0], hint[0]); write($("hint").children[1], hint[1]); }
     $("lift").hidden = lift <= 0; fill("lift", lift);
 
     if ((this.locate -= dt) <= 0) {
