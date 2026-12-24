@@ -20,7 +20,7 @@ class Osm:
     """Nodos y vías de OpenStreetMap de todos los recortes, sin duplicados."""
 
     def __init__(self):
-        self.nodes, self.node_tags, self.ways = {}, {}, {}
+        self.nodes, self.node_tags, self.ways, self.drawn = {}, {}, {}, []
         for path in sorted((RAW / "osm").glob("*.xml")):
             root = ET.parse(path).getroot()
             for n in root.iter("node"):
@@ -37,12 +37,12 @@ class Osm:
         return LineString(pts) if len(pts) > 1 else None
 
     def areas(self, test):
-        """Polígonos cerrados cuyas etiquetas cumplen `test`."""
+        """Polígonos cerrados cuyas etiquetas cumplen `test`, más los leídos en la ortofoto (`drawn`)."""
         out = []
         for refs, tags in self.ways.values():
             if len(refs) > 3 and refs[0] == refs[-1] and test(tags):
                 out.append((shapely.make_valid(Polygon([self.nodes[r] for r in refs])), tags))
-        return out
+        return out + [(g, t) for g, t in self.drawn if test(t)]
 
 
 def overture_buildings():

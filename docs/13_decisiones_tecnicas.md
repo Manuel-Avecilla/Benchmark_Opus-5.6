@@ -72,3 +72,6 @@
 | D-068 | Bordillo amarillo en todas las esquinas, rebaje rojizo en los pasos y baldosa de dos tonos en buena parte de las calles | Se repiten en casi todas las capturas; extenderlo al resto del barrio es una **generalización** | Tomada |
 | D-069 | Los murales de la A-376 son pinturas inventadas | Son obra de otras personas; solo se imita que las pantallas están pintadas | Tomada |
 | D-070 | Los testeros de una promoción pueden ser las caras cortas y no solo las norte y sur | Hay bloques orientados de las dos maneras | Tomada |
+| D-071 | Piscinas privadas y suelo de patios se detectan por color en la ortofoto | OSM no los tiene, y trazarlos a mano en todo el barrio no es viable. La licencia lo permite | Tomada |
+| D-072 | Patios como clase de suelo propia, con baldosa neutra teñida del color real de la foto | Una textura con color propio volvía rojizas todas las terrazas | Tomada |
+| D-073 | El asfalto se parte por calle y las vías rápidas no deciden el pavimento de las aceras vecinas | Evita bordes en dientes de sierra | Tomada |

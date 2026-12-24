@@ -18,6 +18,13 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
   const skip = (body: number, lid: number) => [box(1.9, 1.25, 1.2, 0, 0.74, 0, body), box(1.98, 0.1, 1.28, 0, 1.4, 0, lid), paint(new THREE.CylinderGeometry(0.7, 0.7, 1.94, 4, 1).rotateZ(Math.PI / 2).rotateX(Math.PI / 4).scale(1, 0.62, 0.9).translate(0, 1.4, 0), lid),
     ...[-1, 1].flatMap((s) => [box(0.05, 1.1, 0.1, s * 1.02, 0.95, 0.3, 0xb4b8ba), box(0.05, 0.1, 0.7, s * 1.02, 1.45, 0, 0xb4b8ba)]), box(1.1, 0.16, 0.04, 0, 1.2, -0.62, 0x1a1a1a), box(1.7, 0.14, 1, 0, 0.07, 0, 0x26282a)];
   const cone = (r0: number, r1: number, h: number, y: number, n: number, hex: number, x = 0, z = 0) => paint(new THREE.CylinderGeometry(r0, r1, h, n).translate(x, y, z), hex);
+  /** Portería: marco blanco y red en listones finos. */
+  const goal = (w: number, h: number, d: number) => {
+    const white = 0xf2f2ee, net = 0xc9cdca;
+    return [box(0.12, h, 0.12, -w / 2, h / 2, 0, white), box(0.12, h, 0.12, w / 2, h / 2, 0, white), box(w + 0.12, 0.12, 0.12, 0, h, 0, white),
+      ...[-1, 1].flatMap((s) => [box(0.06, h * 0.96, 0.06, (s * w) / 2, h / 2, d, net), box(0.05, 0.05, d, (s * w) / 2, h, d / 2, net), box(0.05, 0.05, d, (s * w) / 2, 0.05, d / 2, net)]),
+      ...Array.from({ length: Math.round(w / 0.6) }, (_, k) => box(0.02, h, 0.02, -w / 2 + (k + 0.5) * 0.6, h / 2, d, net)), ...[0.25, 0.5, 0.75, 1].map((k) => box(w, 0.02, 0.02, 0, h * k, d, net))];
+  };
   const MODELS: Record<string, () => THREE.BufferGeometry[]> = {
     bus: () => [box(3.6, 0.1, 1.4, 0, 2.5, 0, 0x2f6b4f), box(3.6, 2.2, 0.06, 0, 1.3, 0.65, 0x9fb8c0), box(0.08, 2.5, 0.08, -1.7, 1.25, -0.5, 0x333333), box(0.08, 2.5, 0.08, 1.7, 1.25, -0.5, 0x333333), box(2.4, 0.08, 0.4, 0, 0.5, 0.35, 0x8a5a33)],
     semaforo: () => [box(0.12, 3, 0.12, 0, 1.5, 0, 0x2b2b2b), box(0.32, 0.95, 0.28, 0, 3.2, 0, 0x1a1a1a), box(0.2, 0.2, 0.32, 0, 3.5, 0, 0xc22f22), box(0.2, 0.2, 0.32, 0, 3.2, 0, 0xc79a22), box(0.2, 0.2, 0.32, 0, 2.9, 0, 0x2fa04a)],
@@ -46,11 +53,19 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
     // hito flexible, separador de carril y media esfera
     hito: () => [cone(0.09, 0.1, 0.75, 0.38, 8, 0x2a62b5), cone(0.105, 0.105, 0.09, 0.6, 8, 0xeef0f0), cone(0.105, 0.105, 0.09, 0.42, 8, 0xeef0f0), cone(0.16, 0.18, 0.04, 0.02, 8, 0x2a62b5)],
     separador: () => [paint(new THREE.CylinderGeometry(0.1, 0.27, 0.16, 4, 1).rotateY(Math.PI / 4).scale(4.6, 1, 0.9).translate(0, 0.08, 0), 0x2f6cc4)],
+    // porterías (la boca mira a −z), canasta y red de tenis
+    porteria: () => goal(7.32, 2.44, 1.9),
+    porteria_sala: () => goal(3, 2, 1),
+    canasta: () => [box(0.14, 3.1, 0.14, 0, 1.55, 0.5, 0x2f5d8c), box(0.1, 0.1, 1, 0, 3, 0.05, 0x2f5d8c), box(1.8, 1.05, 0.05, 0, 3.4, -0.45, 0xf0f0ea), box(0.6, 0.45, 0.02, 0, 3.3, -0.485, 0xc8452f), box(0.52, 0.45, 0.03, 0, 3.3, -0.495, 0xf0f0ea), paint(new THREE.TorusGeometry(0.23, 0.02, 4, 10).rotateX(Math.PI / 2).translate(0, 3.05, -0.74), 0xd8532c), cone(0.22, 0.13, 0.4, 2.84, 8, 0xe8e8e4, 0, -0.74)],
+    red: () => [box(12.6, 0.06, 0.03, 0, 0.94, 0, 0xf2f2ee), box(12.6, 0.8, 0.015, 0, 0.5, 0, 0x2c3a38), box(0.09, 1.07, 0.09, -6.3, 0.53, 0, 0x2c4438), box(0.09, 1.07, 0.09, 6.3, 0.53, 0, 0x2c4438)],
     media_esfera: () => [paint(new THREE.SphereGeometry(0.24, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), 0xe9e7e0)],
     // puerta de parque: tres pilares blancos con remate piramidal y dos hojas abiertas hacia dentro
     portada: () => [...[-3.4, 0, 3.4].flatMap((x) => [box(0.75, 2.9, 0.75, x, 1.45, 0, 0xf2f0ea), box(0.95, 0.14, 0.95, x, 2.95, 0, 0xe2ded4), paint(new THREE.CylinderGeometry(0, 0.6, 0.5, 4).rotateY(Math.PI / 4).translate(x, 3.27, 0), 0xf2f0ea)]),
       ...[-2.9, -0.5, 0.5, 2.9].flatMap((x) => [...[0, 1, 2, 3, 4, 5].map((k) => box(0.04, 2, 0.04, x, 1.1, 0.5 + k * 0.24, 0x23302b)), box(0.05, 0.06, 1.35, x, 0.2, 1.05, 0x23302b), box(0.05, 0.06, 1.35, x, 2.05, 1.05, 0x23302b)]),
       ...[-5.6, 5.6].map((x) => box(3.6, 0.75, 0.3, x, 0.37, 0, 0xc9834f))],
+    // verja de comunidad: pilares de albero con remate piramidal sobre zócalo de barro
+    pilares: () => [...[[-7.6, 0.62, 2.1], [-4.1, 0.86, 3], [4.1, 0.86, 3], [6.9, 0.62, 2.1]].flatMap(([x, w, h]) => [box(w * 1.9, 0.95, w * 1.9, x, 0.47, 0, 0xc98a62), box(w * 1.7, h - 0.95, w * 1.7, x, 0.95 + (h - 0.95) / 2, 0, 0xe2ae45), box(w * 1.95, 0.14, w * 1.95, x, h, 0, 0xd39c38), paint(new THREE.CylinderGeometry(0, w * 1.2, w * 1.6, 4).rotateY(Math.PI / 4).translate(x, h + w * 0.86, 0), 0xe9bb58)]),
+      ...[-6.6, -6.2, -5.8, -5.4].map((x) => box(0.05, 1.9, 0.05, x, 1.05, 0, 0x23272a)), box(1.7, 0.7, 0.05, -5.9, 0.45, 0, 0x23272a), box(1.7, 0.06, 0.06, -5.9, 1.98, 0, 0x23272a), box(0.62, 0.62, 0.04, 4.1, 2.05, 0.75, 0xeceae2), box(0.4, 0.4, 0.04, -4.1, 1.95, 0.75, 0xc8623c)],
     surtidor: () => [box(3.6, 0.16, 1.1, 0, 0.08, 0, 0xc9c6bd), box(0.95, 1.75, 0.5, 0, 1.03, 0, 0xf0efec), box(0.97, 0.3, 0.52, 0, 1.75, 0, 0xd8532c), box(0.55, 0.32, 0.54, 0, 1.35, 0, 0x26333d), ...[-0.55, 0.55].map((x) => box(0.1, 0.4, 0.2, x, 1, 0, 0x222222)), ...[-1.55, 1.55].map((x) => cone(0.08, 0.08, 0.95, 0.55, 6, 0xd8532c, x))],
     papel: () => skip(0x2f66ad, 0x26548f),
     envases: () => skip(0xe0ba2c, 0xc4a022),
@@ -82,10 +97,10 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
   };
   for (const kind of ["bus", "semaforo", "stop", "ceda"])
     place(kind, info.props.filter((p) => p[0] === kind).map((p) => beside(p[1] / 10, p[2] / 10, kind === "bus" ? 1.3 : 0.5)));
-  for (const kind of ["fuente", "hidrante", "aparcabicis", "contenedor", "papel", "envases", "banco", "juegos", "hito", "separador", "media_esfera", "portada", "surtidor", "terraza"])
+  for (const kind of ["fuente", "hidrante", "aparcabicis", "contenedor", "papel", "envases", "banco", "juegos", "hito", "separador", "media_esfera", "portada", "surtidor", "terraza", "pilares", "ropa", "porteria", "porteria_sala", "canasta", "red"])
     place(kind, info.extras.filter((p) => p[0] === kind).map((p) => [p[1] / 10, p[2] / 10, p[3]]));
   // lo que no se puede atravesar: tramos a lo largo del modelo [desde, hasta]
-  const SOLID: Record<string, [number, number][]> = { portada: [[-7.4, -3], [-0.4, 0.4], [3, 7.4]], surtidor: [[-1.8, 1.8]], contenedor: [[-1, 1]], papel: [[-1, 1]], envases: [[-1, 1]] };
+  const SOLID: Record<string, [number, number][]> = { pilares: [[-8.2, -3.3], [3.3, 7.5]], ropa: [[-0.6, 0.6]], portada: [[-7.4, -3], [-0.4, 0.4], [3, 7.4]], surtidor: [[-1.8, 1.8]], red: [[-6.3, 6.3]], contenedor: [[-1, 1]], papel: [[-1, 1]], envases: [[-1, 1]] };
   for (const [kind, x, z, a] of info.extras) for (const [s, e] of SOLID[kind] ?? []) walls.add(x / 10 + Math.cos(a) * s, z / 10 - Math.sin(a) * s, x / 10 + Math.cos(a) * e, z / 10 - Math.sin(a) * e);
   // contenedores inventados, en la banda de aparcamiento de algunas calles
   const bins: Spot[] = [], paper: Spot[] = [], cans: Spot[] = [], glass: Spot[] = [], clothes: Spot[] = [];

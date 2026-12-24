@@ -40,7 +40,7 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 | `game.ts`, `main.ts` | Bucle, cámara y HUD; arranque y menús |
 | `ui/intro.ts` | Pantalla de carga con láminas y música en bucle |
 
-**Tubería (`tools/`):** `fetch.py` descarga, `build.py` genera, `verify.py` comprueba. Las correcciones manuales van en `overrides.json`, y lo anotado a partir de capturas, en `looks.json`, `sites.json` y `details.json` (este último lo aplica `details.py`: bordillos, marcas de color, pantallas, mobiliario y árboles concretos).
+**Tubería (`tools/`):** `fetch.py` descarga, `build.py` genera, `verify.py` comprueba. Las correcciones manuales van en `overrides.json`, y lo anotado a partir de capturas, en `looks.json`, `sites.json` y `details.json` (este último lo aplica `details.py`: bordillos, marcas de color, pantallas, mobiliario y árboles concretos). `aerial.py` lee de la ortofoto piscinas y suelos de patios y parques, y `courts.py` dibuja y amuebla las pistas deportivas.
 
 La física avanza a pasos fijos de 1/60 s, independientes de los FPS. Todas las texturas y sonidos se generan por código.
 

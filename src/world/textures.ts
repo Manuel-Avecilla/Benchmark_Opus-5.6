@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { random } from "../core/math";
+import { Surface } from "./data";
 import { LIT } from "./daylight";
 
 /** Capas de la textura en array. El alfa indica cuánto se tiñe cada píxel con el color del edificio o del suelo. */
@@ -11,15 +12,16 @@ export const enum Tex {
   Solar, Ribbon, Louvre, Colonnade, PairWin, Pilaster, Curtain, Slits, Panel, BrickWall, Gate,
   BlockUpB, BlockUpC, HouseUpD, ShopE, ShopF,
   SidewalkB, SidewalkC, SidewalkD, AsphaltB, AsphaltC, PlazaB, PlazaC, DryGrass,
-  Stone, StoneWin, Banded, Porthole, GreenWin, GreyStone, SidewalkE, Count,
+  Stone, StoneWin, Banded, Porthole, GreenWin, GreyStone, SidewalkE, YardTile, YardPlain, Count,
 }
 /** Metros que cubre cada repetición de las capas de suelo. */
 const GROUND_SCALE: Partial<Record<Tex, number>> = {
   [Tex.Base]: 9, [Tex.Asphalt]: 6, [Tex.Sidewalk]: 2.4, [Tex.Grass]: 7, [Tex.Plaza]: 3, [Tex.Pitch]: 8, [Tex.Water]: 6, [Tex.Track]: 5, [Tex.Cycle]: 3, [Tex.Rail]: 3,
-  [Tex.SidewalkB]: 1.6, [Tex.SidewalkC]: 3.2, [Tex.SidewalkD]: 2, [Tex.SidewalkE]: 1.6, [Tex.AsphaltB]: 9, [Tex.AsphaltC]: 7, [Tex.PlazaB]: 3.6, [Tex.PlazaC]: 2.6,
+  [Tex.SidewalkB]: 1.6, [Tex.SidewalkC]: 3.2, [Tex.SidewalkD]: 2, [Tex.SidewalkE]: 1.6, [Tex.AsphaltB]: 9, [Tex.AsphaltC]: 7, [Tex.PlazaB]: 3.6, [Tex.PlazaC]: 2.6, [Tex.YardTile]: 2.4, [Tex.YardPlain]: 7,
 };
 const PAVING: Record<number, Tex[]> = {
   [Tex.Asphalt]: [Tex.Asphalt, Tex.Asphalt, Tex.AsphaltB, Tex.AsphaltC], [Tex.Sidewalk]: [Tex.SidewalkE, Tex.SidewalkB, Tex.Sidewalk, Tex.SidewalkC, Tex.SidewalkE, Tex.SidewalkD, Tex.SidewalkE], [Tex.Plaza]: [Tex.Plaza, Tex.PlazaB, Tex.PlazaC],
+  [Surface.Yard]: [Tex.YardTile, Tex.YardPlain],
 };
 /** Capa de una clase de suelo. `variant` es propio de cada calle. */
 export const groundLayer = (cls: number, variant: number) => PAVING[cls]?.[variant % PAVING[cls].length] ?? cls;
@@ -291,8 +293,8 @@ const PAINTERS: Painter[] = [
   (g, rnd) => brick(g, rnd),
   // portada con arco y óculo
   (g, rnd, f) => {
-    wall(g, rnd, f); g.fillStyle = "#cdb48a"; g.fillRect(22, 34, 20, 30); g.fillStyle = "#6a4327"; g.beginPath(); g.arc(32, 44, 7, Math.PI, 0); g.fill(); g.fillRect(25, 44, 14, 20);
-    g.fillStyle = "#3a2415"; g.fillRect(31.5, 38, 1, 26); g.fillStyle = "#cdb48a"; g.beginPath(); g.arc(32, 18, 6, 0, 7); g.fill(); g.fillStyle = "#33424c"; g.beginPath(); g.arc(32, 18, 4, 0, 7); g.fill(); f.push([22, 34, 20, 30], [26, 12, 12, 12]);
+    wall(g, rnd, f); g.fillStyle = "#d8c9a6"; g.fillRect(17, 28, 30, 36); g.fillStyle = "#7a3f22"; g.fillRect(20, 31, 24, 33); g.fillStyle = "#5a2c17"; for (let y = 33; y < 62; y += 7) for (const x of [22, 27, 33, 38]) g.fillRect(x, y, 4, 5);
+    g.fillStyle = "#3a2415"; g.fillRect(31.5, 31, 1, 33); f.push([17, 28, 30, 36]);
   },
   // bloque: persianas verdes y ropa tendida
   (g, rnd, f) => {
@@ -351,6 +353,9 @@ const PAINTERS: Painter[] = [
   },
   // baldosa hidráulica de dos tonos, en damero
   (g, rnd, f) => { tiles("#c6b9a4", 16, "#978b79")(g, rnd, f); g.fillStyle = "rgba(112,98,84,.34)"; for (let x = 0; x < 4; x++) for (let y = x % 2; y < 4; y += 2) g.fillRect(x * 16 + 1, y * 16 + 1, 15, 15); },
+  // patio: baldosa y hormigón fratasado, neutros para teñirlos con el tono de la ortofoto
+  (g, rnd, f) => tiles("#f2f0ec", 16, "#c9c5bd")(g, rnd, f),
+  (g, rnd) => noise(g, rnd, 240, 22, 2),
 ];
 function shade(g: Ctx, y: number, h: number) { g.fillStyle = "rgba(70,55,45,.28)"; g.fillRect(0, y, S, h); }
 function brick(g: Ctx, rnd: () => number) {
@@ -389,7 +394,7 @@ export function worldMaterial(texture: THREE.DataArrayTexture, ground: boolean) 
         if (vLayer < 0.5) {
           // tierra con manchas de hierba seca
           float dry = smoothstep(0.42, 0.62, vnoise(vPlace.xz * 0.07) * 0.65 + vnoise(vPlace.xz * 0.45) * 0.35);
-          tx.rgb = mix(tx.rgb, texture(uTex, vec3(vPlace.xz / 3.5, ${Tex.DryGrass}.0)).rgb, dry * 0.85) * vec3(1.1, 1.0, 0.84);
+          tx.rgb = mix(tx.rgb, texture(uTex, vec3(vPlace.xz / 3.5, ${Tex.DryGrass}.0)).rgb, dry * 0.5) * vec3(1.06, 1.0, 0.9);
         }
         tx.rgb *= 0.88 + 0.22 * vnoise(vPlace.xz * 0.19);` : ""}
         diffuseColor.rgb *= tx.rgb * mix(vec3(1.0), vTint, tx.a);`)

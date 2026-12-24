@@ -4,14 +4,17 @@ import shapely
 from PIL import Image, ImageDraw
 from shapely.geometry import box
 
+import aerial
 import details
 import landmarks
 import parking
 import street
+from buildings import HOUSE
 from config import E0, E1, N0, N1, OX, OZ
 
 SECTOR = 200
 BASE, ASPHALT, SIDEWALK, GRASS, PLAZA, PITCH, WATER, TRACK, CYCLE, RAIL, PAINT, KERB = range(12)
+YARD = 13  # patio o terraza particular
 WALK = 1.7  # acera mínima ante una fachada
 WILD = 12  # solo en el mapa de clases
 RAISE = 0.12  # todo lo que no es calzada queda un bordillo por encima
@@ -30,6 +33,19 @@ def medians(roads):
         gap = both.buffer(5.5, cap_style="flat").buffer(-5.45).difference(both.buffer(2.6, cap_style="flat")).difference(cross).buffer(-0.5).buffer(0.5)
         out += [g for g in shapely.get_parts(gap) if g.area > 25]
     return shapely.unary_union(out)
+
+
+def fast(r):
+    """Vías rápidas: no tienen acera, así que no deciden el pavimento de las de al lado."""
+    return r["cls"].startswith("motorway") or "Autovía" in r["name"]
+
+
+def hedgerow(roads):
+    """Mediana de la A-376: franja de tierra con adelfas entre las dos calzadas."""
+    both = shapely.unary_union([r["line"] for r in roads if "Autovía" in r["name"]])
+    lanes = shapely.unary_union([r["line"].buffer(r["w"] / 2 + 0.5, cap_style="flat", quad_segs=3) for r in roads if not r["cls"].startswith("motorway_link")])
+    gap = both.buffer(10.5, quad_segs=3).buffer(-10.4, quad_segs=3).difference(lanes).buffer(-0.7).buffer(0.7, quad_segs=2)
+    return shapely.unary_union([g for g in shapely.get_parts(gap) if g.area > 60])
 
 
 def verge(r, tree):
@@ -62,7 +78,9 @@ def surfaces(osm, roads, paths, rails, items, bands):
              if not r["cls"].startswith("motorway") and not r["aisle"]]
     urban += [g.buffer(1.8, join_style="mitre") for g in lots + parking.lots(osm, False)]
     urban.append(island)
-    field = u([*parking.lots(osm, False), details.soft()])
+    middle = hedgerow(roads)
+    asphalt = asphalt.difference(middle)
+    field = u([*parking.lots(osm, False), details.soft(), middle])
 
     def ways(*cls):
         return u([p["line"].buffer(p["w"] / 2, quad_segs=3) for p in paths if p["cls"] in cls and not p["area"]])
@@ -81,7 +99,7 @@ def surfaces(osm, roads, paths, rails, items, bands):
         (SIDEWALK, u(urban).difference(field).simplify(0.15)),
         (PITCH, area(lambda t: t.get("leisure") == "pitch")),
         (PLAZA, u([plaza, ways("footway", "pedestrian", "steps")])),
-        (TRACK, u([ways("track", "path"), dirt, details.zone("dirt"), *parking.lots(osm, False)])),
+        (TRACK, u([ways("track", "path"), dirt, details.zone("dirt"), middle, *parking.lots(osm, False)])),
         (GRASS, area(lambda t: t.get("leisure") in ("park", "garden", "golf_course") or t.get("landuse") == "grass" or t.get("natural") in ("grassland", "scrub")).union(lawn).union(details.zone("lawn"))),
     ]
     used, out = shapely.Polygon(), {}
@@ -101,7 +119,9 @@ def class_raster(classes):
     """Una celda por metro, para saber en el juego qué se pisa."""
     img = Image.new("L", (E1 - E0, N1 - N0), BASE)
     draw = ImageDraw.Draw(img)
-    for cls in (GRASS, TRACK, PLAZA, PITCH, SIDEWALK, CYCLE, WATER, RAIL, ASPHALT):
+    for cls in (YARD, GRASS, TRACK, PLAZA, PITCH, SIDEWALK, CYCLE, WATER, RAIL, ASPHALT):
+        if cls not in classes:
+            continue
         layer = Image.new("1", img.size, 0)
         d = ImageDraw.Draw(layer)
         for g in shapely.get_parts(classes[cls]):
@@ -122,10 +142,57 @@ def wild(raster, solid, dry):
     return raster
 
 
-def variants(cls, pts, tree, names):
+def yards(image, classes, items, playable, parks):
+    """Reparte lo que queda sin clase junto a los edificios según la ortofoto: césped, patio o tierra."""
+    u = shapely.unary_union
+    solid = u([b["geom"] for b in items]).buffer(0.02)
+    near = u([b["geom"].buffer(40, quad_segs=2) for b in items if playable.intersects(b["geom"])])
+    free = near.intersection(playable).difference(u([*classes.values(), solid])).buffer(-0.3).buffer(0.3)
+    small = aerial.tones(image)
+    lawn, paved = aerial.cover(small, free, u([b["geom"].buffer(14, quad_segs=2) for b in items if b.get("lone")]))
+    albero = aerial.bare(small, shapely.make_valid(classes[GRASS]).intersection(u(parks)).intersection(playable))
+    # pegado a una casa y sin verde, es terraza: las de barro cocido se confunden con tierra en la foto
+    porch = u([b["geom"].buffer(4.5, quad_segs=2) for b in items if b["kind"] == HOUSE])
+    paved = u([paved, porch.intersection(free).difference(lawn)])
+    # sigue por debajo de los edificios y sin rendijas de tierra: recortarlo casa por casa costaba 200.000 triángulos
+    taken = u([*classes.values(), lawn])
+    paved = u([paved, solid.intersection(paved.buffer(1))]).buffer(1.2, quad_segs=1, join_style="mitre").buffer(-1.6, quad_segs=1, join_style="mitre").buffer(0.8, quad_segs=1, join_style="mitre").simplify(0.4)
+    paved = u([shapely.Polygon(g.exterior, [h for h in g.interiors if shapely.Polygon(h).area > 40]) for g in shapely.get_parts(paved) if g.area > 12])
+    paved = paved.difference(taken).intersection(playable)
+    paved = u([g for g in shapely.get_parts(paved) if g.area > 3 and g.buffer(-0.25).area > 0])
+    return {**classes, GRASS: u([classes[GRASS].difference(albero), lawn]), TRACK: u([classes[TRACK], albero]), YARD: paved}
+
+
+def lanes(roads, asphalt):
+    """Asfalto partido por calle, de la más importante a la menor: el cambio de firme cae en el borde de la vía y no a saltos de triángulo."""
+    rank = {"motorway": 0, "trunk": 0, "primary": 1, "secondary": 1, "tertiary": 2, "service": 4}
+    groups = {}
+    for r in roads:
+        k = rank.get(r["cls"].split("_")[0], 3)
+        v = 0 if k == 0 else PAVED[paving(r["name"]) % 4]
+        groups.setdefault((k, v), []).append(r["line"].buffer(r["w"] / 2 + 0.4, cap_style="flat", quad_segs=3))
+    out, left = [], asphalt
+    for (_, v), geoms in sorted(groups.items()):
+        zone = shapely.union_all(geoms)
+        out.append((v, left.intersection(zone)))
+        left = left.difference(zone)
+    return out + [(0, left)]
+
+
+PAVED = (0, 0, 2, 3)  # las dos primeras variantes de asfalto comparten textura
+
+
+def paving(name):
+    return sum(map(ord, name)) * 13 % 251
+
+
+def variants(cls, pts, tree, names, plots):
     """Modelo de pavimento de cada triángulo: cada calle tiene el suyo, y no cambia a mitad de tramo."""
     out = np.zeros(len(pts), np.uint8)
-    paved = np.nonzero(np.isin(cls, (ASPHALT, SIDEWALK, PLAZA)))[0]
+    yard = np.nonzero(cls == YARD)[0]
+    if len(yard):
+        out[yard] = np.repeat(plots.nearest(shapely.points(pts[yard].reshape(-1, 3, 2).mean(1))) * 7 % 251, 3)
+    paved = np.nonzero(np.isin(cls, (SIDEWALK, PLAZA)))[0]
     if len(paved):
         mid = pts[paved].reshape(-1, 3, 2).mean(1)
         out[paved] = np.repeat(names[tree.nearest(shapely.points(mid))], 3)
@@ -135,7 +202,8 @@ def variants(cls, pts, tree, names):
 def pitch_colors(osm, image):
     """Color real de cada pista: la mediana de la ortofoto dentro de ella."""
     from buildings import roof_color
-    geoms = [g for g, _ in osm.areas(lambda t: t.get("leisure") == "pitch")]
+    areas = osm.areas(lambda t: t.get("leisure") == "pitch")
+    geoms = [g for g, _ in areas]
     inner = [g if g.geom_type == "Polygon" else max(g.geoms, key=lambda p: p.area) for g in geoms]
     color = np.array([roof_color(image, g) for g in inner], float)
     # la foto las da oscuras y apagadas: más saturación y brillo acotado, mismo tono
@@ -143,11 +211,17 @@ def pitch_colors(osm, image):
     color = np.clip(grey + (color - grey) * 1.7, 5, 255)
     top = color.max(1, keepdims=True)
     color *= np.clip(top, 75, 140) / top
+    known = [t.get("color") for _, t in areas]
+    for fix in details.DATA["pitch_colors"]:
+        known[int(shapely.STRtree(geoms).nearest(shapely.Point(details.utm([fix["at"]])[0])))] = fix["c"]
+    for k, c in enumerate(known):
+        if c:
+            color[k] = c
     return shapely.STRtree(geoms), color.clip(0, 255).astype(np.uint8)
 
 
-def sector_mesh(ix, iy, classes, paint, terrain, tint, pitches, corner):
-    """Vértices (x, y, z, clase) y color de un sector de 200 m. x, z relativos a su esquina noroeste."""
+def sector_mesh(ix, iy, classes, asphalt, paint, terrain, tint, pitches, corner):
+    """Vértices (x, y, z, clase), color y variante de asfalto de un sector de 200 m. x, z relativos a su esquina noroeste."""
     e0, n1 = E0 + ix * SECTOR, N1 - iy * SECTOR
     zone = box(e0, n1 - SECTOR, e0 + SECTOR, n1)
     c = terrain.CELL
@@ -160,7 +234,8 @@ def sector_mesh(ix, iy, classes, paint, terrain, tint, pitches, corner):
     cells = shapely.polygons(np.array(tris, float))
     xy, kind = [], []
     left = cells
-    for cls, geom in classes.items():
+    # el asfalto entra por tramos de firme: su código lleva la variante a cuestas
+    for cls, geom in [(ASPHALT + 100 * (v + 1), g) for v, g in asphalt] + [(k, g) for k, g in classes.items() if k != ASPHALT]:
         local = shapely.make_valid(shapely.clip_by_rect(geom, *zone.bounds)) if geom.intersects(zone) else None
         if local is None or local.is_empty:
             continue
@@ -172,9 +247,10 @@ def sector_mesh(ix, iy, classes, paint, terrain, tint, pitches, corner):
         left = left[~shapely.is_empty(left)]
     emit(left, BASE, xy, kind)
     pts = np.array(xy).reshape(-1, 2)
-    cls = np.repeat(np.array(kind, np.uint8), 3)
+    code = np.repeat(np.array(kind, int), 3)
+    cls, firm = (code % 100).astype(np.uint8), np.maximum(code // 100 - 1, 0).astype(np.uint8)
     y = terrain.height(pts[:, 0], pts[:, 1]) + np.where((cls == ASPHALT) | (cls == RAIL), 0, RAISE)
-    y -= np.where(cls == WATER, 0.25, 0)
+    y -= np.where(cls == WATER, 0.1, 0)
 
     # marcas y bordillos: blancos salvo que traigan color
     quads = [p for p in paint if zone.contains(shapely.Point(p[0][0]))]
@@ -197,7 +273,7 @@ def sector_mesh(ix, iy, classes, paint, terrain, tint, pitches, corner):
         # por triángulo, para que el color no se mezcle entre pistas vecinas
         mid = pts[play].reshape(-1, 3, 2).mean(1)
         color[play] = np.repeat(pitches[1][pitches[0].nearest(shapely.points(mid))], 3, 0)
-    return np.column_stack([pts[:, 0] - e0, y, n1 - pts[:, 1]]), cls, color
+    return np.column_stack([pts[:, 0] - e0, y, n1 - pts[:, 1]]), cls, color, np.pad(firm, (0, len(cls) - len(firm)))
 
 
 def emit(geoms, cls, xy, kind):

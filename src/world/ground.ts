@@ -15,7 +15,7 @@ export function groundMesh(d: GroundData, material: THREE.Material) {
     for (let k = 0; k < 3; k++) {
       const real = bytes[c + k];
       // el terreno, el césped y las pistas toman su tono de la ortofoto; el resto, el de su textura; marcas y bordillos traen el suyo
-      tint[i * 3 + k] = cls === Surface.Base || cls === Surface.Pitch ? Math.min(255, real * 1.25 + 12) : cls === Surface.Grass ? Math.min(255, ((real + (k === 1 ? green : 0)) * 1.35 + 14) * (k === 2 ? 0.66 : 1)) : cls === Surface.Paint || cls === Surface.Kerb ? real : 255;
+      tint[i * 3 + k] = cls === Surface.Base || cls === Surface.Pitch ? Math.min(255, real * 1.25 + 12) : cls === Surface.Grass ? Math.min(255, ((real + (k === 1 ? green : 0)) * 1.35 + 14) * (k === 2 ? 0.66 : 1)) : cls === Surface.Yard ? Math.min(250, (real * 0.75 + (bytes[c] + bytes[c + 1] + bytes[c + 2]) * 0.083) * 1.2 + 6) : cls === Surface.Paint || cls === Surface.Kerb ? real : 255;
     }
   }
   const g = new THREE.BufferGeometry();
@@ -27,5 +27,10 @@ export function groundMesh(d: GroundData, material: THREE.Material) {
   const mesh = new THREE.Mesh(g, material);
   mesh.scale.setScalar(0.01);
   mesh.receiveShadow = true;
+  // marcas y bordillos vienen al final de la lista: de lejos no se distinguen y se dejan sin dibujar
+  const cls = (i: number) => raw[d.index[i] * 6 + 3];
+  let plain = d.index.length;
+  while (plain > 0 && (cls(plain - 3) === Surface.Paint || cls(plain - 3) === Surface.Kerb)) plain -= 3;
+  mesh.userData.plain = plain;
   return mesh;
 }

@@ -62,7 +62,7 @@ export async function loadGround(ix: number, iy: number): Promise<GroundData> {
 export const loadBuildings = (ix: number, iy: number) => json<Building[]>(`b_${ix}_${iy}.bin`);
 
 const RAISE = 0.12;
-export const enum Surface { Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water, Track, Cycle, Rail, /** Marcas viales y canto del bordillo: solo en la malla. */ Paint, Kerb, /** Descampado con hierba seca. */ Wild = 12 }
+export const enum Surface { Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water, Track, Cycle, Rail, /** Marcas viales y canto del bordillo: solo en la malla. */ Paint, Kerb, /** Descampado con hierba seca. */ Wild = 12, /** Patio o terraza junto a una casa. */ Yard }
 
 /** Altura y tipo de suelo en cualquier punto. Interpola igual que la malla generada. */
 export class Terrain {

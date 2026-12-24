@@ -267,7 +267,7 @@ def build(osm, classes, items, playable, pools, rails, roads, image):
     add(HEDGE, [k for p in lawns for k in gates(LineString(p.exterior.coords), 22, 3)])
     # manzanas privadas: lo que queda entre aceras, plazas y caminos
     land = [p for p in shapely.get_parts(shapely.difference(playable, u([asphalt, walk, classes[PLAZA], classes[TRACK], classes[CYCLE], classes[RAILWAY]]))) if p.geom_type == "Polygon"]
-    water = shapely.STRtree([g for g, t in osm.areas(lambda t: t.get("leisure") == "swimming_pool") if g.area > 40])
+    water = shapely.STRtree([g for g, t in osm.areas(lambda t: t.get("leisure") == "swimming_pool" and t.get("id") != "ortofoto") if g.area > 40])
     estates = [p for p in land if len(water.query(p, predicate="intersects")) and 300 < p.area < 30000]
     # comunidades con piscina, cerradas a la calle salvo donde dan a un aparcamiento abierto
     add(RAIL, private([k for p in estates for g in lines(p.exterior) for k in gates(g, 20, 1)]), least=2)
@@ -384,6 +384,19 @@ def planting(classes, image, trees, roads):
         if k not in at:
             at[k] = keep.append(i)
     return out[keep]
+
+
+def oleanders(strip, playable):
+    """Adelfas de la mediana de la autovía, en fila por su eje y algo desiguales."""
+    rnd, out = np.random.default_rng(376), []
+    for g in shapely.get_parts(strip.intersection(playable).buffer(-1)):
+        if g.geom_type != "Polygon" or g.area < 4:
+            continue
+        x0, y0, x1, y1 = g.bounds
+        e, n = np.meshgrid(np.arange(x0, x1, 2.6), np.arange(y0, y1, 2.6))
+        p = np.column_stack([e.ravel(), n.ravel()]) + rnd.uniform(-0.5, 0.5, (e.size, 2))
+        out += [(a, b, rnd.uniform(1, 1.5), OLEANDER) for a, b in p[shapely.contains_xy(g, *p.T)]]
+    return np.array(out).reshape(-1, 4)
 
 
 def styles(items):

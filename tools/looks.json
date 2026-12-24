@@ -2,7 +2,7 @@
  "moved": [{"_": "Cinequinto: la huella de la fuente pisa el carril; se lleva a donde está en la ortofoto", "by": [-7, -6], "at": [[-441,-24],[-362,-14],[-454,61],[-372,71]]}],"_": "Aspecto de cada promoción: plantas, tipo de fachada y color, anotados a ojo a partir de capturas aportadas por el usuario (no se ha calcado geometría de ellas). Las huellas de 'extra' están trazadas sobre la ortofoto PNOA (CC BY 4.0 scne.es). Metros locales, z hacia el sur. Los estilos están en src/world/looks.ts.",
 "blocks": [
  {"look": "verdiblanco", "floors": 4, "at": [[-142,-602],[-160,-569],[-204,-543],[-188,-488]]},
- {"look": "verdiblanco", "at": [[-463,-759],[-466,-720],[-324,-641],[-338,-600],[-316,-682],[-322,-727],[-461,-676],[-469,-634],[-601,-648]]},
+ {"look": "verdiblanco", "at": [[-463,-759],[-466,-720],[-324,-641],[-316,-682],[-322,-727],[-461,-676],[-469,-634],[-601,-648]]},
  {"look": "torre_verde", "floors": 9, "at": [[-287,-519],[-289,-465],[-336,-525],[-398,-520],[-390,-561],[-462,-547],[-506,-590]]},
  {"look": "salmon", "floors": 9, "at": [[-233,-668],[-259,-724],[-280,-763]]},
  {"look": "torre_burdeos", "floors": 13, "at": [[-227,-446],[-137,-401]]},
@@ -25,6 +25,7 @@
  {"look": "blanco", "floors": 4, "kind": 1, "at": [[-386,-306]]},
  {"look": "blanco_patio", "floors": 4, "kind": 1, "at": [[-480,-318]]},
  {"look": "ladrillo_bandas", "floors": 4, "kind": 1, "at": [[-463,-452]]},
+ {"look": "cesar_augusto", "at": [[-338,-600]]},
  {"look": "verdeladrillo", "at": [[-451,-842],[-455,-804]]},
  {"look": "torre_parda", "floors": 14, "at": [[86,-221],[59,-164]]},
  {"look": "torre_parda", "floors": 8, "at": [[227,-316]]},

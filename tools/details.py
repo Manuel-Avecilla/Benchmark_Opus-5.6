@@ -131,6 +131,10 @@ def paint(roads, paths, osm, classes, near):
     for b in DATA["boxes"]:
         area = Polygon(utm(b["r"])).intersection(asphalt)
         out += hatch(area, 2.2, 0.16, YELLOW, (0.7854, 2.3562)) + [(q, YELLOW, FLAT) for g in shapely.get_parts(area) for q in ribbon(g.exterior, 0.18)]
+    for f in DATA["fills"]:
+        for g in shapely.get_parts(shapely.constrained_delaunay_triangles(Polygon(utm(f["r"])).intersection(asphalt))):
+            c = shapely.get_coordinates(g)[:3]
+            out.append(([*c, c[2]], tuple(f["c"]), FLAT))
     for h in DATA["humps"]:
         line = LineString(utm([h["a"], h["b"]]))
         for k in range(round(line.length / 0.5)):
@@ -172,7 +176,7 @@ def spots(classes):
                         break
     for x, z, r in DATA["domes"]:
         along(shapely.line_merge(edge.intersection(Point(utm([(x, z)])[0]).buffer(r))), 1.6, "media_esfera", classes[2])
-    for i in DATA["islets"]:
+    for i in (k for k in DATA["islets"] if not k.get("bare")):
         ring = Polygon(utm(i["r"])).intersection(classes[1])
         ring = max(shapely.get_parts(ring), key=lambda g: g.area)
         along(ring.exterior, 4.4, "hito", ring)

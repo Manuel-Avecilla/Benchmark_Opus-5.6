@@ -9,7 +9,7 @@ function lettering(g: CanvasRenderingContext2D, text: string, x: number, y: numb
 
 const RES = 2; // metros por píxel del plano
 /** Un color por clase de suelo, en el orden de Surface. */
-const COLORS = ["#c3b189", "#f4f0e6", "#d6cbb5", "#93ab66", "#dcc7a4", "#b06a4c", "#5db4cb", "#cbb48c", "#c08a70", "#777", "#fff", "#fff", "#bfb07a"];
+const COLORS = ["#c3b189", "#f4f0e6", "#d6cbb5", "#93ab66", "#dcc7a4", "#b06a4c", "#5db4cb", "#cbb48c", "#c08a70", "#777", "#fff", "#fff", "#bfb07a", "#d3c8b2"];
 
 /** Plano cenital común al radar y al mapa de pausa. */
 export class MapView {

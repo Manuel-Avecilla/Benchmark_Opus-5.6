@@ -9,7 +9,9 @@ import shapely
 from PIL import Image, ImageDraw
 from shapely.geometry import Point, Polygon
 
+import aerial as photo
 import buildings as bd
+import courts
 import decks
 import details
 import landmarks
@@ -50,15 +52,21 @@ def street_job():
     return street.build(s["osm"], s["classes"], s["items"], s["playable"], s["pools"], s["rails"], s["road"], s["image"])
 
 
+def yards_job():
+    s = STATE
+    parks = [g for g, _ in s["osm"].areas(lambda t: t.get("leisure") == "park")]
+    return gd.yards(s["image"], s["classes"], s["items"], s["playable"], parks)
+
+
 def sector_job(key):
     ix, iy = key
     s = STATE
-    pos, cls, col = gd.sector_mesh(ix, iy, s["classes"], s["paint"], s["terrain"], s["tint"], s["pitches"], s["corner"])
+    pos, cls, col, firm = gd.sector_mesh(ix, iy, s["classes"], s["asphalt"], s["paint"], s["terrain"], s["tint"], s["pitches"], s["corner"])
     verts = np.zeros(len(pos), dtype=[("p", "<i2", 3), ("k", "<i2"), ("c", "u1", 4)])
     verts["p"] = np.round(pos * 100)
     verts["k"] = cls
     e, n = E0 + ix * gd.SECTOR + pos[:, 0], N1 - iy * gd.SECTOR - pos[:, 2]
-    verts["c"][:, :3], verts["c"][:, 3] = col, gd.variants(cls, np.column_stack([e, n]), s["road_tree"], s["paving"])
+    verts["c"][:, :3], verts["c"][:, 3] = col, gd.variants(cls, np.column_stack([e, n]), s["road_tree"], s["paving"], s["plots"]) + firm
     # vértices repetidos fuera: malla indexada
     uniq, index = np.unique(verts, return_inverse=True)
     head = np.array([len(uniq), len(index)], "<u4").tobytes()
@@ -132,6 +140,7 @@ def main():
     playable = Polygon(PLAYABLE)
     shapely.prepare(playable)
     osm, terrain, image = Osm(), Mesh10(Terrain()), ortho.load()
+    osm.drawn += courts.missing()
     raw = looks.open_courts(looks.move(overture_buildings()))
     items, aerial = looks.extend(sites.extend(raw)), sites.aerial(raw)
     school = shapely.unary_union([g for g, _ in osm.areas(lambda t: t.get("amenity") == "school")])
@@ -143,6 +152,8 @@ def main():
     print("nudos de calle apartados de fachadas:", rd.settle(osm, [b["geom"] for b in items]))
     road, paths, rails, passages = rd.collect(osm, [b["geom"] for b in items])
     bands = parking.bays(osm, road, items, image)
+    private = photo.pools(osm, image, items, playable)
+    osm.drawn += [(g, {"leisure": "swimming_pool", "id": "ortofoto"}) for g in private]
     classes, pools = gd.surfaces(osm, road, paths, rails, items, bands)
     slots = parking.stalls(osm, road, bands, classes[gd.ASPHALT], items)
     raster = gd.class_raster(classes)
@@ -150,27 +161,31 @@ def main():
     d = ImageDraw.Draw(roof)
     for b in items:
         d.polygon([(e - E0, N1 - n) for e, n in b["geom"].exterior.coords], fill=1)
-    # tres trabajos independientes a la vez
+    # cuatro trabajos independientes a la vez
     STATE.update(items=items, aerial=aerial, passages=passages, playable=playable, image=image, raster=raster, roof=np.asarray(roof), osm=osm, classes=classes, terrain=terrain, pools=pools, rails=rails, road=road)
-    with ProcessPoolExecutor(3) as pool:
-        jobs = [pool.submit(job) for job in (pieces_job, trees_job, street_job)]
-        pieces, (te, tn, tr), (fences, extras) = (j.result() for j in jobs)
+    with ProcessPoolExecutor(4) as pool:
+        jobs = [pool.submit(job) for job in (pieces_job, trees_job, street_job, yards_job)]
+        pieces, (te, tn, tr), (fences, extras), grounds = (j.result() for j in jobs)
     special = landmarks.build(pieces, terrain)
 
     tint = nature.ground_tint(image)
     dry = lambda e, n: (lambda c: c[:, 0].astype(int) > c[:, 1] + 5)(tint(e, n))
     species = looks.trees(street.tree_kinds(osm, te, tn, tr, raster, playable, road, dry(te, tn)), te, tn, tr)
-    extra = np.concatenate([looks.planted(raster), street.planting(classes, image, np.column_stack([te, tn]), road)])
+    extra = np.concatenate([looks.planted(raster), street.planting(classes, image, np.column_stack([te, tn]), road), street.oleanders(gd.hedgerow(road), playable)])
     te, tn, tr, species = (np.concatenate([a, extra[:, k]]) for k, a in enumerate((te, tn, tr, species)))
 
     te, tn, tr, species = details.trees(te, tn, tr, species)
+
+    classes, turf = grounds, raster == gd.GRASS
+    raster = gd.class_raster(classes)
 
     clear = shapely.unary_union([shapely.LineString(sites.utm(w)).buffer(3) for w in decks.FOOTBRIDGE["ways"] + [decks.FOOTBRIDGE["deck"]]] + [b["geom"].buffer(0.5) for b in aerial])
     keep = ~shapely.contains_xy(clear, te, tn)
     te, tn, tr, species = (a[keep] for a in (te, tn, tr, species))
 
     e, n = np.meshgrid(np.arange(E0, E1) + 0.5, N1 - np.arange(N1 - N0) - 0.5)
-    raster = gd.wild(raster, STATE["roof"], dry(e.ravel(), n.ravel()).reshape(raster.shape))
+    # el césped de los patios, aunque esté seco, no es descampado
+    raster = gd.wild(raster, STATE["roof"], turf & dry(e.ravel(), n.ravel()).reshape(raster.shape))
     cars = parking.cars(slots, np.column_stack([te, tn]), playable, [shapely.LineString([(x / 10 + OX, OZ - z / 10) for x, z in zip(f[::2], f[1::2])]) for _, f in fences], [b["geom"] for b in items], road)
     by_sector = {}
     for p in pieces:
@@ -179,8 +194,9 @@ def main():
     corner = details.corners(road, osm)
     shapely.prepare(corner)
     white = [(q, details.WHITE, details.FLAT) for q in rd.markings(road, osm, classes[gd.ASPHALT]) + parking.lines(slots)]
-    STATE.update(classes=classes, terrain=terrain, tint=tint, corner=corner, paving=np.array([sum(map(ord, r["name"])) * 13 % 251 for r in road]), pitches=gd.pitch_colors(osm, image), by_sector=by_sector,
-                 paint=white + details.paint(road, paths, osm, classes, corner), road_tree=shapely.STRtree([r["line"] for r in road]))
+    walked = [r for r in road if not gd.fast(r)]
+    STATE.update(classes=classes, terrain=terrain, tint=tint, corner=corner, paving=np.array([gd.paving(r["name"]) for r in walked]), asphalt=gd.lanes(road, classes[gd.ASPHALT]), plots=shapely.STRtree(shapely.get_parts(classes[gd.YARD])), pitches=gd.pitch_colors(osm, image), by_sector=by_sector,
+                 paint=white + details.paint(road, paths, osm, classes, corner) + courts.paint(osm) + photo.rims(osm, playable), road_tree=shapely.STRtree([r["line"] for r in walked]))
     keys = [(i, j) for i in range((E1 - E0) // gd.SECTOR) for j in range((N1 - N0) // gd.SECTOR)]
     with ProcessPoolExecutor() as pool:  # fork: los procesos heredan STATE
         sectors = list(pool.map(sector_job, keys, chunksize=4))
@@ -204,7 +220,7 @@ def main():
     save("cars.bin", cars.tobytes())
     save("world.bin", {
         "origin": [OX, OZ], "west": E0 - OX, "north": OZ - N1, "size": [E1 - E0, N1 - N0], "cell": terrain.CELL, "sector": gd.SECTOR,
-        "fences": fences, "extras": extras, **details.extras(terrain), "landmarks": special, "decks": decks.build(osm, road, terrain) + foot, "rails": rails, "pylons": [p for p in pylons if len(p) > 2], "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
+        "fences": fences, "extras": extras + courts.furniture(osm, playable), **details.extras(terrain), "landmarks": special, "decks": decks.build(osm, road, terrain) + foot, "rails": rails, "pylons": [p for p in pylons if len(p) > 2], "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
         "signs": signs(osm, overture_places(), items, playable), "sectors": sectors,
         "parks": [[t["name"], *local(*g.centroid.coords[0])] for g, t in osm.areas(lambda t: "name" in t and (t.get("leisure") == "park" or t.get("place") == "square"))],
     })
@@ -214,7 +230,7 @@ def main():
     report = {
         "edificios_fuente": len(items), "edificios_en_limite": len(inside), "piezas": len(pieces),
         "alturas_estimadas": sum(b["est"] for b in inside), "superficie_con_altura_estimada_pct": round(100 * est / area, 1),
-        "vias": len(road), "km_vias": round(sum(r["line"].length for r in road) / 1000, 1), "tramos_grafo": len(edges),
+        "vias": len(road), "piscinas_ortofoto": len(private), "km_vias": round(sum(r["line"].length for r in road) / 1000, 1), "tramos_grafo": len(edges),
         "arboles": len(te), "plazas": len(slots), "coches_aparcados": len(cars), "km_bateria": round(sum(b[3] - b[2] for b in bands) / 1000, 1), "triangulos_suelo": sum(s[2] for s in sectors),
         "relieve_m": [float(terrain.h.min()), float(terrain.h.max())], "pasajes": len(passages),
         "MB": round(sum(f.stat().st_size for f in OUT.iterdir()) / 1e6, 2),

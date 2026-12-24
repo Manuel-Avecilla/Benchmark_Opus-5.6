@@ -39,14 +39,16 @@ Sectores de 200 m con geometría fusionada, volumen base lejano y detalle cercan
 ## Medido en el juego
 | | Valor |
 |---|---|
-| Datos del mapa completo | 12,4 MB |
+| Datos del mapa completo | 16,9 MB |
 | Código | 0,8 MB (0,22 MB comprimido) |
-| Triángulos por fotograma, sombras incluidas (256 calles) | mediana 399.000; 95 % por debajo de 504.000; máximo 570.000 |
-| Draw calls (256 calles) | mediana 168; 95 % por debajo de 199; máximo 217 |
+| Triángulos por fotograma, sombras incluidas (298 calles) | mediana 428.000; 95 % por debajo de 585.000; máximo 633.000. **Pasa del presupuesto de 500.000 en las zonas más densas** desde que se añadieron patios y piscinas |
+| Draw calls (298 calles) | mediana 171; 95 % por debajo de 204; máximo 223 |
 | Un coche de cerca / de lejos | 2.500 / 400 triángulos |
 | Simulación (14 coches y 14 peatones) | 0,1-0,2 ms por paso |
 
-Como el mapa entero pesa 10 MB, no se descargan sectores: se cargan todos al empezar y se dejan de dibujar por distancia. Simplifica D-025.
+Las marcas viales y los bordillos dejan de dibujarse a 250 m, y el suelo de los patios pasa por debajo de las casas en vez de recortarse.
+
+Como el mapa entero pesa 17 MB, no se descargan sectores: se cargan todos al empezar y se dejan de dibujar por distancia. Simplifica D-025.
 
 ## Límite de este entorno
 Solo hay renderizado por software (SwiftShader): puedo comprobar que todo funciona y contar triángulos y draw calls, pero **no medir FPS reales**. Hará falta probarlo en tu equipo.

@@ -237,7 +237,10 @@ result.details = await page.evaluate(() => {
     const y = world.terrain.bare(x, z) + 0.5;
     if (world.walls.shot(x - (dz / l) * 2, y, z + (dx / l) * 2, x + (dz / l) * 2, y, z - (dx / l) * 2) === 1) open++;
   }
-  return { missing: ["hito", "separador", "media_esfera", "portada", "surtidor", "vidrio", "ropa"].filter((n) => !names.has(n)), screens: screens.length, open, words: world.info.words.length };
+  const count = (s) => { let n = 0; for (let x = -600; x < 700; x += 3) for (let z = -900; z < 900; z += 3) if (world.terrain.surface(x, z) === s) n++; return n; };
+  return { missing: ["hito", "separador", "media_esfera", "portada", "surtidor", "vidrio", "ropa", "pilares", "porteria", "canasta", "red"].filter((n) => !names.has(n)), screens: screens.length, open, words: world.info.words.length,
+    // piscinas y patios privados que salen de la ortofoto, en metros cuadrados de una muestra de cada 9
+    water: count(6), yards: count(13) };
 });
 result.ui = await page.evaluate(() => ({
   fonts: ["400 20px 'Bowlby One'", "600 20px 'Barlow Condensed'"].every((f) => document.fonts.check(f)),
@@ -256,6 +259,7 @@ const checks = {
   "abolla el lado golpeado": result.dents.every((d) => d > 0.2), "sale humo": result.puffs > 2,
   "aparcamientos llenos": result.parkedCars > 3000 && result.woken > 8 && result.dormant === 0 && result.inPlace < 0.1 && result.asleep,
   "detalles de las capturas": !result.details.missing.length && result.details.screens > 5 && result.details.open === 0 && result.details.words > 3,
+  "patios y piscinas de la ortofoto": result.details.water > 300 && result.details.yards > 20000,
   "las vallas frenan": result.fences > 50 && result.leaks === 0,
   "luces solo de noche": result.lights.noon === 0 && result.lights.night > 3, "pasa el tiempo": result.clock === "00:30",
   "descampados con hierba y sin muros": result.scrub > 200 && result.wildFence < 5, "vecinos distintos": result.looks > result.people * 0.9,

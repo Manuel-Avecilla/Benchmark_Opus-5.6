@@ -13,6 +13,8 @@ import { StreetMap } from "./streets";
 import { buildTextureArray, worldMaterial } from "./textures";
 
 export const VIEW = 1100;
+/** Distancia a la que dejan de verse las marcas viales y los bordillos. */
+const MARKS = 250;
 
 /** Escenario completo. Los sectores se cargan por cercanía y, como todo cabe en memoria, no se descargan. */
 export class World {
@@ -125,7 +127,9 @@ export class World {
       const m = o as THREE.Mesh, sphere = (o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh).boundingSphere! : m.geometry.boundingSphere!;
       this.tmp.copy(sphere.center);
       if (!(o as THREE.InstancedMesh).isInstancedMesh) this.tmp.multiplyScalar(o.scale.x).add(o.position);
-      o.visible = Math.hypot(this.tmp.x - cam.x, this.tmp.z - cam.z) - sphere.radius * o.scale.x < (o.userData.limit ?? VIEW);
+      const away = Math.hypot(this.tmp.x - cam.x, this.tmp.z - cam.z) - sphere.radius * o.scale.x;
+      o.visible = away < (o.userData.limit ?? VIEW);
+      if (o.userData.plain) m.geometry.setDrawRange(0, away > MARKS ? o.userData.plain : Infinity);
     }
   }
 }

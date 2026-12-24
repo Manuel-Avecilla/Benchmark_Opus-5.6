@@ -174,6 +174,25 @@ El usuario aportó 18 capturas de Street View. El uso es el mismo: solo **para m
 
 No se han recogido los aires acondicionados y toldos de cada vivienda, el poste de madera con cables de la avenida de Los Pinos ni la franja verde pintada de la avenida de Montequinto.
 
+### Capturas casi cenitales
+![Antes, ahora y ortofoto](img/cenital.jpg)
+
+El usuario aportó 22 capturas más: 14 casi cenitales, una aérea de la gasolinera y siete a pie de calle. Sirvieron para ver **qué faltaba**; lo añadido sale de la ortofoto del PNOA, que sí permite trazar (`tools/aerial.py`, `tools/courts.py`).
+
+| Qué | De dónde sale | Certeza |
+|---|---|---|
+| 1.012 piscinas de chalés | Detectadas por color en la ortofoto | Sitio y tamaño buenos; forma simplificada; alguna puede ser un toldo o faltar |
+| Suelo de patios, colegios y urbanizaciones: césped, pavimento o tierra | Color de la ortofoto | Buena en conjunto; bajo las copas de los árboles y en sombra **se supone** lo que hay al lado |
+| Terraza de 4,5 m alrededor de las casas | **Por analogía**: el barro cocido se confunde con tierra en la foto | Aproximada |
+| Claros de albero de los parques | Color de la ortofoto | Buena |
+| 13 pistas que no estaban en OSM; líneas, porterías, canastas y redes | Contorno de la ortofoto; marcas según el deporte | Contorno bueno; marcas genéricas |
+| Naves junto a la avenida de los Pinos | La fuente las daba como un solo bloque; partidas en dos filas con patio | Planta buena, alturas a ojo |
+| Mediana de la A-376 con adelfas | Ancho entre calzadas de OSM | Buena; cada mata, aproximada |
+| Parroquia (portada al norte y cúpula clara), centro infantil de la esquina, mercado, verja amarilla de las torres burdeos | Planta de la fuente u ortofoto; fachadas a ojo | Aproximada |
+| Isletas con hitos y pintura verde de la gasolinera | Ortofoto | Aproximadas |
+
+No se han recogido el contenedor marrón de orgánica, los escalones de la parroquia, los edificios auxiliares de la gasolinera ni los carteles publicitarios.
+
 ### Método descartado
 Se probó a medir alturas por la longitud de las sombras en la ortofoto. Solo distinguía torres de 9 plantas o más; entre 2 y 7 plantas el ruido superaba a la señal.
 
