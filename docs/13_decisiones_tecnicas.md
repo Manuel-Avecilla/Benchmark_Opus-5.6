@@ -135,3 +135,4 @@
 | D-131 | El desenfoque copia lo ya pintado y lo repite solo por los lados, dentro del mismo dibujado. Las viñetas son capas CSS | Conserva el suavizado de bordes y no cuesta nada a velocidad normal | Tomada |
 | D-132 | La viñeta oscura sale con delitos de robar y forzar, no con disparos ni golpes. La azul, solo con descargas; la porra ya no la muestra | Petición del usuario | Tomada |
 | D-133 | Noche con la mitad de luz ambiente, y farolas, faros y ventanas en ámbar. Las letras y escaparates conservan su color | Petición del usuario | Tomada |
+| D-134 | La cámara sigue al coche salvo que el ratón se mueva de verdad (más de unos 8 px recientes), y solo mira atrás tras 0,9 s de marcha atrás. Con dos direcciones pisadas manda la última. En Chrome y Edge el ratón se lee sin aceleración | Un temblor de 1 px la dejaba clavada en las curvas y un trompo la giraba al revés | Tomada |

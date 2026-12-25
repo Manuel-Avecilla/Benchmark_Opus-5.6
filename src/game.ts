@@ -61,6 +61,8 @@ export class Game {
   /** Menú con vuelo sobre el barrio. */
   private tour = 0; private unseen = 0;
   private yaw = 0; private pitch = 0.28; private idle = 9; private dist = 5;
+  /** Movimiento reciente del ratón, en píxeles, y segundos que el coche lleva marcha atrás. */
+  private nudge = 0; private backing = 0;
   private acc = 0; private scale = 1; private frame = 16; private foot = 0;
   private readonly hudView = new Hud();
   private renderer: THREE.WebGLRenderer;
@@ -292,7 +294,9 @@ export class Game {
 
   private look() {
     const { dx, dy } = this.input;
-    if (dx || dy) this.idle = 0;
+    // el pulso de la mano no cuenta: si no, la cámara dejaría de seguir al coche en las curvas
+    this.nudge += Math.abs(dx) + Math.abs(dy);
+    if (this.nudge > 8) this.idle = 0;
     const slow = 1 - this.combat.aim * 0.45;
     this.yaw -= dx * 0.0024 * slow;
     this.pitch = clamp(this.pitch + dy * 0.002 * slow, this.shoulder > 0.5 ? -0.9 : -0.35, 1.2);
@@ -444,9 +448,11 @@ export class Game {
 
   private follow(dt: number) {
     const c = this.car, p = this.player;
-    this.idle += dt;
+    this.idle += dt; this.nudge = damp(this.nudge, 0, 4, dt);
+    // en un trompo el coche va hacia atrás un momento; la cámara solo se da la vuelta si sigue así
+    this.backing = c && c.vf < -2 ? this.backing + dt : 0;
     if (c && this.idle > 1.2 && Math.abs(c.vf) > 2) {
-      this.yaw = dampAngle(this.yaw, c.heading + (c.vf < -3 ? Math.PI : 0), 3.2, dt);
+      this.yaw = dampAngle(this.yaw, c.heading + (this.backing > 0.9 ? Math.PI : 0), 3.2, dt);
       this.pitch = damp(this.pitch, 0.2, 2, dt);
     }
     // fuera de juego: la cámara se aparta, sube y gira despacio a su alrededor

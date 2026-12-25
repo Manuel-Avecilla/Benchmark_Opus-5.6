@@ -220,6 +220,15 @@ const result = await page.evaluate(async () => {
     g.player.stamina = 1; g.player.spend(5); go(1); lens.tired = op("tired") > 0.7 && op("cold") > 0.7; go(8); lens.rested = op("tired") === 0;
     g.police.crime("golpe"); go(0.5); lens.blow = op("guilty") === 0; g.police.crime("forzar"); go(1); lens.guilty = op("guilty"); go(6); lens.clean = op("guilty") === 0;
     g.traffic.cars.length = 0; const car = put("berlina", -410, 190); car.keys = true; car.locked = false; g.board(car); lens.rush = [10, 42].map((v) => { for (let i = 0; i < 90; i++) { g.running = true; car.x = -410; car.z = 190; car.vf = v; tick(1 / 60); } g.running = false; return g.lens.rush; }); lens.blur = g.lens.blur.visible; g.draw = d; g.draw(0); delete g.traffic.populate; }
+  // la cámara sigue al coche en las curvas aunque tiemble el pulso, y ni un trompo ni las dos teclas a la vez la bloquean
+  { const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), keys = g.input.down, turn = out.turn = {}, d = g.draw; g.draw = () => {}; g.police.active = false;
+    const ready = () => { keys.clear(); start(-410, 190); g.traffic.populate = () => {}; g.traffic.people.length = g.traffic.cars.length = 0; const c = put("berlina", -410, 190); c.keys = true; c.locked = false; g.board(c); g.yaw = c.heading; return c; };
+    const roll = (c, n, v, each = () => {}) => { let worst = 0; g.running = true; for (let i = 0; i < n; i++) { c.x = -410; c.z = 190; c.vf = v; each(i); tick(1 / 60); worst = Math.max(worst, Math.abs(wrap(g.yaw - c.heading))); } g.running = false; return worst; };
+    turn.lag = ["KeyD", "KeyA"].map((k) => { const c = ready(); keys.add("KeyW"); keys.add(k); return roll(c, 240, 11, (i) => { if (i % 20 === 0) g.input.dx = i % 40 ? 1 : -1; }); });
+    { const c = ready(); keys.add("KeyA"); roll(c, 20, 11); keys.add("KeyD"); roll(c, 20, 11); turn.steer = c.steer; }
+    { const c = ready(); roll(c, 120, 11); turn.spin = roll(c, 30, -5); turn.back = roll(c, 150, -5); }
+    { const c = ready(); roll(c, 120, 11); const y = g.yaw; roll(c, 30, 11, () => { g.input.dx = 12; }); turn.look = wrap(g.yaw - y); }
+    keys.clear(); g.draw = d; delete g.traffic.populate; }
   out.alarms = [await listen("ulula", 0.8, (s) => s.alarm([{ x: 0, z: -3 }])), await listen("bocina", 0.8, (s) => s.alarm([undefined, { x: 0, z: -3 }]))];
   g.police.active = true;
   // coste con cinco estrellas
@@ -264,6 +273,7 @@ const checks = {
   "patrullas nuevas si se aleja": result.fresh < 12, "controles en la calle": result.barrier.shut > 5,
   "tres distancias de cámara": new Set(result.lens.range.map((d) => d.toFixed(1))).size === 3 && Math.max(...result.lens.range) > Math.min(...result.lens.range) * 1.8 && result.lens.round, "viñetas y temblor": result.lens.calm && result.lens.white > 0.4 && result.lens.shake > 0.002 && result.lens.still && result.lens.volts > 0.4 && result.lens.unvolts && result.lens.tired && result.lens.rested && result.lens.blow && result.lens.guilty > 0.8 && result.lens.clean,
   "desenfoque a gran velocidad": result.lens.rush[0] < 0.05 && result.lens.rush[1] > 0.9 && result.lens.blur,
+  "la cámara no se bloquea al girar": result.turn.lag.every((v) => v < 0.7) && result.turn.steer > 0.4 && result.turn.spin < 0.3 && result.turn.back > 2.8 && result.turn.look < -0.6,
   "música de ambiente en la pausa": result.rest.on && result.rest.off && result.rest.quick && result.rest.level > 0.03 && result.rest.level < 0.1 && result.rest.spot > 1 && result.rest.seam > 0.95 && result.rest.jump < 0.05,
   "música en la persecución": !result.music.before && result.music.on > 0 && result.music.loop && result.music.off && result.music.gone, "bucle sin empalme": result.music.seam > 0.95 && result.music.jump < 0.05,
   "alarmas distintas": result.alarms.every((a) => a.peak > 0.03 && a.peak < 0.6) && result.alarms[0].mark !== result.alarms[1].mark,

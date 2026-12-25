@@ -30,7 +30,8 @@ export class Input {
   }
 
   held(...codes: string[]) { return codes.some((c) => this.down.has(c)); }
-  axis(neg: string[], pos: string[]) { return Number(this.held(...pos)) - Number(this.held(...neg)); }
+  /** Con las dos direcciones pisadas manda la última: al cambiar de lado deprisa se solapan un instante. */
+  axis(neg: string[], pos: string[]) { let v = 0; for (const c of this.down) if (pos.includes(c)) v = 1; else if (neg.includes(c)) v = -1; return v; }
   tapped(code: string) { return this.taps.delete(code); }
   endFrame() { this.taps.clear(); this.wheel = this.dx = this.dy = 0; }
 }

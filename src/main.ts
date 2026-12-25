@@ -26,7 +26,13 @@ async function boot() {
   void world.loadAll();
 
   const show = (id: "menu" | "pause" | null) => { $("menu").hidden = id !== "menu"; $("pause").hidden = id !== "pause"; $("hud").hidden = id !== null; };
-  const lock = () => { const r = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined; r?.catch?.(() => {}); };
+  // en Chrome y Edge se pide el movimiento directo del ratón: no depende del cursor, que puede topar con el borde. En Firefox esa opción da problemas
+  const capture = (options?: object) => Promise.resolve((canvas.requestPointerLock as (o?: object) => unknown).call(canvas, options));
+  const lock = () => {
+    if (document.pointerLockElement === canvas) return;
+    if ("userAgentData" in navigator) capture({ unadjustedMovement: true }).catch((e) => { if (e?.name === "NotSupportedError") return capture(); }).catch(() => {});
+    else capture().catch(() => {});
+  };
   const pause = () => { if (!game.running) return; game.pause(); show("pause"); const w = game.where; game.map.open(w.x, w.z, w.heading, game.pins, !!game.car); told(true); };
   const resume = () => { game.resume(); show(null); lock(); };
 
