@@ -1,5 +1,11 @@
 {"_": "Huellas de la fuente partidas en piezas y trazos propios sobre la ortofoto PNOA (CC BY 4.0 scne.es). Metros locales, z hacia el sur. h: alto del alero; y: base de las piezas elevadas; f: plantas; c: color de cubierta. Alturas contadas por plantas, no medidas.",
 "sites": [
+{"name": "glorieta-tacito", "_": "chaflán y ático según la ortofoto y las capturas del usuario; la fuente da el chaflán a dos tercios de su ancho", "at": [[-379,65]], "trace": 1, "look": "tacito", "parts": [
+ {"r": [[-417.1,84.1],[-371.5,90.9],[-355.1,80],[-349.3,35],[-379.3,31],[-383.1,60.3],[-413.4,56.3]], "k": 1, "h": 17.1, "f": 5, "c": [206,200,192]},
+ {"free": 1, "r": [[-413.5,81.6],[-372.3,87.7],[-358,78.2],[-352.7,37.5],[-376.6,34.2],[-380.4,63.4],[-410.5,59.4]], "y": 16.2, "h": 19.8, "f": 1, "look": "tacito", "c": [222,220,214], "a": 0.6},
+ {"free": 1, "r": [[-400,75.5],[-395,76.2],[-394.3,71.2],[-399.3,70.5]], "y": 19, "h": 21.8, "wall": "#eceae4", "c": [226,224,218], "a": 0.2},
+ {"free": 1, "r": [[-370,72.5],[-365,73.2],[-364.2,67.6],[-369.2,66.9]], "y": 19, "h": 21.8, "wall": "#eceae4", "c": [226,224,218], "a": 0.2},
+ {"free": 1, "r": [[-367,50.5],[-362,51.2],[-361.3,46.2],[-366.3,45.5]], "y": 19, "h": 21.8, "wall": "#eceae4", "c": [226,224,218], "a": 0.2}]},
 {"name": "metro-condequinto", "at": [[-401,-956]], "look": "metro_condequinto", "parts": [
  {"r": [[-425,-966],[-411,-980],[-402,-972],[-416,-955]], "h": 8.2, "f": 2, "c": [178,166,158], "a": 0.4},
  {"h": 9.8, "f": 2, "c": [196,190,182], "a": 0.5},

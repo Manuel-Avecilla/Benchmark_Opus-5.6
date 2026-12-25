@@ -11,7 +11,7 @@ Montequinto (Dos Hermanas, Sevilla) en 3D y en el navegador, con el aire de los 
 - **GPS:** abre el mapa con M, haz clic en tu destino y sigue la ruta del radar.
 - **Comida:** entra andando en PepePizza, PacoBurger o el supermercado Mercao y pide en el mostrador o en la caja. Pizza, hamburguesa y refresco suben tu salud y tu estamina durante un rato.
 - **Atracos:** apunta a quien atiende un local, coge el dinero y huye: el local cierra cinco minutos.
-- **Banco Beibi:** roba la ventanilla o revienta a tiros los cajeros automáticos, los de dentro y los de la calle.
+- **Bancos Beibi y La Caka:** roba la ventanilla o revienta a tiros los cajeros automáticos, los de dentro y los de la calle.
 - **Reparto:** trabaja para PepePizza o PacoBurger con su uniforme y su moto. Cobras al terminar las entregas y devolverla.
 - **Armas:** diez, en una rueda de selección. Empiezas con las manos vacías: se compran en seis autocaravanas aparcadas en descampados a las afueras.
 - **Coches cerrados:** se rompe la ventanilla y se hace el puente, con riesgo de alarma. Con la ganzúa se abren sin ruido y también se fuerzan los maleteros.

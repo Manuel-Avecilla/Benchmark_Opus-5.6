@@ -1,6 +1,6 @@
 /** Un frente a la calle, en metros desde la esquina: pilares de obra, puertas y, entre medias, escaparate. */
 export interface Front { piers: [number, number][]; doors: [number, number][] }
-export type VenueId = "pepepizza" | "pacoburger" | "mercao" | "beibi";
+export type VenueId = "pepepizza" | "pacoburger" | "mercao" | "beibi" | "lacaka";
 export type Facing = "+x" | "-x" | "+z" | "-z";
 export const WAY: Record<Facing, [number, number]> = { "+x": [1, 0], "-x": [-1, 0], "+z": [0, 1], "-z": [0, -1] };
 /**
@@ -13,7 +13,7 @@ export interface Venue {
   size: [number, number]; /** Suelo del local, techo y rótulo (alto sobre el suelo), y hasta dónde llega el hueco en el edificio. */ level: number; ceiling: number; sign: [number, number]; top: number;
   brick: string; /** Paño liso en vez de ladrillo visto. */ plain?: boolean; /** Losas de granito gris. */ stone?: boolean; /** Alto del antepecho de los escaparates. */ sill?: number; fronts: [Front, Front];
   /** Donde se pide y quién atiende. */ order: [number, number]; clerk: [number, number]; /** Frente de la barra: eje y distancia. La cámara no pasa de ahí. */ bar?: [0 | 1, number];
-  /** Cajeros automáticos: dónde está su frente y hacia dónde mira. Los que quedan fuera del local dan a la calle. */ atms?: [number, number, Facing][];
+  /** Cajeros automáticos: dónde está su frente y hacia dónde mira. Los que quedan fuera del local dan a la calle; si esa fachada va en ángulo, en vez de un eje se da su normal. */ atms?: [number, number, Facing | [number, number]][];
 }
 
 export const VENUES: Venue[] = [
@@ -28,6 +28,10 @@ export const VENUES: Venue[] = [
   { id: "beibi", name: "Beibi", corner: [-66.2, -50], along: [[-63.6, -68.8], [-15.7, -26.7]], size: [11, 16], level: 39.24, ceiling: 2.95, sign: [2.63, 3.18], top: 3.27, brick: "#b3afa8", stone: true, sill: 0.8,
     fronts: [{ piers: [[0, 2.7], [5.1, 5.6], [9.5, 11]], doors: [[2.7, 5.1]] }, { piers: [[0, 0.8], [3.2, 3.8], [6.2, 6.8], [8, 10.2], [13.8, 16]], doors: [] }], order: [6.2, 10.5], clerk: [6.2, 12.3], bar: [1, 10.9],
     atms: [[10.4, 2.1, "-x"], [10.4, 3.4, "-x"], [10.4, 4.7, "-x"], [1.35, -0.06, "-z"], [-0.06, 8.85, "-x"]] },
+  // en un chaflán: solo da a la calle el frente x; z es su perpendicular. Las otras dos fachadas del banco son escaparates opacos
+  { id: "lacaka", name: "La Caka", corner: [-355.1, 80], along: [[-371.5, 90.9], [-361.2, 70.8]], size: [19.68, 11], level: 39.42, ceiling: 3.15, sign: [2.8, 3.55], top: 3.7, brick: "#41332e", plain: true, sill: 0.3,
+    fronts: [{ piers: [[0, 5.2], [7.1, 7.8], [11.6, 12.7], [18.9, 19.68]], doors: [[13.1, 15.2]] }, { piers: [[0, 11]], doors: [] }], order: [12.6, 7.2], clerk: [12.6, 9.2], bar: [1, 7.7],
+    atms: [[18.75, 2.2, "-x"], [18.75, 4.2, "-x"], [1.8, -0.21, "-z"], [4, -0.21, "-z"], [-1.341, 1.217, [-0.753, -0.657]], [20.859, 0.782, [0.67, -0.742]], [22.121, 1.921, [0.67, -0.742]]] },
 ];
 
 /** Dirección de un eje en el mundo. */

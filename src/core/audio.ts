@@ -8,7 +8,7 @@ const SHOTS: Record<string, Shot> = {
   pistola: { volume: 0.62, crack: 2600, body: [1500, 0.09], thump: [210, 0.07], tail: 0.25 },
   subfusil: { volume: 0.42, crack: 4200, body: [2800, 0.045], thump: [320, 0.035], tail: 0.1 },
   escopeta: { volume: 1, crack: 1500, body: [700, 0.26], thump: [110, 0.2], tail: 0.75, rack: 0.38 },
-  fusil: { volume: 0.7, crack: 3200, body: [900, 0.17], thump: [125, 0.15], tail: 0.6 },
+  fusil: { volume: 0.7, crack: 3200, body: [1080, 0.15], thump: [150, 0.12], tail: 0.55 },
   lanzacohetes: { volume: 0.8, crack: 700, body: [420, 0.6], thump: [70, 0.35], tail: 0.95 },
 };
 

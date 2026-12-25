@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import type { Sound } from "../core/audio";
-import { dummy } from "../world/beibi";
-import { DISPLAY, fill, TEXT, words } from "../world/prints";
-import { axis, toWorld, type Venue, VENUES, WAY } from "../world/venues";
+import * as beibi from "../world/beibi";
+import * as lacaka from "../world/lacaka";
+import { fill, TEXT, words } from "../world/prints";
+import { axis, toWorld, type Venue, type VenueId, VENUES, WAY } from "../world/venues";
 import type { Effects } from "./effects";
 import type { Loot } from "./loot";
 import type { Police } from "./police";
@@ -27,10 +28,10 @@ export class Cashpoints {
   constructor(private loot: Loot, private police: Police, private sound: Sound, private effects: Effects) {
     const pos: number[] = [];
     this.list = VENUES.flatMap((v) => (v.atms ?? []).map(([x, z, to]) => {
-      const [dx, dz] = WAY[to], at = toWorld(v, x, z), a = toWorld(v, x - (dz * W) / 2, z + (dx * W) / 2), b = toWorld(v, x + (dz * W) / 2, z - (dx * W) / 2), lo = v.level + Y, hi = lo + H;
+      const [dx, dz] = typeof to === "string" ? WAY[to] : to, at = toWorld(v, x, z), a = toWorld(v, x - (dz * W) / 2, z + (dx * W) / 2), b = toWorld(v, x + (dz * W) / 2, z - (dx * W) / 2), lo = v.level + Y, hi = lo + H;
       for (const [q, y] of [[a, lo], [b, lo], [b, hi], [a, lo], [b, hi], [a, hi]] as const) pos.push(q.x, y, q.z);
       const [ux, uz] = axis(v, 0), [wx, wz] = axis(v, 1);
-      return { v, inside: x > 0 && z > 0, x: at.x, y: lo + H / 2, z: at.z, nx: ux * dx + wx * dz, nz: uz * dx + wz * dz, hurt: 0, broken: 0 };
+      return { v, inside: x > 0 && z > 0 && x < v.size[0] && z < v.size[1], x: at.x, y: lo + H / 2, z: at.z, nx: ux * dx + wx * dz, nz: uz * dx + wz * dz, hurt: 0, broken: 0 };
     }));
     const geo = new THREE.BufferGeometry(), map = new THREE.CanvasTexture(faces());
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(this.list.length * 12), 2));
@@ -41,7 +42,7 @@ export class Cashpoints {
   /** Pantalla encendida o destrozada. */
   private paint() {
     const uv = this.mesh.geometry.attributes.uv;
-    this.list.forEach((c, i) => { const u = c.broken > 0 ? 0.5 : 0; [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]].forEach(([a, b], j) => uv.setXY(i * 6 + j, u + a / 2, b)); });
+    this.list.forEach((c, i) => { const u = c.broken > 0 ? 0.5 : 0, row = SCREENS.findIndex(([id]) => id === c.v.id), n = SCREENS.length; [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]].forEach(([a, b], j) => uv.setXY(i * 6 + j, u + a / 2, 1 - (row + 1 - b) / n)); });
     uv.needsUpdate = true;
   }
 
@@ -87,9 +88,12 @@ export class Cashpoints {
   }
 }
 
-/** Los dos frentes: funcionando y reventado. */
+/** Lo que se lee en los cajeros de cada banco. */
+const SCREENS: [VenueId, (g: CanvasRenderingContext2D) => void][] = [["beibi", beibi.screen], ["lacaka", lacaka.screen]];
+
+/** Una fila por banco, con los dos frentes: funcionando y reventado. */
 function faces() {
-  const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = 768; c.height = 420; g.textAlign = "center"; g.textBaseline = "middle";
+  const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = 768; c.height = 420 * SCREENS.length; g.textAlign = "center"; g.textBaseline = "middle";
   const body = () => {
     fill("#c3c8cc")(g, 384, 420); g.strokeStyle = "#8d9499"; g.lineWidth = 4; g.strokeRect(2, 2, 380, 416);
     g.fillStyle = "#23262b"; g.fillRect(24, 22, 236, 176);
@@ -98,16 +102,17 @@ function faces() {
     g.fillStyle = "#8f969b"; g.fillRect(96, 216, 192, 116); for (let i = 0; i < 12; i++) { const x = 104 + (i % 4) * 46, y = 222 + Math.floor(i / 4) * 36; g.fillStyle = i % 4 === 3 ? ["#d0453a", "#e2b43a", "#3d9a55"][Math.floor(i / 4)] : "#e9ecee"; g.fillRect(x, y, 39, 29); if (i % 4 < 3) words(g, String(Math.floor(i / 4) * 3 + (i % 4) + 1), x + 20, y + 16, 21, "#22262b", TEXT); }
     g.fillStyle = "#6e767c"; g.fillRect(56, 350, 272, 48); g.fillStyle = "#1a1c20"; g.fillRect(68, 364, 248, 18);
   };
-  g.save(); g.beginPath(); g.rect(0, 0, 384, 420); g.clip(); body();
-  g.fillStyle = "#16356f"; g.fillRect(34, 32, 216, 156); dummy(g, 72, 74, 30); words(g, "beibi", 166, 72, 42, "#fff", DISPLAY); words(g, "Introduzca su tarjeta", 142, 122, 24, "#fff", TEXT); words(g, "Comisión: la que haga falta", 142, 156, 20, "#8fd0ea", TEXT); g.restore();
-  g.save(); g.translate(384, 0); g.beginPath(); g.rect(0, 0, 384, 420); g.clip(); body();
-  g.fillStyle = "#08090b"; g.fillRect(34, 32, 216, 156); g.strokeStyle = "#7f98a8"; g.lineWidth = 2;
-  for (let i = 0; i < 13; i++) { const a = i * 0.483, l = 60 + ((i * 37) % 70); g.beginPath(); g.moveTo(128, 104); g.lineTo(128 + Math.cos(a) * l * 0.5, 104 + Math.sin(a + 0.12) * l * 0.5); g.lineTo(128 + Math.cos(a + 0.1) * l, 104 + Math.sin(a) * l); g.stroke(); }
-  for (const [x, y] of [[128, 104], [205, 60], [330, 190], [70, 255], [180, 300], [300, 260], [340, 330]]) { g.fillStyle = "#e4e7e8"; g.beginPath(); g.arc(x, y, 15, 0, 7); g.fill(); g.fillStyle = "#0c0d10"; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); }
-  // la boca de los billetes, abierta a la fuerza
-  g.fillStyle = "#0b0c0e"; g.beginPath(); g.moveTo(40, 344); g.lineTo(120, 332); g.lineTo(250, 340); g.lineTo(346, 336); g.lineTo(336, 408); g.lineTo(200, 398); g.lineTo(60, 412); g.fill(); g.strokeStyle = "#8d9499"; g.lineWidth = 5; g.stroke();
-  for (const [x, a] of [[110, 0.2], [190, -0.15], [262, 0.35]]) { g.save(); g.translate(x, 372); g.rotate(a); g.fillStyle = "#8fbf7e"; g.fillRect(-28, -9, 56, 18); g.fillStyle = "#5f9a55"; g.fillRect(-8, -9, 16, 18); g.restore(); }
-  for (const [x, c] of [[150, "#c23a2e"], [210, "#d9b04a"], [226, "#3a66b0"]] as const) { g.strokeStyle = c; g.lineWidth = 4; g.beginPath(); g.moveTo(x, 190); g.quadraticCurveTo(x + 18, 230, x - 8, 262); g.stroke(); }
-  g.restore();
+  SCREENS.forEach(([, screen], i) => {
+    g.save(); g.translate(0, 420 * i); g.beginPath(); g.rect(0, 0, 384, 420); g.clip(); body(); g.translate(34, 32); screen(g); g.restore();
+    g.save(); g.translate(384, 420 * i); g.beginPath(); g.rect(0, 0, 384, 420); g.clip(); body();
+    g.fillStyle = "#08090b"; g.fillRect(34, 32, 216, 156); g.strokeStyle = "#7f98a8"; g.lineWidth = 2;
+    for (let i = 0; i < 13; i++) { const a = i * 0.483, l = 60 + ((i * 37) % 70); g.beginPath(); g.moveTo(128, 104); g.lineTo(128 + Math.cos(a) * l * 0.5, 104 + Math.sin(a + 0.12) * l * 0.5); g.lineTo(128 + Math.cos(a + 0.1) * l, 104 + Math.sin(a) * l); g.stroke(); }
+    for (const [x, y] of [[128, 104], [205, 60], [330, 190], [70, 255], [180, 300], [300, 260], [340, 330]]) { g.fillStyle = "#e4e7e8"; g.beginPath(); g.arc(x, y, 15, 0, 7); g.fill(); g.fillStyle = "#0c0d10"; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); }
+    // la boca de los billetes, abierta a la fuerza
+    g.fillStyle = "#0b0c0e"; g.beginPath(); g.moveTo(40, 344); g.lineTo(120, 332); g.lineTo(250, 340); g.lineTo(346, 336); g.lineTo(336, 408); g.lineTo(200, 398); g.lineTo(60, 412); g.fill(); g.strokeStyle = "#8d9499"; g.lineWidth = 5; g.stroke();
+    for (const [x, a] of [[110, 0.2], [190, -0.15], [262, 0.35]]) { g.save(); g.translate(x, 372); g.rotate(a); g.fillStyle = "#8fbf7e"; g.fillRect(-28, -9, 56, 18); g.fillStyle = "#5f9a55"; g.fillRect(-8, -9, 16, 18); g.restore(); }
+    for (const [x, c] of [[150, "#c23a2e"], [210, "#d9b04a"], [226, "#3a66b0"]] as const) { g.strokeStyle = c; g.lineWidth = 4; g.beginPath(); g.moveTo(x, 190); g.quadraticCurveTo(x + 18, 230, x - 8, 262); g.stroke(); }
+    g.restore();
+  });
   return c;
 }

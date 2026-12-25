@@ -1,3 +1,4 @@
+import { camera, cart, plant, vault } from "./bank";
 import type { Walls } from "./collision";
 import { Room } from "./interiors";
 import { DISPLAY, fill, TEXT, tiles, words } from "./prints";
@@ -42,12 +43,7 @@ export function beibi(v: Venue, walls: Walls) {
     r.panel("-z", (x + X) / 2 + 0.03, 1, z - 0.565, 0.34, 0.9, slim);
   }
   // mampara y macetón que separan el autoservicio
-  const plant = (x: number, z: number, k = 1) => {
-    solid.tube([x, 0, z], [x, 0.42, z], 0.17, [WHITE, 0, 0.2], 12, 0.22); solid.tube([x, 0.4, z], [x, 0.425, z], 0.2, [0x4a3626, 0, 0], 12);
-    for (let i = 0; i < 9; i++) { const a = i * 2.4, w = 0.16 + (i % 3) * 0.08; solid.tube([x, 0.42, z], [x + Math.cos(a) * w, (0.85 + (i % 4) * 0.14) * k, z + Math.sin(a) * w], 0.012, [0x3b6b34, 0, 0], 4); solid.blob(0.09, 0.17, 0.05, x + Math.cos(a) * w * 1.15, (0.95 + (i % 4) * 0.14) * k, z + Math.sin(a) * w * 1.15, [[0x4c8a3e, 0x5d9c48, 0x3f7a38][i % 3], 0, 0.1], 0.3, 6); }
-    r.block(x - 0.22, x + 0.22, z - 0.22, z + 0.22);
-  };
-  plant(10.4, 0.75); plant(0.75, 10.5, 1.15); plant(0.8, 4.35);
+  plant(r, 10.4, 0.75); plant(r, 0.75, 10.5, 1.15); plant(r, 0.8, 4.35);
   r.box(8.7, X, 0, 0.12, 5.9, 5.98, BLUE); r.box(8.7, X, 0.12, 2.1, 5.93, 5.95, 0xa9cbd6, r.glass); r.box(8.64, 8.7, 0, 2.15, 5.9, 5.98, STEEL); r.box(8.64, X, 2.1, 2.15, 5.9, 5.98, STEEL); r.block(8.64, X, 5.88, 6, 2.1);
 
   // sala de espera
@@ -95,14 +91,10 @@ export function beibi(v: Venue, walls: Walls) {
   r.box(4.2, 8.4, 0.002, 0.008, 9.55, 9.63, 0xf2c23a);
 
   // cámara acorazada y cajas de seguridad
-  const at = (a: number, d: number): [number, number] => [7.2 + Math.cos(a) * d, 1.4 + Math.sin(a) * d];
-  r.box(5.7, 8.7, 0, H, Z - 0.22, Z, 0x8b9197); solid.tube([7.2, 1.4, Z - 0.5], [7.2, 1.4, Z - 0.2], 1.22, [0x6d747a, 0, 0.5], 32); solid.tube([7.2, 1.4, Z - 0.6], [7.2, 1.4, Z - 0.48], 1.06, [0xb4babd, 0, 0.6], 32); solid.tube([7.2, 1.4, Z - 0.64], [7.2, 1.4, Z - 0.59], 0.42, [0x8d9498, 0, 0.6], 24);
-  for (let i = 0; i < 16; i++) { const [x, y] = at((i * Math.PI) / 8, 0.92); solid.tube([x, y, Z - 0.63], [x, y, Z - 0.58], 0.05, [0x5e6469, 0, 0.5], 8); }
-  for (let i = 0; i < 5; i++) { const a = (i * Math.PI * 2) / 5 + 0.3, [x, y] = at(a, 0.4); solid.tube([7.2, 1.4, Z - 0.74], [x, y, Z - 0.74], 0.025, [0xd9b04a, 0, 0.6], 6); solid.blob(0.05, 0.05, 0.05, x, y, Z - 0.74, [0xd9b04a, 0, 0.6]); } solid.tube([7.2, 1.4, Z - 0.8], [7.2, 1.4, Z - 0.6], 0.08, [0xd9b04a, 0, 0.6], 12);
+  vault(r, 7.2);
   const boxes = p.cell(200, 260, (g, w, h) => { fill("#7c848a")(g, w, h); for (let x = 0; x < 5; x++) for (let y = 0; y < 10; y++) { g.fillStyle = (x + y) % 3 ? "#a9b1b6" : "#b8bfc3"; g.fillRect(x * 40 + 2, y * 26 + 2, 36, 22); g.fillStyle = "#4b5257"; g.fillRect(x * 40 + 28, y * 26 + 10, 5, 6); } });
   r.panel("-z", 9.85, 0.1, Z - 0.02, 2, 2.6, boxes); r.panel("-z", 4.6, 0.1, Z - 0.02, 2, 2.6, boxes);
-  // carrito con el dinero que está por guardar
-  r.box(8.9, 9.8, 0.55, 0.6, 14.3, 14.9, STEEL); for (const [x, z] of [[8.95, 14.35], [9.75, 14.35], [8.95, 14.85], [9.75, 14.85]]) solid.tube([x, 0, z], [x, 0.6, z], 0.02, [STEEL, 0, 0.4], 5); for (let i = 0; i < 12; i++) r.box(8.98 + (i % 4) * 0.2, 9.14 + (i % 4) * 0.2, 0.6 + (i > 7 ? 0.08 : 0), 0.675 + (i > 7 ? 0.08 : 0), 14.36 + (Math.floor(i / 4) % 2) * 0.26, 14.58 + (Math.floor(i / 4) % 2) * 0.26, i % 3 ? 0x6f9f5d : 0xd98f4a);
+  cart(r, 8.9, 14.3);
 
   // carteles: ninguno copia los de verdad
   const ad = (back: string, title: string, big: string, small: string, ink = "#fff") => (g: G, w: number, h: number) => {
@@ -113,8 +105,7 @@ export function beibi(v: Venue, walls: Walls) {
   });
   r.panel("-x", X - 0.02, 0.95, 7.2, 0.95, 1.3, nappy); r.panel("-x", X - 0.02, 0.95, 8.6, 0.95, 1.3, loan);
   r.panel("-z", 0.95, 1.3, BAR + 0.065, 0.55, 0.76, loan);
-  const camera = (x: number, z: number, dx: number, dz: number) => { solid.tube([x, H - 0.16, z], [x, H, z], 0.02, [WHITE, 0, 0], 6); solid.tube([x, H - 0.18, z], [x + dx * 0.26, H - 0.24, z + dz * 0.26], 0.05, [WHITE, 0, 0.3], 10); solid.tube([x + dx * 0.26, H - 0.24, z + dz * 0.26], [x + dx * 0.28, H - 0.245, z + dz * 0.28], 0.035, [0x111318, 0, 0.6], 10); };
-  camera(10.6, 6.4, -0.7, 0.7); camera(3.6, 11, 0.7, -0.7); camera(0.7, 0.8, 0.7, 0.7);
+  camera(r, 10.6, 6.4, -0.7, 0.7); camera(r, 3.6, 11, 0.7, -0.7); camera(r, 0.7, 0.8, 0.7, 0.7);
 
   // fachadas: banda azul con el nombre, pilares de la entrada, paneles de los cajeros de la calle y banderola
   const [y0, y1] = v.sign, tall = y1 - y0, blue = p.cell(32, 32, fill(NAVY)), logo = p.cell(330, 84, brand(null, 62)), wordy = p.cell(150, 38, brand(null, 28));
@@ -134,3 +125,5 @@ export function beibi(v: Venue, walls: Walls) {
   r.poster(0, 8.75, 1.75, 0.85, 0.52, p.cell(130, 80, (g, w, h) => { fill("#f6f7f7")(g, w, h); words(g, "HORARIO", w / 2, 15, 17, NAVY); words(g, "8:30 a 14:15", w / 2, 40, 24, NAVY, DISPLAY, w - 10); words(g, "y a partir de ahí, la app", w / 2, 64, 15, NAVY, TEXT, w - 8); }));
   return { r, shirt: 0x24406f };
 }
+/** Pantalla de sus cajeros. */
+export function screen(g: G) { fill(NAVY)(g, 216, 156); dummy(g, 38, 42, 30); words(g, "beibi", 132, 40, 42, "#fff"); words(g, "Introduzca su tarjeta", 108, 90, 24, "#fff", TEXT); words(g, "Comisión: la que haga falta", 108, 124, 20, SKY, TEXT); }

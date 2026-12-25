@@ -359,7 +359,7 @@ function lookFacade(batch: Batch, look: Look, wall: THREE.Color, b: Building, rn
     else { batch.paint(color, look.ground); strip(0, n, y0, y1, n, 1); }
   }
   if (rows < 1) return;
-  const every = look.every ?? 0, isBay = (j: number) => look.corners ? (j === 0 && turns[0]) || (j === n - 1 && turns[1]) : every > 0 && n > 1 && j % every === Math.min(1, every - 1);
+  const every = look.every ?? 0, isBay = (j: number) => (look.corners && ((j === 0 && turns[0]) || (j === n - 1 && turns[1]))) || every > 0 && n > 1 && j % every === (look.corners ? 0 : Math.min(1, every - 1));
   for (let j = 0; j < n;) {
     if (isBay(j)) {
       const color = look.bayWall ? srgb(look.bayWall) : wall, D = look.out ?? 0;

@@ -12,7 +12,7 @@ export const enum Tex {
   Solar, Ribbon, Louvre, Colonnade, PairWin, Pilaster, Curtain, Slits, Panel, BrickWall, Gate,
   BlockUpB, BlockUpC, HouseUpD, ShopE, ShopF,
   SidewalkB, SidewalkC, SidewalkD, AsphaltB, AsphaltC, PlazaB, PlazaC, DryGrass,
-  Stone, StoneWin, Banded, Porthole, GreenWin, GreyStone, SidewalkE, YardTile, YardPlain, Barred, Granite, Count,
+  Stone, StoneWin, Banded, Porthole, GreenWin, GreyStone, SidewalkE, YardTile, YardPlain, Barred, Granite, BrickDark, SteelBay, Count,
 }
 /** Metros que cubre cada repetición de las capas de suelo. */
 const GROUND_SCALE: Partial<Record<Tex, number>> = {
@@ -364,6 +364,17 @@ const PAINTERS: Painter[] = [
   },
   // granito gris en losas grandes
   (g, rnd) => { noise(g, rnd, 236, 24, 1); g.fillStyle = "rgba(50,50,50,.3)"; g.fillRect(0, 20, S, 1); g.fillRect(0, 52, S, 1); g.fillRect(10, 20, 1, 32); g.fillRect(42, 52, 1, 12); g.fillRect(42, 0, 1, 20); },
+  // ladrillo salmón con ventanas a haces y persiana gris, grande y pequeña
+  (g, rnd, f) => {
+    noise(g, rnd, 246, 12, 1); g.fillStyle = "rgba(120,70,45,.13)"; for (let y = 0; y < S; y += 2) g.fillRect(0, y, S, 1);
+    for (const [x, w, b] of [[7, 22, 0.8], [43, 13, 0.55]]) { g.fillStyle = "#3c4146"; g.fillRect(x, 18, w, 23); g.fillStyle = "#5d7486"; g.fillRect(x + 1, 19, w - 2, 21); g.fillStyle = "#5b6066"; g.fillRect(x + 1, 19, w - 2, 21 * b); g.fillStyle = "#474c52"; for (let i = 21; i < 19 + 21 * b; i += 2) g.fillRect(x + 1, i, w - 2, 1); g.fillStyle = "#e2d6c6"; g.fillRect(x - 1, 41, w + 2, 2); f.push([x - 1, 18, w + 2, 25]); }
+  },
+  // terraza volada: panel de acero azulado, vidrio encima y ladrillo en sombra al fondo
+  (g, _, f) => {
+    g.fillStyle = "#4b3a33"; g.fillRect(0, 0, S, S); g.fillStyle = "#8a5a45"; g.fillRect(4, 6, 12, 40); g.fillStyle = "#2b3036"; g.fillRect(22, 8, 30, 38); g.fillStyle = "#454b52"; g.fillRect(24, 10, 26, 14); g.fillStyle = "#1d1a19"; g.fillRect(0, 0, S, 6);
+    g.fillStyle = "#77878f"; g.fillRect(0, 28, S, 18); g.fillStyle = "#8f9ea5"; g.fillRect(4, 30, 10, 14); g.fillStyle = "#4f5a62"; g.fillRect(0, 27, S, 1); for (const x of [0, 21, 42, 63]) g.fillRect(x, 27, 1, 19);
+    g.fillStyle = "#5c6972"; g.fillRect(0, 46, S, 18); g.fillStyle = "#4a555d"; g.fillRect(0, 46, S, 1); g.fillRect(0, 63, S, 1); g.fillRect(31, 46, 1, 18); f.push([0, 0, S, S]);
+  },
 ];
 function shade(g: Ctx, y: number, h: number) { g.fillStyle = "rgba(70,55,45,.28)"; g.fillRect(0, y, S, h); }
 function brick(g: Ctx, rnd: () => number) {

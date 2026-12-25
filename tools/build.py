@@ -88,13 +88,13 @@ def signs(osm, places, items, playable):
             found.append((b["name"], c.x, c.y, "edificio", 2))
     for p in places:
         if p["name"] and p["conf"] > 0.9:
-            if p["name"] in details.DATA["signs"]:
-                x, z = details.DATA["signs"][p["name"]]
-                p = {**p, "x": x + OX, "y": OZ - z}
             found.append((p["name"], p["x"], p["y"], p["cat"], 0))
     tree = shapely.STRtree([b["geom"].exterior for b in items])
     out, seen = [], []
     for name, e, n, cat, rank in sorted(found, key=lambda f: -f[4]):
+        if name in details.DATA["signs"]:
+            x, z = details.DATA["signs"][name]
+            e, n = x + OX, OZ - z
         p = Point(e, n)
         if name in details.DATA["signs_out"] or not playable.contains(p) or any(s[0] == name.lower() or p.distance(s[1]) < 4 for s in seen):
             continue

@@ -61,6 +61,12 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
     porteria_sala: () => goal(3, 2, 1),
     canasta: () => [box(0.14, 3.1, 0.14, 0, 1.55, 0.5, 0x2f5d8c), box(0.1, 0.1, 1, 0, 3, 0.05, 0x2f5d8c), box(1.8, 1.05, 0.05, 0, 3.4, -0.45, 0xf0f0ea), box(0.6, 0.45, 0.02, 0, 3.3, -0.485, 0xc8452f), box(0.52, 0.45, 0.03, 0, 3.3, -0.495, 0xf0f0ea), paint(new THREE.TorusGeometry(0.23, 0.02, 4, 10).rotateX(Math.PI / 2).translate(0, 3.05, -0.74), 0xd8532c), cone(0.22, 0.13, 0.4, 2.84, 8, 0xe8e8e4, 0, -0.74)],
     red: () => [box(12.6, 0.06, 0.03, 0, 0.94, 0, 0xf2f2ee), box(12.6, 0.8, 0.015, 0, 0.5, 0, 0x2c3a38), box(0.09, 1.07, 0.09, -6.3, 0.53, 0, 0x2c4438), box(0.09, 1.07, 0.09, 6.3, 0.53, 0, 0x2c4438)],
+    // seto recortado en bola, más oscuro por abajo
+    seto: () => {
+      const g = new THREE.SphereGeometry(2.4, 16, 10).scale(1, 0.72, 1).translate(0, 1.15, 0), p = g.attributes.position, lit = new THREE.Color(0x5d8440), shade = new THREE.Color(0x2c4a26), c = new THREE.Color();
+      g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: p.count }, (_, i) => c.lerpColors(shade, lit, Math.min(1, Math.max(0, p.getY(i) / 2.9 + ((i * 7) % 5) * 0.05 - 0.1))).toArray()).flat(), 3));
+      return [g];
+    },
     media_esfera: () => [paint(new THREE.SphereGeometry(0.24, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), 0xe9e7e0)],
     // puerta de parque: tres pilares blancos con remate piramidal y dos hojas abiertas hacia dentro
     portada: () => [...[-3.4, 0, 3.4].flatMap((x) => [box(0.75, 2.9, 0.75, x, 1.45, 0, 0xf2f0ea), box(0.95, 0.14, 0.95, x, 2.95, 0, 0xe2ded4), paint(new THREE.CylinderGeometry(0, 0.6, 0.5, 4).rotateY(Math.PI / 4).translate(x, 3.27, 0), 0xf2f0ea)]),
@@ -107,10 +113,10 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
     const bx = x + Math.sin(a) * 0.62, bz = z + Math.cos(a) * 0.62;
     walls.add(bx - Math.cos(a) * 1.75, bz + Math.sin(a) * 1.75, bx + Math.cos(a) * 1.75, bz - Math.sin(a) * 1.75);
   }
-  for (const kind of ["fuente", "hidrante", "aparcabicis", "contenedor", "papel", "envases", "banco", "juegos", "hito", "separador", "media_esfera", "portada", "surtidor", "terraza", "pilares", "ropa", "porteria", "porteria_sala", "canasta", "red"])
+  for (const kind of ["fuente", "hidrante", "aparcabicis", "contenedor", "papel", "envases", "banco", "juegos", "hito", "separador", "media_esfera", "seto", "portada", "surtidor", "terraza", "pilares", "ropa", "porteria", "porteria_sala", "canasta", "red"])
     place(kind, info.extras.filter((p) => p[0] === kind).map((p) => [p[1] / 10, p[2] / 10, p[3]]));
   // lo que no se puede atravesar: tramos a lo largo del modelo [desde, hasta]
-  const SOLID: Record<string, [number, number][]> = { pilares: [[-8.2, -3.3], [3.3, 7.5]], ropa: [[-0.6, 0.6]], portada: [[-7.4, -3], [-0.4, 0.4], [3, 7.4]], surtidor: [[-1.8, 1.8]], red: [[-6.3, 6.3]], contenedor: [[-1, 1]], papel: [[-1, 1]], envases: [[-1, 1]] };
+  const SOLID: Record<string, [number, number][]> = { pilares: [[-8.2, -3.3], [3.3, 7.5]], ropa: [[-0.6, 0.6]], seto: [[-1.9, 1.9]], portada: [[-7.4, -3], [-0.4, 0.4], [3, 7.4]], surtidor: [[-1.8, 1.8]], red: [[-6.3, 6.3]], contenedor: [[-1, 1]], papel: [[-1, 1]], envases: [[-1, 1]] };
   for (const [kind, x, z, a] of info.extras) for (const [s, e] of SOLID[kind] ?? []) walls.add(x / 10 + Math.cos(a) * s, z / 10 - Math.sin(a) * s, x / 10 + Math.cos(a) * e, z / 10 - Math.sin(a) * e);
   // contenedores inventados, en la banda de aparcamiento de algunas calles
   const bins: Spot[] = [], paper: Spot[] = [], cans: Spot[] = [], glass: Spot[] = [], clothes: Spot[] = [];
