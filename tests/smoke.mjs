@@ -32,7 +32,7 @@ const result = await page.evaluate(() => {
   let crossed = 0;
   key("ShiftLeft", 1); key("KeyW", 1);
   for (let i = 0; i < 400; i++) {
-    g.yaw = i * 2.4; const a = { x: g.player.x, z: g.player.z };
+    g.yaw = i * 2.4; g.idle = 0; const a = { x: g.player.x, z: g.player.z };
     g.simulate(0.25);
     if (walls.ray(a.x, a.z, g.player.x, g.player.z) < 1 && Math.hypot(a.x - g.player.x, a.z - g.player.z) < 3) crossed++;
   }

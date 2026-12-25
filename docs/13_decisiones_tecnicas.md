@@ -136,3 +136,6 @@
 | D-132 | La viñeta oscura sale con delitos de robar y forzar, no con disparos ni golpes. La azul, solo con descargas; la porra ya no la muestra | Petición del usuario | Tomada |
 | D-133 | Noche con la mitad de luz ambiente, y farolas, faros y ventanas en ámbar. Las letras y escaparates conservan su color | Petición del usuario | Tomada |
 | D-134 | La cámara sigue al coche salvo que el ratón se mueva de verdad (más de unos 8 px recientes), y solo mira atrás tras 0,9 s de marcha atrás. Con dos direcciones pisadas manda la última. En Chrome y Edge el ratón se lee sin aceleración | Un temblor de 1 px la dejaba clavada en las curvas y un trompo la giraba al revés | Tomada |
+| D-135 | La cámara busca siempre la espalda con un muelle sin rebote (0,6 s a pie, 0,34 s en coche). El ratón la deja libre y vuelve a los 0,9 s (0,7 en coche). Apuntando, pegando o en el suelo no vuelve sola | Petición del usuario | Tomada |
+| D-136 | A pie, el rumbo se fija al pisar las teclas y no gira con la cámara que vuelve sola | Con A, S o D pisadas andaría en círculos | Tomada |
+| D-137 | Se descarta un salto suelto y grande del ratón en sentido contrario al giro. En Firefox para Linux no se pierde movimiento; en Windows no se ha podido medir | Defensa ante un fallo que se da solo en algunos equipos | Tomada |

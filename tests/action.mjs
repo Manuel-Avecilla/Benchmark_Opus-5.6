@@ -103,7 +103,7 @@ const result = await page.evaluate(async () => {
   g.begin({ x: -193, z: 18 }); shop.kept = g.combat.owned[W.indexOf("bate")] && g.loot.money === 620;
   // locales con interior: se entra andando, se pide, la comida sube los topes un rato y con la policía detrás no atienden
   g.police.active = true; const V = g.interiors.rooms.map((r) => r.v), on = (v, x, z) => { const M = g.interiors.rooms[V.indexOf(v)].group.matrix.elements; return { x: M[0] * x + M[8] * z + M[12], z: M[2] * x + M[10] * z + M[14] }; };
-  const walk = (v, ...to) => { for (const q of to) { const t = on(v, ...q); for (let i = 0; i < 80; i++) { const dx = t.x - g.player.x, dz = t.z - g.player.z; if (Math.hypot(dx, dz) < 0.3) break; g.yaw = Math.atan2(-dx, -dz); g.input.down.add("KeyW"); g.simulate(0.1); } g.input.down.clear(); } };
+  const walk = (v, ...to) => { for (const q of to) { const t = on(v, ...q); for (let i = 0; i < 80; i++) { const dx = t.x - g.player.x, dz = t.z - g.player.z; if (Math.hypot(dx, dz) < 0.3) break; g.yaw = Math.atan2(-dx, -dz); g.idle = 0; g.input.down.add("KeyW"); g.simulate(0.1); } g.input.down.clear(); } };
   const doors = { pepepizza: [[-4, 3.8], [1.2, 3.8], [6, 3.8]], pacoburger: [[6.5, -4], [6.5, 1.2], [6.6, 6]], mercao: [[-4, 7.3], [1.2, 7.3], [1.9, 11.3]], lili: [[3.5, -4], [3.5, 1.3], [8.3, 3.1]], menos: [[23.5, -2], [23.5, 1.3], [18.6, 3.6]], menos2: [[2.6, -4], [2.6, 1.3], [4.6, 3.3]], damas: [[3.65, -4], [3.65, 1.3], [3.7, 3.4]], beibi: [[3.9, -4], [3.9, 1.3], [5, 7]], lacaka: [[14.1, -4], [14.1, 1.3], [13.6, 5]] };
   out.venues = V.filter((v) => !v.atms).map((v) => {
     const [outside, enter, mid] = doors[v.id], s = on(v, ...outside), r = { id: v.id };
@@ -228,6 +228,13 @@ const result = await page.evaluate(async () => {
     { const c = ready(); keys.add("KeyA"); roll(c, 20, 11); keys.add("KeyD"); roll(c, 20, 11); turn.steer = c.steer; }
     { const c = ready(); roll(c, 120, 11); turn.spin = roll(c, 30, -5); turn.back = roll(c, 150, -5); }
     { const c = ready(); roll(c, 120, 11); const y = g.yaw; roll(c, 30, 11, () => { g.input.dx = 12; }); turn.look = wrap(g.yaw - y); }
+    // a pie vuelve sola a la espalda, sin tirones y sin torcer el rumbo; el ratón la deja libre
+    { const foot = () => { keys.clear(); start(-410, 190); g.traffic.populate = () => {}; g.traffic.people.length = g.traffic.cars.length = 0; g.player.place(-410, 190, 0, g.world); g.yaw = 0; }, gap = () => Math.abs(wrap(g.yaw - g.player.heading));
+      const go = (s, each = () => {}) => { let top = 0, jerk = 0, was = 0; g.running = true; for (let i = 0; i < s * 60; i++) { const y = g.yaw; each(i); tick(1 / 60); const v = (g.yaw - y) * 60; top = Math.max(top, Math.abs(v)); jerk = Math.max(jerk, Math.abs(v - was)); was = v; g.player.x = -410; g.player.z = 190; } g.running = false; return { top, jerk }; };
+      turn.foot = ["KeyA", "KeyD", "KeyS"].map((k) => { foot(); keys.add(k); let early = 0; const { top, jerk } = go(3.2, (i) => { if (i === 15) early = gap(); }); return { early, late: gap(), top, jerk, course: Math.abs(wrap(g.player.heading - { KeyA: 1, KeyD: -1, KeyS: 2 }[k] * Math.PI / 2)) }; });
+      foot(); go(0.5, () => { g.input.dx = 20; }); turn.freed = gap(); go(0.6); turn.kept = Math.abs(gap() - turn.freed); go(3.5); turn.home = gap(); }
+    // un salto suelto al revés se descarta; un cambio de sentido de verdad, no
+    { const feed = (...xs) => { g.input.endFrame(); let t = (g.input.last || 0) + 500; for (const x of xs) g.input.move(x, 0, t += 8); return g.input.dx; }; turn.spike = feed(20, 20, 20, 20, -300, 20, 20); turn.flip = feed(20, 20, 20, 20, -100, -90, -80); g.input.endFrame(); }
     keys.clear(); g.draw = d; delete g.traffic.populate; }
   out.alarms = [await listen("ulula", 0.8, (s) => s.alarm([{ x: 0, z: -3 }])), await listen("bocina", 0.8, (s) => s.alarm([undefined, { x: 0, z: -3 }]))];
   g.police.active = true;
@@ -274,6 +281,8 @@ const checks = {
   "tres distancias de cámara": new Set(result.lens.range.map((d) => d.toFixed(1))).size === 3 && Math.max(...result.lens.range) > Math.min(...result.lens.range) * 1.8 && result.lens.round, "viñetas y temblor": result.lens.calm && result.lens.white > 0.4 && result.lens.shake > 0.002 && result.lens.still && result.lens.volts > 0.4 && result.lens.unvolts && result.lens.tired && result.lens.rested && result.lens.blow && result.lens.guilty > 0.8 && result.lens.clean,
   "desenfoque a gran velocidad": result.lens.rush[0] < 0.05 && result.lens.rush[1] > 0.9 && result.lens.blur,
   "la cámara no se bloquea al girar": result.turn.lag.every((v) => v < 0.7) && result.turn.steer > 0.4 && result.turn.spin < 0.3 && result.turn.back > 2.8 && result.turn.look < -0.6,
+  "la cámara vuelve a la espalda": result.turn.foot.every((t) => t.early > 0.6 && t.late < 0.05 && t.top < 4 && t.jerk < 0.8 && t.course < 0.05) && result.turn.freed > 1 && result.turn.kept < 0.01 && result.turn.home < 0.05,
+  "salto falso del ratón": result.turn.spike === 120 && result.turn.flip === -190,
   "música de ambiente en la pausa": result.rest.on && result.rest.off && result.rest.quick && result.rest.level > 0.03 && result.rest.level < 0.1 && result.rest.spot > 1 && result.rest.seam > 0.95 && result.rest.jump < 0.05,
   "música en la persecución": !result.music.before && result.music.on > 0 && result.music.loop && result.music.off && result.music.gone, "bucle sin empalme": result.music.seam > 0.95 && result.music.jump < 0.05,
   "alarmas distintas": result.alarms.every((a) => a.peak > 0.03 && a.peak < 0.6) && result.alarms[0].mark !== result.alarms[1].mark,

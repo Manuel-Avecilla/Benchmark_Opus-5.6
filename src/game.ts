@@ -19,7 +19,7 @@ import { VehicleRenderer } from "./actors/fleet";
 import { Sound } from "./core/audio";
 import { Blend } from "./core/blend";
 import { Input } from "./core/input";
-import { clamp, damp, dampAngle, lerp, wrap } from "./core/math";
+import { clamp, damp, springAngle, lerp, wrap } from "./core/math";
 import { euros, Hud } from "./ui/hud";
 import { Gps } from "./ui/gps";
 import { Lens, RANGES } from "./ui/lens";
@@ -63,6 +63,10 @@ export class Game {
   private yaw = 0; private pitch = 0.28; private idle = 9; private dist = 5;
   /** Movimiento reciente del ratón, en píxeles, y segundos que el coche lleva marcha atrás. */
   private nudge = 0; private backing = 0;
+  /** Velocidad de giro de la cámara al volver a la espalda. */
+  private swing = 0;
+  /** Rumbo al que se refieren las teclas a pie, y las que había pisadas al fijarlo. */
+  private course = 0; private keys = "";
   private acc = 0; private scale = 1; private frame = 16; private foot = 0;
   private readonly hudView = new Hud();
   private renderer: THREE.WebGLRenderer;
@@ -180,7 +184,7 @@ export class Game {
     this.traffic.reset(); this.combat.reset(); this.foes.reset(); this.police.reset(); this.birds.reset(); this.blend.begin(); this.wheel.hide(); this.shop.hide(); this.loot.reset(); this.locks.reset();
     this.player.heal(); this.over = 0;
     this.player.place(p.x, p.z, p.a, this.world);
-    this.yaw = p.a; this.pitch = 0.22; this.idle = 9; this.hudView.reset(); this.lens.reset();
+    this.yaw = p.a; this.pitch = 0.22; this.idle = 9; this.swing = this.nudge = 0; this.keys = ""; this.hudView.reset(); this.lens.reset();
     this.sound.start();
     this.resume();
   }
@@ -336,15 +340,22 @@ export class Game {
     this.sound.silence();
   }
 
+  /** El ratón manda en la cámara: lo está moviendo o acaba de soltarlo. */
+  private get free() { return this.idle < (this.car ? 0.7 : 0.9); }
+  /** A pie, con el arma en alto o pegando mira a donde mira la cámara. */
+  private get facing() { return !this.polite && ((this.combat.gun && this.combat.ready) || this.combat.busy) ? this.yaw : undefined; }
+
   private step(dt: number, jump: boolean, tap = false) {
     const i = this.input, p = this.player, able = Number(!p.out && !this.locks.job), before = this.car && { c: this.car, x: this.car.fx * this.car.vf - this.car.fz * this.car.vl, z: this.car.fz * this.car.vf + this.car.fx * this.car.vl }, fwd = able * i.axis(["KeyS", "ArrowDown"], ["KeyW", "ArrowUp"]), side = able * i.axis(["KeyA", "ArrowLeft"], ["KeyD", "ArrowRight"]), air = !p.grounded;
     if (this.car) {
       const c = this.car;
       c.step(dt, { gas: c.spec.pedal && fwd > 0 && !(i.held("ShiftLeft", "ShiftRight") && p.spend(6 * dt)) ? 0.65 : fwd, steer: side, brake: !able || i.held("Space") }, this.world);
-      p.x = c.x; p.z = c.z; p.y = c.y; p.rest(dt);
+      p.x = c.x; p.z = c.z; p.y = c.y; p.rest(dt); this.keys = "";
     } else {
-      const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
-      const face = !this.polite && ((this.combat.gun && this.combat.ready) || this.combat.busy) ? this.yaw : undefined;
+      const face = this.facing, keys = `${fwd} ${side}`;
+      // el rumbo se fija al pisar las teclas y no gira con la cámara cuando vuelve sola: si no, andaría en círculos
+      if (face !== undefined || this.free || keys !== this.keys) { this.course = this.yaw; this.keys = keys; }
+      const sin = Math.sin(this.course), cos = Math.cos(this.course);
       p.step(dt, -sin * fwd + cos * side, -cos * fwd - sin * side, i.held("ShiftLeft", "ShiftRight"), jump && !!able, this.world, face);
       // hurgando en una cerradura, basta con echar a andar para dejarlo
       if (this.locks.job?.kind === "ganzua" && i.held("KeyW", "KeyA", "KeyS", "KeyD")) this.locks.job = null;
@@ -451,9 +462,11 @@ export class Game {
     this.idle += dt; this.nudge = damp(this.nudge, 0, 4, dt);
     // en un trompo el coche va hacia atrás un momento; la cámara solo se da la vuelta si sigue así
     this.backing = c && c.vf < -2 ? this.backing + dt : 0;
-    if (c && this.idle > 1.2 && Math.abs(c.vf) > 2) {
-      this.yaw = dampAngle(this.yaw, c.heading + (this.backing > 0.9 ? Math.PI : 0), 3.2, dt);
-      this.pitch = damp(this.pitch, 0.2, 2, dt);
+    // con el ratón quieto vuelve sola a la espalda, con algo de retraso; apuntando o en el suelo se queda donde está
+    if (this.free || p.out || this.combat.aim > 0.3 || (!c && (p.down > 0 || this.facing !== undefined))) this.swing = 0;
+    else {
+      [this.yaw, this.swing] = springAngle(this.yaw, c ? c.heading + (this.backing > 0.9 ? Math.PI : 0) : p.heading, this.swing, c ? 0.34 : 0.6, dt);
+      if (c || !this.combat.gun) this.pitch = damp(this.pitch, 0.2, c ? 2 : 1.2, dt);
     }
     // fuera de juego: la cámara se aparta, sube y gira despacio a su alrededor
     if (p.out) { this.yaw += dt * 0.35; this.pitch = damp(this.pitch, 0.62, 2.2, dt); }
