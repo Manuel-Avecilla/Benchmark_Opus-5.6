@@ -32,6 +32,8 @@ Aprobado en el bloque 2 (D-013) y priorizado en el bloque 6 (D-019).
 | Refresco | 2 € | +10 | — | +50 | 1 min |
 
   Todas rellenan la estamina, y mientras dura el efecto se recupera antes. Las barras se alargan y debajo sale el tiempo que queda. Al acabar, lo que sobra baja poco a poco. Se pierde al caer o ser detenido.
+- **Mercao:** supermercado junto a la avenida Enrique de Ribera. En la caja 1 se venden bocadillos (4 €: salud +60 al momento, topes +20, 2 min), manzanas (1 €: salud +25, tope de estamina +20, 1 min) y el refresco a 1 €.
+- **GPS:** con M se abre el mapa; un clic marca el destino, o el lugar señalado que haya debajo, y otro clic sobre la señal, o el botón derecho, lo quita. La ruta se pinta en el radar y encima sale la próxima maniobra con su distancia y su calle. Si te sales, se recalcula; al llegar, se borra con un aviso sonoro.
 - **Ganzúa y maleteros:** se compra una vez, por 200 €, en las autocaravanas. Detrás de un coche sin conductor, mantener E 2,2 segundos. Uno de cada tres está vacío; los demás llevan de 20 a 180 €, y uno de cada diez, entre 300 y 700.
 - **Daños:** abolladuras y humo; sin vida, el vehículo arde cinco segundos y explota. La explosión empuja, daña y puede encender a los de alrededor. Bicicletas y patinetes no explotan.
 - **Armas:** puños, bate, pistola, subfusil, escopeta, fusil, lanzacohetes, granada, pistola eléctrica (9 m, un tiro, aturde 4,5 segundos) y porra (tumba 2,4 segundos), que hay que comprar (menos los puños), con cargador y reserva ilimitada, salvo las granadas. Se eligen en la rueda (Tab, a cámara lenta), con la rueda del ratón o con 1-9 y 0. Al volante solo pistola y subfusil.
@@ -40,9 +42,9 @@ Aprobado en el bloque 2 (D-013) y priorizado en el bloque 6 (D-019).
 - **Tráfico y peatones:** pocos, creados y retirados alrededor del jugador. Los peatones se apartan, huyen o caen abatidos (atropello mortal desde unos 45 km/h), sin sangre. Todos son adultos: no hay niños.
 - **Persistencia:** ninguna.
 
-**Fuera de esta versión:** misiones y más interiores que los dos locales de comida. El taxi y el autobús se conducen desde diciembre de 2026, pero sin pasajeros ni carreras.
+**Fuera de esta versión:** misiones y más interiores que los dos locales de comida y el supermercado. El taxi y el autobús se conducen desde diciembre de 2026, pero sin pasajeros ni carreras.
 
 **Recortable si hace falta:** bicicleta o patinete, peatones y daño visual, en ese orden propuesto. Las motos no se recortan.
 
 ## Controles
-WASD mover y conducir; ratón, cámara; F entrar y salir; Mayús correr; Espacio saltar o freno de mano; clic disparar o golpear; clic derecho apuntar; Tab rueda de armas; R recargar; E comprar, pedir comida o robar por la espalda; H claxon; T adelantar una hora; I ver los FPS; Esc pausa y mapa.
+WASD mover y conducir; ratón, cámara; F entrar y salir; Mayús correr; Espacio saltar o freno de mano; clic disparar o golpear; clic derecho apuntar; Tab rueda de armas; R recargar; E comprar, pedir comida o robar por la espalda; H claxon; T adelantar una hora; I ver los FPS; M mapa y destino del GPS; Esc pausa y mapa.

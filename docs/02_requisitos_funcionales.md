@@ -24,7 +24,8 @@ Prioridad: **I** imprescindible; **R** recortable si peligra el mapa o el rendim
 | RF-10j | Los choques quitan vida; a gran velocidad, el jugador sale despedido | I |
 | RF-10k | Patrullas que salen de calles cercanas y controles en la calle | I |
 | RF-10d | Algunos peatones se defienden de los golpes | R |
-| RF-10l | Hay dos locales con interior donde comprar comida que potencia salud y estamina un tiempo | I |
+| RF-10l | Hay tres locales con interior donde comprar comida que potencia salud y estamina un tiempo | I |
+| RF-10m | GPS: destino marcado en el mapa, ruta por calles y avisos de maniobra | I |
 | RF-11 | Menú inicial con un único comienzo: la entrada de Montequinto, junto al cartel (antes, tres o cuatro puntos) | I |
 | RF-11b | Intro de carga: negro, música y láminas en movimiento, sin fin hasta que carga el juego y con un mínimo de 30 s | I |
 | RF-12 | Pausa con mapa grande y nombres de calles | I |

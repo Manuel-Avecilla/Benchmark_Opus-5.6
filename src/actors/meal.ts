@@ -3,13 +3,15 @@ import { finished } from "./fleet";
 import type { Hold } from "./humans";
 import { Shape } from "./shape";
 
-export type FoodId = "pizza" | "hamburguesa" | "refresco";
+export type FoodId = "pizza" | "hamburguesa" | "refresco" | "manzana" | "bocadillo";
 /** Lo que hace una comida: repone, y durante un tiempo sube el tope de salud y de estamina. */
 export interface Food { id: FoodId; name: string; price: number; heal: number; hp: number; stamina: number; seconds: number }
 export const FOODS: Record<FoodId, Food> = {
   pizza: { id: "pizza", name: "Pizza", price: 9, heal: 100, hp: 50, stamina: 50, seconds: 180 },
   hamburguesa: { id: "hamburguesa", name: "Hamburguesa", price: 7, heal: 60, hp: 30, stamina: 30, seconds: 120 },
   refresco: { id: "refresco", name: "Refresco", price: 2, heal: 10, hp: 0, stamina: 50, seconds: 60 },
+  manzana: { id: "manzana", name: "Manzana", price: 1, heal: 25, hp: 0, stamina: 20, seconds: 60 },
+  bocadillo: { id: "bocadillo", name: "Bocadillo", price: 4, heal: 40, hp: 20, stamina: 20, seconds: 120 },
 };
 const LAST = 2.6;
 
@@ -25,6 +27,8 @@ export class Meal {
     this.models = {
       pizza: make((s) => { s.grid([[[-0.075, 0.02, 0.05], [0, 0.02, -0.15]], [[0.075, 0.02, 0.05], [0, 0.02, -0.15]]], [0xeab94a, 0, 0], [0, 0, 0]); s.grid([[[-0.075, 0.008, 0.05], [0, 0.008, -0.15]], [[0.075, 0.008, 0.05], [0, 0.008, -0.15]]], [0xc98a3c, 0, 0], [0, 1, 0]); s.tube([-0.08, 0.018, 0.055], [0.08, 0.018, 0.055], 0.016, [0xb9712c, 0, 0], 6); for (const [x, z] of [[-0.025, 0.01], [0.03, 0], [0, -0.06]]) s.tube([x, 0.02, z], [x, 0.025, z], 0.017, [0xb33222, 0, 0], 8); }),
       hamburguesa: make((s) => { s.blob(0.062, 0.042, 0.062, 0, 0.045, 0, [0xd98a35, 0, 0.2]); s.tube([0, 0.03, 0], [0, 0.044, 0], 0.066, [0x5f9c3a, 0, 0], 10); s.tube([0, 0.008, 0], [0, 0.032, 0], 0.06, [0x5b2f1c, 0, 0], 10); s.tube([0, -0.018, 0], [0, 0.01, 0], 0.058, [0xcf8030, 0, 0], 10); }),
+      manzana: make((s) => { s.blob(0.045, 0.043, 0.045, 0, 0.02, 0, [0xc4281f, 0, 0.4]); s.tube([0, 0.055, 0], [0.008, 0.085, 0], 0.004, [0x4a3018, 0, 0], 5); }),
+      bocadillo: make((s) => { s.blob(0.04, 0.03, 0.13, 0, 0.035, 0, [0xd49a4a, 0, 0.1]); s.blob(0.044, 0.012, 0.128, 0, 0.018, 0, [0xa8332a, 0, 0]); s.blob(0.04, 0.025, 0.13, 0, 0, 0, [0xc98a3c, 0, 0.1]); }),
       refresco: make((s) => { s.tube([0, -0.07, 0], [0, 0.07, 0], 0.033, [0xf3efe6, 0, 0.2], 12, 0.043); s.tube([0, -0.03, 0], [0, 0.03, 0], 0.039, [0xd2362a, 0, 0.2], 12, 0.042); s.tube([0, 0.07, 0], [0, 0.082, 0], 0.046, [0xffffff, 0, 0.2], 12); s.tube([0, 0.08, 0], [0.015, 0.17, -0.02], 0.005, [0xd2362a, 0, 0], 5); }),
     };
   }

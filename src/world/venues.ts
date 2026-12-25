@@ -1,6 +1,6 @@
 /** Un frente a la calle, en metros desde la esquina: pilares de obra, puertas y, entre medias, escaparate. */
 export interface Front { piers: [number, number][]; doors: [number, number][] }
-export type VenueId = "pepepizza" | "pacoburger";
+export type VenueId = "pepepizza" | "pacoburger" | "mercao";
 /**
  * Local de esquina en el que se entra andando. Va en ejes propios: x sigue una fachada, z la otra y ambos crecen hacia
  * dentro desde la esquina. Las dos esquinas y su sitio son los de la huella real; el reparto del interior, a ojo.
@@ -9,8 +9,8 @@ export interface Venue {
   id: VenueId; name: string;
   corner: [number, number]; /** Extremo de la fachada de cada eje. */ along: [[number, number], [number, number]];
   size: [number, number]; /** Suelo del local, techo y rótulo (alto sobre el suelo), y hasta dónde llega el hueco en el edificio. */ level: number; ceiling: number; sign: [number, number]; top: number;
-  brick: string; fronts: [Front, Front];
-  /** Donde se pide y quién atiende. */ order: [number, number]; clerk: [number, number]; /** Frente de la barra: eje y distancia. La cámara no pasa de ahí. */ bar: [0 | 1, number];
+  brick: string; /** Paño liso en vez de ladrillo visto. */ plain?: boolean; fronts: [Front, Front];
+  /** Donde se pide y quién atiende. */ order: [number, number]; clerk: [number, number]; /** Frente de la barra: eje y distancia. La cámara no pasa de ahí. */ bar?: [0 | 1, number];
 }
 
 export const VENUES: Venue[] = [
@@ -18,6 +18,9 @@ export const VENUES: Venue[] = [
     fronts: [{ piers: [[0, 1.2], [4.2, 5.3], [8.5, 9.9], [12.2, 14]], doors: [] }, { piers: [[0, 1.5], [6.2, 8]], doors: [[2.9, 4.7]] }], order: [9.75, 4.2], clerk: [11.5, 4.2], bar: [0, 10.2] },
   { id: "pacoburger", name: "PacoBurger", corner: [-292.8, -370.5], along: [[-297.8, -336.7], [-318.3, -374.1]], size: [11.4, 17.4], level: 33.17, ceiling: 3.05, sign: [2.85, 3.62], top: 3.64, brick: "#c98a5e",
     fronts: [{ piers: [], doors: [[5.6, 7.4]] }, { piers: [], doors: [[6.5, 8.3]] }], order: [6.6, 12.45], clerk: [6.6, 14.2], bar: [1, 12.9] },
+  // x sigue la avenida Enrique de Ribera y z la fachada de la entrada, que da al aparcamiento
+  { id: "mercao", name: "Mercao", corner: [379.4, -41.5], along: [[412.4, -84.4], [395.9, -29.5]], size: [32, 16], level: 40.38, ceiling: 3.9, sign: [3.1, 3.72], top: 3.76, brick: "#8f8a85", plain: true,
+    fronts: [{ piers: [[0, 1], [2.2, 3], [6.6, 7.4], [10.9, 11.6], [13, 32]], doors: [] }, { piers: [[0, 1.6], [5.2, 5.8], [8.8, 14], [15.8, 16]], doors: [[5.8, 8.8]] }], order: [4.4, 11.4], clerk: [4.6, 9.7] },
 ];
 
 /** Dirección de un eje en el mundo. */
@@ -34,7 +37,7 @@ export function toLocal(v: Venue, x: number, z: number): [number, number] {
   return [(dx * wz - wx * dz) / det, (ux * dz - dx * uz) / det];
 }
 export function venueAt(x: number, z: number) {
-  return VENUES.find((v) => { if (Math.abs(x - v.corner[0]) + Math.abs(z - v.corner[1]) > 32) return false; const [a, b] = toLocal(v, x, z); return a > 0 && b > 0 && a < v.size[0] && b < v.size[1]; }) ?? null;
+  return VENUES.find((v) => { if (Math.abs(x - v.corner[0]) + Math.abs(z - v.corner[1]) > v.size[0] + v.size[1] + 8) return false; const [a, b] = toLocal(v, x, z); return a > 0 && b > 0 && a < v.size[0] && b < v.size[1]; }) ?? null;
 }
 
 /** Tramos de escaparate de un frente: lo que no es pilar ni puerta. */

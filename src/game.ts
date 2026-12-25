@@ -18,6 +18,7 @@ import { Blend } from "./core/blend";
 import { Input } from "./core/input";
 import { clamp, damp, dampAngle, lerp, wrap } from "./core/math";
 import { Hud } from "./ui/hud";
+import { Gps } from "./ui/gps";
 import { MapView, type Pin } from "./ui/map";
 import { arms, carta, type Menu, Shop } from "./ui/shop";
 import { Wheel } from "./ui/wheel";
@@ -45,6 +46,7 @@ export class Game {
   readonly player = new Player();
   readonly traffic: Traffic;
   readonly map: MapView;
+  readonly gps: Gps;
   car: Vehicle | null = null;
   running = false;
   /** Menú con vuelo sobre el barrio. */
@@ -92,7 +94,9 @@ export class Game {
     // terreno que prolonga el paisaje más allá de los datos
     const far = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000).rotateX(-Math.PI / 2).translate(0, 8, 0), new THREE.MeshLambertMaterial({ color: 0xb59f74 }));
     this.scene.add(world.group, this.humans.group, this.vehicles.group, this.smoke.mesh, this.light.group, this.lights.group, far);
-    this.map = new MapView(world, $("radar"), $("map"));
+    this.gps = new Gps(world.streets);
+    this.gps.onArrive = () => this.sound.chime();
+    this.map = new MapView(world, $("radar"), $("map"), this.gps);
     world.onBuildings = (r) => this.map.addBuildings(r);
     this.traffic = new Traffic(world);
     this.scene.add(this.traffic.parked.group, this.traffic.dogs.group);
@@ -420,7 +424,7 @@ export class Game {
     this.focus.set(p.x, Math.abs(y - p.y) > 6 ? p.y + h : y, p.z);
     const cp = Math.cos(this.pitch), ox = Math.sin(this.yaw) * cp, oz = Math.cos(this.yaw) * cp;
     let free = this.world.walls.ray(px, pz, px + ox * want, pz + oz * want);
-    if (this.indoors) { const [k, bar] = this.indoors.bar, a = toLocal(this.indoors, px, pz)[k], b = toLocal(this.indoors, px + ox * want, pz + oz * want)[k]; if (b > bar && b > a) free = Math.min(free, Math.max(0, (bar - a) / (b - a))); }
+    if (this.indoors?.bar) { const [k, bar] = this.indoors.bar, a = toLocal(this.indoors, px, pz)[k], b = toLocal(this.indoors, px + ox * want, pz + oz * want)[k]; if (b > bar && b > a) free = Math.min(free, Math.max(0, (bar - a) / (b - a))); }
     const room = Math.max(0.7, want * free - (free < 1 ? 0.35 : 0));
     this.dist = room < this.dist ? room : damp(this.dist, room, 5, dt);
     const cx = px + ox * this.dist, cz = pz + oz * this.dist;
@@ -458,7 +462,7 @@ export class Game {
     if (locks.note) return ["", locks.note];
     if (this.car) return null;
     if (this.dealers.near(p.x, p.z)) return ["E", "Comprar"];
-    if (this.interiors.serving(p.x, p.z)) return this.police.stars ? ["", "Con la policía detrás no te atienden"] : ["E", "Pedir"];
+    if (this.interiors.serving(p.x, p.z)) return this.police.stars ? ["", "Con la policía detrás no te atienden"] : ["E", this.indoors?.id === "mercao" ? "Comprar" : "Pedir"];
     if (this.indoors) return null;
     if (this.loot.mark) return ["E", "Robar"];
     if (locks.trunk) return ["E", "Forzar el maletero"];
@@ -468,11 +472,12 @@ export class Game {
   /** Autocaravanas, y los blindados que andan cerca. */
   get pins(): Pin[] {
     const w = this.where, away = (d: { x: number; z: number }) => Math.hypot(d.x - w.x, d.z - w.z), near = [...this.dealers.list].sort((a, b) => away(a) - away(b))[0];
-    return [...this.dealers.list.map((d): Pin => ({ x: d.x, z: d.z, icon: "i-caravana", far: d === near })), ...VENUES.map((v): Pin => ({ ...toWorld(v, v.size[0] / 2, v.size[1] / 2), icon: v.id === "pepepizza" ? "i-pizza" : "i-burger" })), ...this.traffic.cars.filter((c) => c.kind === "blindado" && !c.open && !c.player).map((c): Pin => ({ x: c.x, z: c.z, icon: "i-blindado" }))];
+    return [...this.dealers.list.map((d): Pin => ({ x: d.x, z: d.z, icon: "i-caravana", far: d === near })), ...VENUES.map((v): Pin => ({ ...toWorld(v, v.size[0] / 2, v.size[1] / 2), icon: ({ pepepizza: "i-pizza", pacoburger: "i-burger", mercao: "i-mercao" } as const)[v.id] })), ...this.traffic.cars.filter((c) => c.kind === "blindado" && !c.open && !c.player).map((c): Pin => ({ x: c.x, z: c.z, icon: "i-blindado" }))];
   }
 
   private hud(dt: number) {
     const c = this.car, p = this.player, { streets } = this.world;
+    this.gps.update(dt, this.where, !!c);
     this.map.drawRadar(p.x, p.z, this.yaw, this.yaw - (c ? c.heading : p.heading), !!c, this.police.marks(), this.pins);
     this.hudView.alive(dt, p, p.out ? 0 : this.police.stars, this.police.searching);
     this.hudView.chase(p.out ? 0 : this.police.evaded, p.out ? 0 : this.foes.arrest, p.stunned);

@@ -50,6 +50,13 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 .4em; border-radius: 3
 #shop li { display: grid; grid-template-columns: 76px 1fr auto; align-items: center; gap: 14px; padding: 2px 20px; font-size: 20px; }
 #shop li small { display: block; font-size: 16px; line-height: 1.1; opacity: .8; }
 #shop li small:empty { display: none; }
+#gps { position: absolute; left: 28px; bottom: 216px; display: flex; align-items: center; gap: 10px; max-width: 340px; padding: 8px 12px; background: rgba(20,14,26,.86); border: 2px solid #000; border-left: 6px solid #b44cf0; }
+#gps svg { flex: none; width: 34px; height: 34px; fill: #fff; }
+#gps b { flex: none; font-size: 22px; }
+#gps div { min-width: 0; line-height: 1.1; }
+#gps span { display: block; font-size: 18px; } #gps small { display: block; font-size: 17px; color: var(--sun); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gps em { flex: none; margin-left: auto; font-style: normal; font-size: 16px; opacity: .75; }
+#route { position: absolute; left: 50%; top: 28px; transform: translateX(-50%); margin: 0; padding: 8px 16px; background: rgba(20,14,26,.86); color: #fff; font-size: 20px; border: 2px solid #000; pointer-events: none; white-space: nowrap; }
 #fed { display: flex; align-items: center; gap: 8px; font-size: 20px; text-shadow: var(--outline); }
 #fed svg { width: 40px; height: 20px; fill: var(--sun); stroke: #000; stroke-width: 2; paint-order: stroke fill; overflow: visible; }
 #shop li b { font-size: 18px; text-shadow: none; }

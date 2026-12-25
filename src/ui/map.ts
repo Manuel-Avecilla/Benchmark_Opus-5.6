@@ -1,5 +1,6 @@
 import type { Mark } from "../actors/sight";
 import type { World } from "../world/world";
+import type { Gps } from "./gps";
 
 const DISPLAY = '"Bowlby One", Impact, sans-serif', TEXT = '"Barlow Condensed", "Arial Narrow", sans-serif', OUTSIDE = "#6b5f4a";
 /** Texto con contorno negro, como el del resto de la interfaz. */
@@ -15,7 +16,7 @@ const COLORS = ["#c3b189", "#f4f0e6", "#d6cbb5", "#93ab66", "#dcc7a4", "#b06a4c"
 /** Símbolo del documento, para dibujarlo en un lienzo. */
 const shape = (id: string) => new Path2D([...document.querySelectorAll(`#${id} path`)].map((p) => p.getAttribute("d")).join(""));
 /** Lugares y vehículos que se señalan en el mapa. */
-export interface Pin { x: number; z: number; icon: "i-caravana" | "i-blindado" | "i-pizza" | "i-burger"; /** Si queda fuera del radar, se ve en el borde. */ far?: boolean }
+export interface Pin { x: number; z: number; icon: "i-caravana" | "i-blindado" | "i-pizza" | "i-burger" | "i-mercao"; /** Si queda fuera del radar, se ve en el borde. */ far?: boolean }
 
 /** Plano cenital común al radar y al mapa de pausa. */
 export class MapView {
@@ -23,7 +24,7 @@ export class MapView {
   private radar: CanvasRenderingContext2D;
   zoom = 1.4; cx = 0; cz = 0;
 
-  constructor(private world: World, radar: HTMLCanvasElement, private big: HTMLCanvasElement) {
+  constructor(private world: World, radar: HTMLCanvasElement, private big: HTMLCanvasElement, private gps: Gps) {
     this.radar = radar.getContext("2d")!;
     const { info, terrain, streets } = world, [W, H] = info.size, w = W / RES, h = H / RES;
     this.plan.width = w; this.plan.height = h;
@@ -55,6 +56,7 @@ export class MapView {
     g.fillStyle = OUTSIDE; g.fillRect(0, 0, 200, 200);
     g.translate(R, R); g.rotate(yaw); g.scale(scale, scale); g.translate(-x, -z);
     g.drawImage(this.plan, info.west, info.north, info.size[0], info.size[1]);
+    this.gps.trace(g); this.line(g, 5.5 / scale);
     // lo que ve cada agente, recortado por los muros: azul, y rojo si lo tiene a la vista
     for (const m of marks) if (m.cone.length) { g.beginPath(); g.moveTo(m.x, m.z); for (const p of m.cone) g.lineTo(p.x, p.z); g.closePath(); g.fillStyle = m.sees ? "rgba(226,56,36,.5)" : "rgba(30,96,255,.42)"; g.strokeStyle = m.sees ? "rgba(150,20,8,.8)" : "rgba(12,50,160,.75)"; g.lineWidth = 1 / scale; g.fill(); g.stroke(); }
     // la policía, en azul; la que queda fuera, en el borde
@@ -65,9 +67,15 @@ export class MapView {
       if (k < 1 && !p.far) continue;
       this.pin(g, R + (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * k, R + (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * k, 10, p.icon);
     }
+    const t = this.gps.target;
+    if (t) { const dx = (t.x - x) * scale, dz = (t.z - z) * scale, k = Math.min(1, 88 / (Math.hypot(dx, dz) || 1)); this.goal(g, R + (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * k, R + (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * k, 7); }
     lettering(g, "N", R + Math.sin(yaw) * 84, R - Math.cos(yaw) * 84, `400 17px ${DISPLAY}`, "#fff");
     g.save(); g.translate(R, R); g.rotate(marker); this.arrow(g, 9); g.restore();
   }
+  /** Trazo de la ruta, con borde. */
+  private line(g: CanvasRenderingContext2D, w: number) { if (!this.gps.route) return; g.lineJoin = g.lineCap = "round"; g.strokeStyle = "#3a1456"; g.lineWidth = w * 1.6; g.stroke(); g.strokeStyle = "#b44cf0"; g.lineWidth = w; g.stroke(); g.lineCap = "butt"; }
+  /** Señal del destino. */
+  private goal(g: CanvasRenderingContext2D, x: number, y: number, r: number) { g.beginPath(); g.moveTo(x, y - r * 1.35); g.lineTo(x + r * 1.35, y); g.lineTo(x, y + r * 1.35); g.lineTo(x - r * 1.35, y); g.closePath(); g.fillStyle = "#b44cf0"; g.strokeStyle = "#000"; g.lineWidth = r * 0.7; g.lineJoin = "round"; g.stroke(); g.fill(); g.beginPath(); g.arc(x, y, r * 0.42, 0, 7); g.fillStyle = "#fff"; g.fill(); }
   private icons = new Map<string, Path2D>();
   private pin(g: CanvasRenderingContext2D, x: number, y: number, r: number, icon: Pin["icon"]) {
     let path = this.icons.get(icon);
@@ -81,11 +89,12 @@ export class MapView {
   }
 
   private controls() {
-    let drag: [number, number] | null = null;
+    let drag: [number, number] | null = null, moved = 0;
     const redraw = () => this.drawBig();
-    this.big.addEventListener("pointerdown", (e) => { drag = [e.clientX, e.clientY]; this.big.setPointerCapture(e.pointerId); });
-    this.big.addEventListener("pointerup", () => (drag = null));
-    this.big.addEventListener("pointermove", (e) => { if (!drag) return; this.cx -= (e.clientX - drag[0]) / this.zoom; this.cz -= (e.clientY - drag[1]) / this.zoom; drag = [e.clientX, e.clientY]; redraw(); });
+    this.big.addEventListener("pointerdown", (e) => { drag = [e.clientX, e.clientY]; moved = 0; this.big.setPointerCapture(e.pointerId); });
+    this.big.addEventListener("pointerup", (e) => { if (drag && moved < 6) this.mark(e.offsetX, e.offsetY, e.button); drag = null; });
+    this.big.addEventListener("contextmenu", (e) => e.preventDefault());
+    this.big.addEventListener("pointermove", (e) => { if (!drag || (moved += Math.abs(e.clientX - drag[0]) + Math.abs(e.clientY - drag[1])) < 6) return; this.cx -= (e.clientX - drag[0]) / this.zoom; this.cz -= (e.clientY - drag[1]) / this.zoom; drag = [e.clientX, e.clientY]; redraw(); });
     this.big.addEventListener("wheel", (e) => { e.preventDefault(); this.scale(e.deltaY < 0 ? 1.2 : 1 / 1.2); }, { passive: false });
     addEventListener("resize", () => { if (this.big.clientWidth) redraw(); });
   }
@@ -96,9 +105,19 @@ export class MapView {
     this.drawBig();
   }
 
+  /** Marca el destino donde se pulsa, o en el lugar señalado que haya debajo. Sobre la señal, o con el botón derecho, la quita. */
+  private mark(px: number, py: number, button: number) {
+    const c = this.big, x = this.cx + (px - c.clientWidth / 2) / this.zoom, z = this.cz + (py - c.clientHeight / 2) / this.zoom, over = (p: { x: number; z: number }, r: number) => Math.hypot(p.x - x, p.z - z) * this.zoom < r, { gps } = this;
+    let ok = true;
+    if (button === 2 || (gps.target && over(gps.target, 16))) gps.clear();
+    else { const to = this.pins.find((p) => over(p, 18)) ?? { x, z }; ok = gps.set(to.x, to.z, { ...this.me, heading: this.me.a }, this.driving); }
+    this.onMark(ok); this.drawBig();
+  }
+  onMark: (ok: boolean) => void = () => {};
+  private driving = false;
   private me = { x: 0, z: 0, a: 0 };
   private pins: Pin[] = [];
-  open(x: number, z: number, heading: number, pins: Pin[] = []) { this.pins = pins; this.me = { x, z, a: heading }; this.cx = x; this.cz = z; this.drawBig(); }
+  open(x: number, z: number, heading: number, pins: Pin[] = [], driving = false) { this.pins = pins; this.driving = driving; this.me = { x, z, a: heading }; this.cx = x; this.cz = z; this.drawBig(); }
 
   private drawBig() {
     const c = this.big, dpr = devicePixelRatio, w = c.clientWidth, h = c.clientHeight, g = c.getContext("2d")!, { info, streets } = this.world, k = this.zoom;
@@ -107,6 +126,7 @@ export class MapView {
     g.fillStyle = OUTSIDE; g.fillRect(0, 0, w, h);
     const sx = (x: number) => (x - this.cx) * k + w / 2, sy = (z: number) => (z - this.cz) * k + h / 2;
     g.drawImage(this.plan, sx(info.west), sy(info.north), info.size[0] * k, info.size[1] * k);
+    this.gps.trace(g, sx, sy); this.line(g, 6);
     // nombres: primero las calles largas, sin solaparse
     const boxes: number[][] = [], best = new Map<string, (typeof streets.edges)[number]>();
     for (const e of streets.edges) if (e.n && (best.get(e.n)?.len ?? 0) < e.len) best.set(e.n, e);
@@ -127,6 +147,7 @@ export class MapView {
       label(e.n, sx(p.x), sy(p.z), a, "#2a2118");
     }
     for (const p of this.pins) this.pin(g, sx(p.x), sy(p.z), 15, p.icon);
+    if (this.gps.target) this.goal(g, sx(this.gps.target.x), sy(this.gps.target.z), 11);
     g.save(); g.translate(sx(this.me.x), sy(this.me.z)); g.rotate(-this.me.a); this.arrow(g, 11); g.restore();
   }
 }

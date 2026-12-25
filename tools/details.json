@@ -85,7 +85,7 @@
  {"_": "murales de autoría propia sobre la pantalla: solo se imita que hay murales", "a": [366,-284.5], "b": [383,-268]}, {"a": [383,-268], "b": [397,-252]}, {"a": [397,-252], "b": [405,-242.5]}, {"a": [441,-209], "b": [449,-196]}, {"a": [449,-196], "b": [461,-175.5]}, {"a": [461,-175.5], "b": [474,-160]}
 ],
 "_signs_out": "locales con interior propio y nombre parodiado (src/world/venues.ts), y un duplicado que caía encima",
-"signs_out": ["Telepizza", "Telepizza Montequinto", "Burger King", "Aromas Perfumerías - Montequinto"],
+"signs_out": ["Mercadona", "Telepizza", "Telepizza Montequinto", "Burger King", "Aromas Perfumerías - Montequinto"],
 "signs": {"Clínica Dental RM": [-409.5,-828], "Bodega Luciana": [-416,-826]},
 "spots": [
  {"_":"verja de la comunidad de las torres burdeos","k":"pilares","at":[[-206.8,-407.8]],"a":-0.36},
@@ -105,9 +105,8 @@
  {"t":"PARROQUIA","a":[-111.1,-333.5],"b":[-114.4,-333.85],"y":6.2,"h":0.7,"c":"#8a5a20"},
  {"t":"MERCADO MUNICIPAL DE ABASTOS","a":[-80.4,-213.0],"b":[-69.1,-222.1],"y":5.75,"h":0.8,"c":"#3a2a22"},
  {"t": "CENTRO SOCIAL Y CULTURAL", "a": [47.9,69.3], "b": [53.9,56.1], "y": 3.9, "h": 0.8, "c": "#6d6250"},
- {"t": "MERCADONA", "a": [432.1,-85.85], "b": [420.6,-91.15], "y": 5.2, "h": 1.15, "c": "#2f7d4a"},
- {"t": "MERCADONA", "a": [417.8,-91.65], "b": [412.7,-85], "y": 5.2, "h": 1, "c": "#2f7d4a"},
- {"t": "MERCADONA", "a": [381.3,-39.9], "b": [390.6,-33.15], "y": 3.8, "h": 0.85, "c": "#2f7d4a"},
+ {"t": "MERCAO", "a": [430.4,-85.85], "b": [420.6,-91.15], "y": 5.2, "h": 1.15, "c": "#2f7d4a"},
+ {"t": "MERCAO", "a": [417,-90.6], "b": [413.4,-85.9], "y": 5.2, "h": 1, "c": "#2f7d4a"},
  {"t": "I.E.S. MARIANA DE PINEDA", "a": [-274.95,-265.15], "b": [-272.3,-258.65], "y": 3.3, "h": 0.5, "c": "#f2efe8"}
 ],
 "pitches": [

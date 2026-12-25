@@ -226,7 +226,7 @@ function split(batch: Batch, i: number, a: number[], b: number[], ground: boolea
   const f = ground ? frontOn(a[0], a[1], b[0], b[1]) : null;
   if (!f) return [[i, a[0], a[1], b[0], b[1], -Infinity]];
   const { v, k, starts } = f, [dx, dz] = axis(v, k), at = (s: number) => [v.corner[0] + dx * s, v.corner[1] + dz * s], end = at(v.size[k]);
-  batch.paint(srgb(v.brick), Tex.BrickWall);
+  batch.paint(srgb(v.brick), v.plain ? Tex.Plain : Tex.BrickWall);
   const brick = (s: number, e: number, y0: number, y1: number) => { const [p, q] = starts ? [at(s), at(e)] : [at(e), at(s)]; batch.wall(p[0], p[1], q[0], q[1], v.level + y0, v.level + y1, (e - s) / 3, (y1 - y0) / 3); };
   for (const [s, e] of v.fronts[k].piers) brick(s, e, -1.2, v.sign[1]);
   for (const [s, e] of panes(v, k)) brick(s, e, -1.2, 0.32);

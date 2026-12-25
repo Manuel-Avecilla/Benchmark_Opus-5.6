@@ -43,6 +43,14 @@
   <symbol id="w-refresco" viewBox="0 0 48 24"><path d="M25.500 0l5-.500.200 1.800-3.700.4-.5 2.800H33V7H15V4.500h9.700zM16.300 8.500h15.400L30 23.500H18z"/></symbol>
   <symbol id="i-pizza" viewBox="0 0 24 24"><path d="M2 5.500Q12 0 22 5.500L20.800 8Q12 3.500 3.200 8zM4.200 9.800Q12 6 19.800 9.800L12 23zM9.300 10.500a1.600 1.600 0 100 3.200 1.600 1.600 0 000-3.200zm5.200.6a1.600 1.600 0 100 3.200 1.600 1.600 0 000-3.200z" fill-rule="evenodd"/></symbol>
   <symbol id="i-burger" viewBox="0 0 24 24"><path d="M3 10Q3 3 12 3t9 7zM2 11.500h20v2.300l-2.500 1.500-2.500-1.500-2.500 1.500-2.500-1.500-2.500 1.500L7 13.800l-2.500 1.500L2 13.800zM3 17h18v1.500q0 3-3 3H6q-3 0-3-3z"/></symbol>
+  <symbol id="g-left" viewBox="0 0 24 24"><path d="M9 2L1.500 9.500 9 17v-5h6.500a2 2 0 012 2v8h5v-8a7 7 0 00-7-7H9z"/></symbol>
+  <symbol id="g-right" viewBox="0 0 24 24"><path d="M15 2l7.500 7.500L15 17v-5H8.500a2 2 0 00-2 2v8h-5v-8a7 7 0 017-7H15z"/></symbol>
+  <symbol id="g-back" viewBox="0 0 24 24"><path d="M7 22L.500 14.500H5V9a7.500 7.500 0 0115 0v13h-4.500V9a3 3 0 00-6 0v5.500h4z"/></symbol>
+  <symbol id="g-round" viewBox="0 0 24 24"><path d="M12 5.500a7.500 7.500 0 107.200 9.700l-3.400-1A4 4 0 1112 9.500V13l7-5.500L12 2z" fill-rule="evenodd"/></symbol>
+  <symbol id="g-end" viewBox="0 0 24 24"><path d="M12 1a8 8 0 00-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 00-8-8zm0 5a3 3 0 110 6 3 3 0 010-6z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-mercao" viewBox="0 0 24 24"><path d="M1 3h3.800l.9 3H22l-2.600 9.500H7.300L3.600 5H1zM9 17.500a2.200 2.200 0 110 4.400 2.200 2.200 0 010-4.400zm8.500 0a2.200 2.200 0 110 4.400 2.200 2.200 0 010-4.400z"/></symbol>
+  <symbol id="w-manzana" viewBox="0 0 48 24"><path d="M23 6Q22 2 25.500 0l1.300 1.300Q24.700 3 25 6q3-1.700 6 0 3.500 2.500 2.500 8-1.300 7-5.500 9-2 .9-4 0-2 .9-4 0-4.200-2-5.500-9-1-5.500 2.500-8 3-1.700 6 0z"/></symbol>
+  <symbol id="w-bocadillo" viewBox="0 0 48 24"><path d="M5 10q0-7 9-7h20q9 0 9 7zM4 11.500h40l-3 3-3.500-2-3.500 2-3.500-2-3.500 2-3.500-2-3.500 2-3.500-2-3.500 2-3.500-2-2.500 2zM5 16h38q0 5-7 5H12q-7 0-7-5z"/></symbol>
   <symbol id="i-cuffs" viewBox="0 0 48 24"><path d="M12 4a9 9 0 108.600 11.500h6.800A9 9 0 1036 4a9 9 0 00-8.600 6.500h-6.800A9 9 0 0012 4zm0 3.500a5.500 5.500 0 110 11 5.500 5.500 0 010-11zm24 0a5.500 5.500 0 110 11 5.500 5.500 0 010-11z" fill-rule="evenodd"/></symbol>
 </defs></svg>
 <div id="hud" hidden>
@@ -65,6 +73,7 @@
   <div id="hint" hidden><kbd></kbd><span></span></div>
   <div id="lift" class="gauge" hidden><i></i></div>
   <div id="shop" hidden><header><b>Autocaravana</b><span></span></header><ul></ul><footer><kbd>Rueda</kbd> elegir <kbd>Clic</kbd> comprar <kbd>E</kbd> salir</footer></div>
+  <div id="gps" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#g-end"/></svg><b id="gps-far"></b><div><span id="gps-say"></span><small id="gps-street"></small></div><em id="gps-left"></em></div>
   <canvas id="radar" width="400" height="400"></canvas>
   <div id="speed" hidden><svg class="icon" aria-hidden="true"><use href="#i-coche"/></svg><b>0</b><small>km/h</small></div>
   <div id="names"><span id="car"></span><b id="street"></b><span id="zone"></span></div>
@@ -82,13 +91,14 @@
     <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Moverse y conducir</dd><dt><kbd>Ratón</kbd></dt><dd>Cámara</dd><dt><kbd>F</kbd></dt><dd>Entrar o salir</dd>
     <dt><kbd>Mayús</kbd></dt><dd>Correr o pedalear fuerte</dd><dt><kbd>Espacio</kbd></dt><dd>Saltar o freno de mano</dd><dt><kbd>H</kbd></dt><dd>Claxon o timbre</dd>
     <dt><kbd>Clic</kbd></dt><dd>Disparar o golpear</dd><dt><kbd>Clic der.</kbd></dt><dd>Apuntar</dd><dt><kbd>Tab</kbd></dt><dd>Rueda de armas (o 1 a 0)</dd><dt><kbd>R</kbd></dt><dd>Recargar</dd><dt><kbd>E</kbd></dt><dd>Comprar, pedir comida, robar o forzar maleteros</dd>
-    <dt><kbd>T</kbd></dt><dd>Adelantar una hora</dd><dt><kbd>I</kbd></dt><dd>Ver los FPS</dd><dt><kbd>Esc</kbd></dt><dd>Pausa y mapa</dd>
+    <dt><kbd>T</kbd></dt><dd>Adelantar una hora</dd><dt><kbd>I</kbd></dt><dd>Ver los FPS</dd><dt><kbd>M</kbd></dt><dd>Mapa: clic para marcar un destino</dd><dt><kbd>Esc</kbd></dt><dd>Pausa y mapa</dd>
   </dl>
   <p id="credits" class="panel" hidden>Mapa: © colaboradores de OpenStreetMap (ODbL), Overture Maps Foundation e Instituto Geográfico Nacional. Relieve y ortofoto: PNOA y MDT, CC BY 4.0 scne.es. Alturas de parte de los edificios, fachadas y farolas: aproximadas. Tipografías Bowlby One y Barlow Condensed, SIL Open Font License.</p>
 </div>
 <div id="pause" class="screen" hidden>
   <canvas id="map"></canvas>
   <h2>Pausa</h2>
+  <p id="route" role="status"></p>
   <nav><button id="resume"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Continuar</button><button id="quit"><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg>Salir al menú</button></nav>
   <div id="zoom"><button data-zoom="1" aria-label="Acercar"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button><button data-zoom="-1" aria-label="Alejar"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button><button data-zoom="0" aria-label="Centrar en ti"><svg class="icon" aria-hidden="true"><use href="#i-centre"/></svg></button></div>
 </div>

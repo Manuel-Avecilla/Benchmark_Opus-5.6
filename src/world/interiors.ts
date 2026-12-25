@@ -4,16 +4,17 @@ import { type Humans, type Look, randomLook } from "../actors/humans";
 import { Shape, type V3 } from "../actors/shape";
 import type { Walls } from "./collision";
 import { type Bake, burger, cup, fill, frame, DISPLAY, paco, pepe, pizza, planks, Prints, tiles, TEXT, words } from "./prints";
+import { mercao } from "./mercao";
 import { axis, panes, toWorld, type Venue, VENUES } from "./venues";
 
 /** Hasta dónde se dibuja un interior: lo que alcanza a verse por el escaparate. */
 const SEEN = 90, PEOPLE = 40;
 type Facing = "+x" | "-x" | "+z" | "-z";
 const WAY: Record<Facing, [number, number]> = { "+x": [1, 0], "-x": [-1, 0], "+z": [0, 1], "-z": [0, -1] };
-interface Guest { x: number; z: number; to: Facing; look: Look; stands?: boolean }
+interface Guest { x: number; z: number; to: Facing; look: Look; stands: boolean }
 
 /** Lo que se va montando de un local, en sus ejes. */
-class Room {
+export class Room {
   readonly solid = new Shape(); readonly outside = new Shape(); readonly glass = new Shape();
   readonly prints: Prints; readonly guests: Guest[] = [];
   readonly bake: Bake;
@@ -63,7 +64,9 @@ class Room {
     const b = [dx > 0 ? x0 : dx < 0 ? x1 - 0.12 : x0, dx > 0 ? x0 + 0.12 : x1, dz > 0 ? z0 : dz < 0 ? z1 - 0.12 : z0, dz > 0 ? z0 + 0.12 : z1];
     this.box(b[0], b[1], 0.36, high, b[2], b[3], pad); this.block(x0, x1, z0, z1);
   }
-  guest(x: number, z: number, to: Facing, seed: number) { this.guests.push({ x, z, to, look: randomLook(seed) }); }
+  guest(x: number, z: number, to: Facing, seed: number, stands = false, wear: Partial<Look> = {}) { this.guests.push({ x, z, to, look: { ...randomLook(seed), ...wear }, stands }); }
+  /** Tapa opaca hasta el techo: para también la cámara. */
+  mass(x0: number, x1: number, z0: number, z1: number) { this.wall(x0, z0, x1, z0); this.wall(x1, z0, x1, z1); this.wall(x1, z1, x0, z1); this.wall(x0, z1, x0, z0); }
   tray(x: number, z: number, what: "pizza" | "burger", color: number) {
     const s = this.solid;
     if (what === "pizza") { s.tube([x, 0.755, z], [x, 0.775, z], 0.19, [0xe8e4da, 0, 0], 14); s.tube([x, 0.775, z], [x, 0.795, z], 0.17, [0xc98a3c, 0, 0], 14); s.tube([x, 0.795, z], [x, 0.8, z], 0.145, [0xeab94a, 0, 0], 14); for (let i = 0; i < 5; i++) s.tube([x + Math.cos(i * 1.26) * 0.09, 0.8, z + Math.sin(i * 1.26) * 0.09], [x + Math.cos(i * 1.26) * 0.09, 0.806, z + Math.sin(i * 1.26) * 0.09], 0.028, [0xb33222, 0, 0], 8); }
@@ -239,12 +242,14 @@ function pacoburger(v: Venue, walls: Walls) {
   return { r, shirt: 0x5a3520, cap: 0xe2502a };
 }
 
+const DESIGN = { pepepizza, pacoburger, mercao };
+
 /** Locales en los que se puede entrar: su interior, quien los atiende y la clientela. */
 export class Interiors {
   readonly group = new THREE.Group();
   /** Sombra de quien anda por dentro: la luz fija del local no la daría. */
   private shade: THREE.Mesh;
-  private rooms: { v: Venue; group: THREE.Group; guests: (Guest & { wx: number; wz: number; a: number })[]; clerk: Look; cx: number; cz: number; sign: THREE.MeshBasicMaterial }[];
+  private rooms: { v: Venue; group: THREE.Group; guests: (Guest & { wx: number; wz: number; a: number })[]; clerk: Look; cx: number; cz: number; near: THREE.Mesh[]; shut: THREE.Mesh }[];
 
   constructor(walls: Walls) {
     const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = c.height = 64;
@@ -252,17 +257,20 @@ export class Interiors {
     this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
     this.group.add(this.shade);
     this.rooms = VENUES.map((v) => {
-      const { r, shirt, cap } = (v.id === "pepepizza" ? pepepizza : pacoburger)(v, walls), group = new THREE.Group(), [ux, uz] = axis(v, 0), [wx, wz] = axis(v, 1);
+      const { r, shirt, cap } = DESIGN[v.id](v, walls), group = new THREE.Group(), [ux, uz] = axis(v, 0), [wx, wz] = axis(v, 1);
       const lit = r.solid.build(), p = lit.attributes.position, n = lit.attributes.normal, c = lit.attributes.color;
       for (let i = 0; i < p.count; i++) { const k = r.bake([p.getX(i), p.getY(i), p.getZ(i)], [n.getX(i), n.getY(i), n.getZ(i)]); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k); }
-      const glass = new THREE.Mesh(r.glass.build(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false })), front = new THREE.Mesh(r.outside.build(), finished(false)), prints = r.prints.mesh();
+      // de lejos, cristal oscuro en vez de sala
+      const dim = new Shape(); for (const k of [0, 1] as const) for (const [a, b] of [...panes(v, k), ...v.fronts[k].doors]) { const y0 = v.fronts[k].doors.some((d) => d[0] === a) ? 0 : 0.3, h = v.sign[0] - y0, m = (a + b) / 2; dim.box(k ? 0.04 : b - a, h, k ? b - a : 0.04, k ? 0.1 : m, y0 + h / 2, k ? m : 0.1, [0x2b3a40, 0, 0.3]); }
+      const shut = new THREE.Mesh(dim.build(), finished(false)), glass = new THREE.Mesh(r.glass.build(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false })), front = new THREE.Mesh(r.outside.build(), finished(false)), prints = r.prints.mesh();
       glass.renderOrder = 1; front.receiveShadow = true;
-      group.add(new THREE.Mesh(lit, new THREE.MeshBasicMaterial({ vertexColors: true })), prints, front, glass);
+      const room = new THREE.Mesh(lit, new THREE.MeshBasicMaterial({ vertexColors: true }));
+      group.add(room, prints, front, glass, shut);
       // los ejes siguen las dos fachadas reales, que no llegan a formar un ángulo recto
       group.matrixAutoUpdate = false; group.matrix.set(ux, 0, wx, v.corner[0], 0, 1, 0, v.level, uz, 0, wz, v.corner[1], 0, 0, 0, 1);
       this.group.add(group);
       const mid = toWorld(v, v.size[0] / 2, v.size[1] / 2), place = (g: Guest) => { const at = toWorld(v, g.x, g.z), [dx, dz] = WAY[g.to]; return { ...g, wx: at.x, wz: at.z, a: Math.atan2(-(ux * dx + wx * dz), -(uz * dx + wz * dz)) }; };
-      return { v, group, guests: r.guests.map(place), cx: mid.x, cz: mid.z, sign: prints.material, clerk: { skin: 0xd8a078, hair: 0x1d1510, top: shirt, legs: 0x26262a, shoes: 0x1c1a19, tall: 0.98, sleeve: 0xd8a078, extra: cap, parts: 1 << 1, girth: 1 } };
+      return { v, group, near: [room, glass], shut, guests: r.guests.map(place), cx: mid.x, cz: mid.z, clerk: { skin: 0xd8a078, hair: 0x1d1510, top: shirt, legs: 0x26262a, shoes: 0x1c1a19, tall: 0.98, sleeve: 0xd8a078, extra: cap, parts: 1 << 1, girth: 1 } };
     });
   }
 
@@ -272,11 +280,11 @@ export class Interiors {
   draw(h: Humans, eye: { x: number; z: number }, who: { x: number; z: number }, indoors: Venue | null) {
     this.shade.visible = !!indoors;
     if (indoors) this.shade.position.set(who.x, indoors.level + 0.02, who.z);
-    for (const { v, group, guests, clerk, cx, cz } of this.rooms) {
+    for (const { v, group, near, shut, guests, clerk, cx, cz } of this.rooms) {
       const d = Math.hypot(cx - eye.x, cz - eye.z);
-      group.visible = d < SEEN;
+      group.visible = d < 450; shut.visible = d >= SEEN; for (const m of near) m.visible = d < SEEN;
       if (d > PEOPLE) continue;
-      for (const g of guests) h.draw(g.wx, v.level, g.wz, g.a, g.look, "sit");
+      for (const g of guests) h.draw(g.wx, v.level, g.wz, g.a, g.look, g.stands ? "walk" : "sit");
       const c = toWorld(v, ...v.clerk), o = toWorld(v, ...v.order), t = Math.hypot(who.x - c.x, who.z - c.z) < 7 ? who : o;
       h.draw(c.x, v.level, c.z, Math.atan2(-(t.x - c.x), -(t.z - c.z)), clerk, "walk");
     }
