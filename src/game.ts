@@ -68,7 +68,7 @@ export class Game {
   private humans = new Humans();
   private vehicles = new VehicleRenderer();
   private smoke = new Smoke();
-  private sound = new Sound();
+  readonly sound = new Sound();
   private focus = new THREE.Vector3();
   readonly combat: Combat;
   private readonly effects: Effects;
@@ -173,10 +173,11 @@ export class Game {
     this.player.place(p.x, p.z, p.a, this.world);
     this.yaw = p.a; this.pitch = 0.22; this.idle = 9; this.hudView.reset();
     this.sound.start();
-    this.running = true;
+    this.resume();
   }
 
-  pause() { this.running = false; this.wheel.hide(); this.shop.hide(); this.sound.silence(); }
+  pause() { this.running = false; this.wheel.hide(); this.shop.hide(); this.sound.silence(); void this.sound.ambient(true); }
+  resume() { this.running = true; void this.sound.ambient(false); }
   get where() { return this.car ?? this.player; }
 
   /** Avanza y dibuja un fotograma. Tapado por la intro dibuja poco: lo justo para tener todo ya en la gráfica. */

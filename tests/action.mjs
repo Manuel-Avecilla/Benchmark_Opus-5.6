@@ -204,8 +204,13 @@ const result = await page.evaluate(async () => {
   // música: empieza con la búsqueda, y el empalme del bucle no se oye
   g.sound.start(); for (let i = 0; i < 100 && !g.sound.theme; i++) await new Promise((r) => setTimeout(r, 50));
   const song = g.sound.theme; start(-193, 18); const m = out.music = { before: !!g.sound.tune }; hot(2); g.running = true; tick(1 / 60); m.on = g.sound.tune?.level; m.loop = g.sound.tune?.s.loop;
-  if (song) { const { loopStart: a, loopEnd: b } = g.sound.tune.s, d = song.getChannelData(0), R = song.sampleRate, i = Math.round(a * R), j = Math.round(b * R), n = Math.round(R * 0.4); let ab = 0, aa = 0, bb = 0; for (let k = 0; k < n; k++) { ab += d[i + k] * d[j + k]; aa += d[i + k] ** 2; bb += d[j + k] ** 2; } m.seam = ab / Math.sqrt(aa * bb); m.jump = Math.abs(d[i] - d[j]); m.length = b - a; }
+  const seam = (song, { loopStart: a, loopEnd: b }) => { const m = {}, d = song.getChannelData(0), R = song.sampleRate, i = Math.round(a * R), j = Math.round(b * R), n = Math.round(R * 0.4); let ab = 0, aa = 0, bb = 0; for (let k = 0; k < n; k++) { ab += d[i + k] * d[j + k]; aa += d[i + k] ** 2; bb += d[j + k] ** 2; } m.seam = ab / Math.sqrt(aa * bb); m.jump = Math.abs(d[i] - d[j]); m.length = b - a; return m; };
+  if (song) Object.assign(m, seam(song, g.sound.tune.s));
   g.police.reset(); tick(1 / 60); m.off = g.sound.tune.level === 0; g.running = false; g.sound.chase(false, false, 9); m.gone = !g.sound.tune;
+  // pausa: tema de ambiente, muy bajo, que calla al volver y sigue por donde iba
+  g.running = true; g.pause(); for (let i = 0; i < 200 && !g.sound.bed; i++) await new Promise((r) => setTimeout(r, 50));
+  const bed = g.sound.bed, rest = out.rest = { on: !!bed, ...(bed && seam(bed.s.buffer, bed.s)) }; await new Promise((r) => setTimeout(r, 1500)); rest.level = bed?.g.gain.value; g.resume(); rest.off = !g.sound.bed && g.running; rest.spot = g.sound.spot;
+  g.pause(); g.resume(); await new Promise((r) => setTimeout(r, 100)); rest.quick = !g.sound.bed; g.running = false;
   out.alarms = [await listen("ulula", 0.8, (s) => s.alarm([{ x: 0, z: -3 }])), await listen("bocina", 0.8, (s) => s.alarm([undefined, { x: 0, z: -3 }]))];
   g.police.active = true;
   // coste con cinco estrellas
@@ -248,6 +253,7 @@ const checks = {
   "maleteros con ganzúa": result.boots.with.open === 30 && result.boots.with.got > 8 && result.boots.with.got < 30 && result.boots.without.open === 0,
   "los choques hacen daño": !result.slam.slow.lost && !result.slam.slow.out && result.slam.mid.lost > 5, "sale despedido a gran velocidad": result.slam.fast.some((s) => s.out && s.far > 6 && s.glass & 2 && s.lost > 50) && result.slam.bike.out && result.slam.bike.lost > 15 && result.slam.mad.dead,
   "patrullas nuevas si se aleja": result.fresh < 12, "controles en la calle": result.barrier.shut > 5,
+  "música de ambiente en la pausa": result.rest.on && result.rest.off && result.rest.quick && result.rest.level > 0.03 && result.rest.level < 0.1 && result.rest.spot > 1 && result.rest.seam > 0.95 && result.rest.jump < 0.05,
   "música en la persecución": !result.music.before && result.music.on > 0 && result.music.loop && result.music.off && result.music.gone, "bucle sin empalme": result.music.seam > 0.95 && result.music.jump < 0.05,
   "alarmas distintas": result.alarms.every((a) => a.peak > 0.03 && a.peak < 0.6) && result.alarms[0].mark !== result.alarms[1].mark,
   "simulación ligera": result.msPerStep < 4,

@@ -34,6 +34,6 @@ Prioridad: **I** imprescindible; **R** recortable si peligra el mapa o el rendim
 | RF-12 | Pausa con mapa grande y nombres de calles | I |
 | RF-13 | HUD: velocímetro, radar circular giratorio, calle y zona al cambiar | I |
 | RF-14 | Teclado y ratón, esquema GTA de PC, fijo | I |
-| RF-15 | Efectos de sonido, y música solo en las persecuciones (y en la intro) | I |
+| RF-15 | Efectos de sonido, y música en las persecuciones, en la pausa (con el mapa) y en la intro | I |
 | RF-16 | Interfaz solo en español | I |
 | RF-17 | Sin guardado: cada partida empieza de cero | I |

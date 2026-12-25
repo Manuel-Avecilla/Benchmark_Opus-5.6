@@ -28,7 +28,7 @@ async function boot() {
   const show = (id: "menu" | "pause" | null) => { $("menu").hidden = id !== "menu"; $("pause").hidden = id !== "pause"; $("hud").hidden = id !== null; };
   const lock = () => { const r = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined; r?.catch?.(() => {}); };
   const pause = () => { if (!game.running) return; game.pause(); show("pause"); const w = game.where; game.map.open(w.x, w.z, w.heading, game.pins, !!game.car); told(true); };
-  const resume = () => { game.running = true; show(null); lock(); };
+  const resume = () => { game.resume(); show(null); lock(); };
 
   // al pie del mapa, lo que se puede hacer o a cuánto queda el destino
   const told = (ok: boolean) => { const { gps } = game; $("route").textContent = !ok ? "Ahí no se puede llegar" : gps.target ? `Destino a ${metres(gps.left)}. Pulsa sobre la señal para quitarla` : "Pulsa en el mapa para marcar un destino"; };
@@ -37,7 +37,7 @@ async function boot() {
   const begin = $<HTMLButtonElement>("begin");
   begin.onclick = () => { begin.blur(); intro.hush(); game.begin(START, true); show(null); lock(); };
   $("resume").onclick = resume;
-  $("quit").onclick = () => { game.car = null; game.gps.clear(); game.traffic.reset(); show("menu"); };
+  $("quit").onclick = () => { void game.sound.ambient(false); game.car = null; game.gps.clear(); game.traffic.reset(); show("menu"); };
   // en el menú solo hay un panel abierto a la vez
   const tabs = [...document.querySelectorAll<HTMLButtonElement>("[data-panel]")];
   for (const t of tabs) t.onclick = () => { for (const o of tabs) { const open = o === t && $(o.dataset.panel!).hidden; $(o.dataset.panel!).hidden = !open; o.setAttribute("aria-expanded", String(open)); } };
@@ -47,6 +47,9 @@ async function boot() {
   // M abre el mapa y lo cierra
   addEventListener("keydown", (e) => { if (e.code !== "KeyM" || e.repeat) return; if (game.running) { pause(); document.exitPointerLock?.(); } else if (!$("pause").hidden) resume(); });
   canvas.addEventListener("click", () => { if (game.running) lock(); });
+
+  // la música de la pausa calla si se cambia de pestaña
+  document.addEventListener("visibilitychange", () => { if (!$("pause").hidden) void game.sound.ambient(!document.hidden); });
 
   let last = performance.now(), ready = false;
   const loop = (now: number) => {

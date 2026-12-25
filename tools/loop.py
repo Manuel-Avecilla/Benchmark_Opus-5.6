@@ -1,13 +1,21 @@
-"""Prepara la música de las persecuciones: entrada una vez y bucle sin empalme audible.
-Uso: python3 tools/loop.py original.wav   (necesita numpy y ffmpeg)
+"""Prepara la música: la de las persecuciones, con entrada y bucle sin empalme audible, y la de la pausa, que ya viene en bucle.
+Uso: python3 tools/loop.py persecucion|pausa original.wav   (necesita numpy y ffmpeg)
 El tema va a 133 pulsaciones por minuto; el tramo que mejor empalma son 14 compases. El fichero lleva, tras el final del bucle,
 un segundo más que repite su principio: así da igual el desfase que añada el descodificador del navegador."""
 import subprocess, sys, wave
 import numpy as np
 
 BARS, START, SPAN, FADE = 14, 15.6, 2.6, 0.03  # compases, dónde buscar el corte (s), margen y fundido
-w = wave.open(sys.argv[1]); sr = w.getframerate()
+name = sys.argv[1]; w = wave.open(sys.argv[2]); sr = w.getframerate()
 x = np.frombuffer(w.readframes(w.getnframes()), "<i2").reshape(-1, w.getnchannels()) / 32768
+
+def write(out, rate):
+    raw = (np.clip(out, -1, 1) * 32767).astype("<i2").tobytes()
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(sr), "-ac", "2", "-i", "-", "-map_metadata", "-1", "-b:a", rate, f"public/music/{name}.mp3"], input=raw, check=True)
+
+if name == "pausa":
+    write(np.concatenate([x, x[:sr]]), "96k")
+    sys.exit(print("bucle entero:", len(x) / sr, "s"))
 m = x.mean(1)
 near = lambda a, b: float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-9))
 # separación exacta, a la muestra
@@ -19,5 +27,4 @@ print("bucle", a / sr, (a + T) / sr, T / sr, "parecido en el corte", round(near(
 b = a + T; out = x[:b + sr].copy(); t = np.linspace(0, 1, k)[:, None]
 out[b - k:b] = x[b - k:b] * (1 - t) + x[a - k:a] * t
 out[b:b + sr] = x[a:a + sr]
-raw = (np.clip(out, -1, 1) * 32767).astype("<i2").tobytes()
-subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", str(sr), "-ac", "2", "-i", "-", "-map_metadata", "-1", "-b:a", "128k", "public/music/persecucion.mp3"], input=raw, check=True)
+write(out, "128k")

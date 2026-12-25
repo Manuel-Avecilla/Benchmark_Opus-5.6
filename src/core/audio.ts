@@ -14,6 +14,8 @@ const SHOTS: Record<string, Shot> = {
 
 /** Tramo que se repite, en segundos: una décima más tarde que el corte del fichero, por el desfase del descodificador. */
 const LOOP = { from: 18.004, length: 25.2692917 }, MUSIC = 0.2;
+/** El tema de la pausa se repite entero; muy bajo, de fondo. */
+const REST = { from: 0.104, length: 116 }, AMBIENT = 0.08;
 
 /** Efectos sintetizados con Web Audio: no hace falta descargar ningún sonido. */
 export class Sound {
@@ -27,6 +29,8 @@ export class Sound {
   private alarms: { g: GainNode; pan: StereoPannerNode }[] = [];
   /** Música de las persecuciones: suena la entrada una vez y luego repite el tramo `LOOP`, preparado con `tools/loop.py`. */
   private theme: AudioBuffer | null = null; private tune: { s: AudioBufferSourceNode; g: GainNode; f: BiquadFilterNode; level: number; quiet: number } | null = null;
+  /** Música de la pausa: se pide la primera vez y sigue por donde iba. */
+  private calm: Promise<AudioBuffer | null> | null = null; private bed: { s: AudioBufferSourceNode; g: GainNode; since: number } | null = null; private resting = false; private spot = 0;
   private ear = { x: 0, z: 0, yaw: 0 }; private slip = 0; private bird = 3; private click0 = 0; private last = 0;
 
   start(ctx?: BaseAudioContext) {
@@ -34,7 +38,7 @@ export class Sound {
     const c = (this.ctx = ctx ?? new AudioContext()), press = c.createDynamicsCompressor();
     // el compresor evita que varias explosiones a la vez saturen
     press.threshold.value = -14; press.ratio.value = 6; press.attack.value = 0.002; press.release.value = 0.18; const last = c.createGain(); last.gain.value = 0.8; press.connect(last); last.connect(c.destination);
-    if (!ctx) void fetch(`${import.meta.env.BASE_URL}music/persecucion.mp3`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((b) => c.decodeAudioData(b)).then((b) => { this.theme = b; }).catch((e) => console.warn("Persecuciones sin música:", e));
+    if (!ctx) void this.fetch("persecucion").then((b) => { this.theme = b; });
     this.master = c.createGain(); this.master.gain.value = 0.55; this.master.connect(press);
     this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -61,6 +65,31 @@ export class Sound {
       beat.connect(depth); depth.connect(i ? gate.gain : o.frequency); o.connect(f); f.connect(gate); gate.connect(g); g.connect(pan); pan.connect(this.master); o.start(); beat.start();
       return { g, pan };
     });
+  }
+
+  private fetch(name: string): Promise<AudioBuffer | null> {
+    return fetch(`${import.meta.env.BASE_URL}music/${name}.mp3`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((b) => this.ctx!.decodeAudioData(b)).catch((e) => { console.warn(`Sin música (${name}):`, e); return null; });
+  }
+
+  /** Música de ambiente con el juego en pausa: entra y sale poco a poco. */
+  async ambient(on: boolean) {
+    const c = this.ctx;
+    this.resting = on;
+    if (!c) return;
+    if (!on) {
+      if (!this.bed) return;
+      const { s, g, since } = this.bed; this.bed = null;
+      this.spot = (this.spot + c.currentTime - since) % REST.length;
+      g.gain.cancelScheduledValues(c.currentTime); g.gain.setTargetAtTime(0, c.currentTime, 0.18); s.stop(c.currentTime + 1.5);
+      return;
+    }
+    const b = await (this.calm ??= this.fetch("pausa"));
+    if (!b) this.calm = null;
+    if (!b || !this.resting || this.bed) return;
+    const s = c.createBufferSource(), g = c.createGain();
+    s.buffer = b; s.loop = true; s.loopStart = REST.from; s.loopEnd = REST.from + REST.length;
+    g.gain.value = 0; g.gain.setTargetAtTime(AMBIENT, c.currentTime, 0.7); s.connect(g); g.connect(c.destination); s.start(0, this.spot);
+    this.bed = { s, g, since: c.currentTime };
   }
 
   /** Volumen de la música de persecución: 0 la apaga poco a poco; `lost`, cuando le han perdido la pista, suena más lejana. */

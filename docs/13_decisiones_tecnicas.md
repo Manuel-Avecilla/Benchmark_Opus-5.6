@@ -131,3 +131,4 @@
 | D-127 | Los 12 m del frente se hacen rectos, a menos de medio metro de la curva real. La sala (24 × 16 m) sigue por detrás de los locales vecinos | Los locales con interior necesitan un frente recto | Tomada |
 | D-128 | El edificio pasa de lamas marrones a losas grises con ventana corrida, montantes y baranda de cables. Alturas a ojo. La academia, el buzón y el contenedor de ropa llevan nombres inventados | Capturas del usuario | Tomada |
 | D-129 | Una corrección de sitio por nombre (`signs`) solo vale para el local que esté a menos de 200 m | Hay dos SanTomás y se movían los dos al mismo punto | Tomada |
+| D-130 | Música de ambiente con el juego en pausa y el mapa abierto, que son la misma pantalla. Muy baja (unos 6 dB por debajo de la de persecución), con fundidos, sigue por donde iba y calla al cambiar de pestaña. Amplía D-089 | Petición del usuario, que aporta el tema | Tomada |
