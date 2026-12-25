@@ -59,9 +59,13 @@
   <symbol id="w-bocadillo" viewBox="0 0 48 24"><path d="M5 10q0-7 9-7h20q9 0 9 7zM4 11.500h40l-3 3-3.500-2-3.500 2-3.500-2-3.500 2-3.500-2-3.500 2-3.500-2-3.500 2-3.500-2-2.500 2zM5 16h38q0 5-7 5H12q-7 0-7-5z"/></symbol>
   <symbol id="i-cuffs" viewBox="0 0 48 24"><path d="M12 4a9 9 0 108.600 11.500h6.800A9 9 0 1036 4a9 9 0 00-8.600 6.500h-6.800A9 9 0 0012 4zm0 3.500a5.500 5.500 0 110 11 5.500 5.500 0 010-11zm24 0a5.500 5.500 0 110 11 5.500 5.500 0 010-11z" fill-rule="evenodd"/></symbol>
 </defs></svg>
+<div id="cold"></div>
 <div id="hud" hidden>
-  <div id="hurt"></div>
-  <div id="stun"></div>
+  <div id="guilty" class="veil"></div>
+  <div id="tired" class="veil"></div>
+  <div id="hurt" class="veil"></div>
+  <div id="stun" class="veil"></div>
+  <div id="flash" class="veil"></div>
   <div id="side">
     <div id="clock"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg><b></b></div>
     <div id="money"><b>0 €</b><span></span></div>
@@ -95,7 +99,7 @@
   </nav>
   <p id="status"></p>
   <dl id="controls" class="panel" hidden>
-    <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Moverse y conducir</dd><dt><kbd>Ratón</kbd></dt><dd>Cámara</dd><dt><kbd>F</kbd></dt><dd>Entrar o salir</dd>
+    <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Moverse y conducir</dd><dt><kbd>Ratón</kbd></dt><dd>Cámara</dd><dt><kbd>C</kbd></dt><dd>Cámara cercana, media o lejana</dd><dt><kbd>F</kbd></dt><dd>Entrar o salir</dd>
     <dt><kbd>Mayús</kbd></dt><dd>Correr o pedalear fuerte</dd><dt><kbd>Espacio</kbd></dt><dd>Saltar o freno de mano</dd><dt><kbd>H</kbd></dt><dd>Claxon o timbre</dd>
     <dt><kbd>Clic</kbd></dt><dd>Disparar o golpear</dd><dt><kbd>Clic der.</kbd></dt><dd>Apuntar o atracar</dd><dt><kbd>Tab</kbd></dt><dd>Rueda de armas (o 1 a 0)</dd><dt><kbd>R</kbd></dt><dd>Recargar</dd><dt><kbd>E</kbd></dt><dd>Comprar, pedir, trabajar, entregar, robar o forzar maleteros</dd>
     <dt><kbd>T</kbd></dt><dd>Adelantar una hora</dd><dt><kbd>I</kbd></dt><dd>Ver los FPS</dd><dt><kbd>M</kbd></dt><dd>Mapa: clic para marcar un destino</dd><dt><kbd>Esc</kbd></dt><dd>Pausa y mapa</dd>

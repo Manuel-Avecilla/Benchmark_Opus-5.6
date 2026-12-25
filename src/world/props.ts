@@ -154,11 +154,11 @@ export class Lamps {
     const color = (g: THREE.BufferGeometry, hex: number) => { const c = new THREE.Color(hex); g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count * 3 }, (_, i) => [c.r, c.g, c.b][i % 3]), 3)); return g; };
     // charco de luz en el suelo, y halo en la lámpara
     const glow = (r: number, y: number, z: number, h: number, k: number) => joinGlow([
-      glowQuad([[-r, 0.1, z - r], [r, 0.1, z - r], [r, 0.1, z + r], [-r, 0.1, z + r]], 0xffc27a, k),
-      glowQuad([[-h, y - h, z], [h, y - h, z], [h, y + h, z], [-h, y + h, z]], 0xffdca8), glowQuad([[0, y - h, z - h], [0, y - h, z + h], [0, y + h, z + h], [0, y + h, z - h]], 0xffdca8),
+      glowQuad([[-r, 0.1, z - r], [r, 0.1, z - r], [r, 0.1, z + r], [-r, 0.1, z + r]], 0xff9c3e, k),
+      glowQuad([[-h, y - h, z], [h, y - h, z], [h, y + h, z], [-h, y + h, z]], 0xffb558), glowQuad([[0, y - h, z - h], [0, y - h, z + h], [0, y + h, z + h], [0, y + h, z - h]], 0xffb558),
     ]);
-    this.place(spots, terrain, merge([color(pole, 0x4d5652), color(arm, 0x4d5652), color(head, 0xc9c6b8)]), mat, glow(8, 5.9, -1.3, 0.75, 0.5), light, 5.9, 1.3);
-    this.place(park.map(([x, z, a]) => ({ x, z, a })), terrain, merge([color(post, 0x2c3a33), color(foot, 0x2c3a33), color(globe, 0xe9e6da)]), mat, glow(5.5, 3.5, 0, 0.7, 0.45), light, 3.5, 0);
+    this.place(spots, terrain, merge([color(pole, 0x4d5652), color(arm, 0x4d5652), color(head, 0xc9c6b8)]), mat, glow(8, 5.9, -1.3, 0.75, 0.6), light, 5.9, 1.3);
+    this.place(park.map(([x, z, a]) => ({ x, z, a })), terrain, merge([color(post, 0x2c3a33), color(foot, 0x2c3a33), color(globe, 0xe9e6da)]), mat, glow(5.5, 3.5, 0, 0.7, 0.55), light, 3.5, 0);
   }
 
   private place(spots: { x: number; z: number; a: number }[], terrain: Terrain, geo: THREE.BufferGeometry, mat: THREE.Material, glowGeo: THREE.BufferGeometry, light: THREE.Material, high: number, reach: number) {

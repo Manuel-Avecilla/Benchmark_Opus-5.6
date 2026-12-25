@@ -16,18 +16,19 @@ const HEALTH = ["#fff", "#f2d27a", "#f29a3a", "#e2452c"];
 export class Hud {
   private red = 0;
   private place = ""; private shown = 0; private named = 0; private locate = 0;
+  /** Lo anunciado es el vehículo: se quita al bajar. */
+  private aboard = false;
   /** Lo último ganado o gastado, y segundos que sigue a la vista. */
   private won = 0; private winning = 0;
 
-  reset() { this.place = ""; this.shown = this.named = this.locate = this.red = this.won = this.winning = 0; this.over(); this.chase(0, 0, false); }
+  reset() { this.place = ""; this.shown = this.named = this.locate = this.red = this.won = this.winning = 0; this.over(); this.chase(0, 0); }
   /** Un golpe tiñe de rojo los bordes. */
   hurt(amount: number) { this.red = Math.min(1, Math.max(this.red, 0.2 + amount / 30)); }
   /** Pantalla de eliminado o detenido; sin rótulo, la quita. */
   over(title?: "Eliminado" | "Detenido") { const o = $("over"); o.classList.toggle("on", !!title); if (title) { o.classList.toggle("held", title === "Detenido"); write(o.firstElementChild!, title); } }
-  /** Lo que falta para librarse, para que lo esposen, y si está aturdido. */
-  chase(evaded: number, arrest: number, stunned: boolean) {
+  /** Lo que falta para librarse y para que lo esposen. */
+  chase(evaded: number, arrest: number) {
     for (const [id, k] of [["evade", evaded], ["arrest", arrest]] as const) { $(id).hidden = k <= 0; fill(id, k); }
-    $("stun").classList.toggle("on", stunned);
   }
   earned(amount: number) { this.won = this.winning > 0 && Math.sign(this.won) === Math.sign(amount) ? this.won + amount : amount; this.winning = 2.5; }
   /** Dinero, y lo que se acaba de ganar o gastar. */
@@ -52,7 +53,9 @@ export class Hud {
   /** Lo que queda del reparto. */
   job(text: string, back: boolean) { $("job").hidden = !text; if (text) { icon($("job"), back ? "moto" : "caja"); write($("job").lastElementChild!, text); } }
   /** Al subir se anuncia el modelo. */
-  boarded(v: Vehicle) { $("car").textContent = v.spec.name; this.named = 3.5; }
+  boarded(v: Vehicle) { $("car").textContent = v.spec.name; this.named = 3.5; this.aboard = true; }
+  /** Aviso breve en el mismo sitio, también a pie. */
+  say(text: string) { $("car").textContent = text; this.named = 1.6; this.aboard = false; }
 
   /** Arma, munición y mira. La mira solo aparece con un arma de fuego y se abre al acertar. */
   combat(c: Combat, driving: boolean, picking: boolean) {
@@ -89,7 +92,7 @@ export class Hud {
     }
     const on = (this.shown -= dt) > 0;
     $("street").classList.toggle("on", on); $("zone").classList.toggle("on", on);
-    $("car").classList.toggle("on", (this.named -= dt) > 0 && !!car);
+    $("car").classList.toggle("on", (this.named -= dt) > 0 && (!!car || !this.aboard));
   }
 }
 

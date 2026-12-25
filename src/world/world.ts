@@ -121,7 +121,7 @@ export class World {
   draw(cam: THREE.Vector3) {
     this.scrub.draw(cam);
     // los rótulos no reciben luz: de noche quedan algo más vivos que la fachada
-    this.signs.material.color.setScalar(1 - 0.45 * NIGHT.value);
+    this.signs.material.color.setScalar(1 - 0.55 * NIGHT.value);
     for (const o of this.culled) {
       if (o.userData.night && NIGHT.value < 0.02) { o.visible = false; continue; }
       const m = o as THREE.Mesh, sphere = (o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh).boundingSphere! : m.geometry.boundingSphere!;

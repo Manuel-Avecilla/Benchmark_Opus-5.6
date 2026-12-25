@@ -48,6 +48,7 @@ Abre la dirección que aparece en la terminal.
 | Espacio | Saltar o freno de mano |
 | Clic / clic derecho | Disparar o golpear / apuntar |
 | E | Comprar, trabajar o entregar; robar por la espalda o forzar un maletero (mantener) |
+| C | Cámara cercana, media o lejana |
 | Tab / R | Rueda de armas / recargar |
 | H | Claxon o timbre |
 | T | Adelantar una hora |

@@ -433,7 +433,7 @@ export function worldMaterial(texture: THREE.DataArrayTexture, ground: boolean) 
           // cada cristal decide por su módulo de fachada, su planta y la zona
           vec2 room = floor(vec2(vW.x * 2.0, vW.y)) + floor(vPlace.xz / 37.0) * 5.0;
           float r = hash21(room * 0.137);
-          totalEmissiveRadiance += step(r, uLit) * mix(vec3(1.0, 0.62, 0.26), vec3(0.85, 0.9, 1.0), step(0.8, fract(r * 91.7))) * (0.55 + tx.g);
+          totalEmissiveRadiance += step(r, uLit) * mix(vec3(1.0, 0.5, 0.14), vec3(1.0, 0.72, 0.36), step(0.7, fract(r * 91.7))) * (0.55 + tx.g);
         }`);
   };
   mat.customProgramCacheKey = () => (ground ? "ground" : "building");

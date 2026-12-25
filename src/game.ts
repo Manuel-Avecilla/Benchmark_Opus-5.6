@@ -22,6 +22,7 @@ import { Input } from "./core/input";
 import { clamp, damp, dampAngle, lerp, wrap } from "./core/math";
 import { euros, Hud } from "./ui/hud";
 import { Gps } from "./ui/gps";
+import { Lens, RANGES } from "./ui/lens";
 import { MapView, type Pin } from "./ui/map";
 import { arms, carta, type Good, type Menu, Shop } from "./ui/shop";
 import { Wheel } from "./ui/wheel";
@@ -44,6 +45,8 @@ const STATION = { x: -472, z: -975 };
 
 /** Con rumbo, el sitio exacto; sin él, la acera de la calle más próxima. */
 export interface Start { x: number; z: number; a?: number }
+/** Delitos de guante blanco: robar, forzar y romper para llevarse algo. */
+const SLY = new Set(["robo", "hurto", "forzar", "alarma", "asalto", "atraco", "banco", "cajero"]);
 
 export class Game {
   readonly player = new Player();
@@ -88,6 +91,9 @@ export class Game {
   private blend = new Blend();
   /** Segundos reales desde que cae abatido. */
   private over = 0;
+  readonly lens = new Lens();
+  /** Cercanía elegida: posición en `RANGES`. */
+  private range = 1;
   /** Cámara al hombro, de 0 a 1. */
   private shoulder = 0;
   private sight = { dir: new THREE.Vector3(), to: new THREE.Vector3() };
@@ -99,7 +105,7 @@ export class Game {
     this.scene.fog = this.light.fog;
     // terreno que prolonga el paisaje más allá de los datos
     const far = new THREE.Mesh(new THREE.PlaneGeometry(12000, 12000).rotateX(-Math.PI / 2).translate(0, 8, 0), new THREE.MeshLambertMaterial({ color: 0xb59f74 }));
-    this.scene.add(world.group, this.humans.group, this.vehicles.group, this.smoke.mesh, this.light.group, this.lights.group, far);
+    this.scene.add(world.group, this.humans.group, this.vehicles.group, this.smoke.mesh, this.light.group, this.lights.group, this.lens.blur, far);
     this.gps = new Gps(world.streets);
     this.gps.onArrive = () => this.sound.chime();
     this.map = new MapView(world, $("radar"), $("map"), this.gps);
@@ -140,7 +146,8 @@ export class Game {
     combat.onMelee = (p) => foes.provoke(p);
     this.heist.onRob = (v) => { this.courier.fired(v); };
     this.cashpoints.onBurst = (c) => { if (c.inside) this.heist.breach(c.v); };
-    combat.onWall = (x, y, z, d, damage) => this.cashpoints.hit(x, y, z, d, damage); combat.onBlast = (x, y, z) => this.cashpoints.blast(x, y, z);
+    combat.onWall = (x, y, z, d, damage) => this.cashpoints.hit(x, y, z, d, damage); combat.onBlast = (x, y, z) => { this.cashpoints.blast(x, y, z); this.lens.blast(Math.hypot(x - this.where.x, z - this.where.z)); };
+    police.onCrime = (what) => { if (SLY.has(what)) this.lens.crime(); };
     combat.onNoise = (x, z, r) => { if (this.indoors) this.heist.shot(); this.birds.scare(x, z, r); traffic.scare(x, z, r); };
     foes.onDrag = () => this.dragOut(); foes.onArrest = (by) => this.taken(by);
     combat.onBreach = (v) => { loot.breach(v); police.crime("asalto"); };
@@ -171,7 +178,7 @@ export class Game {
     this.traffic.reset(); this.combat.reset(); this.foes.reset(); this.police.reset(); this.birds.reset(); this.blend.begin(); this.wheel.hide(); this.shop.hide(); this.loot.reset(); this.locks.reset();
     this.player.heal(); this.over = 0;
     this.player.place(p.x, p.z, p.a, this.world);
-    this.yaw = p.a; this.pitch = 0.22; this.idle = 9; this.hudView.reset();
+    this.yaw = p.a; this.pitch = 0.22; this.idle = 9; this.hudView.reset(); this.lens.reset();
     this.sound.start();
     this.resume();
   }
@@ -196,12 +203,15 @@ export class Game {
       const jump = this.input.tapped("Space"), tap = !this.wheel.open && this.input.tapped("Mouse0");
       if (this.input.tapped("KeyF")) this.useDoor();
       if (this.input.tapped("KeyE") && !(!this.car && !this.player.out && this.courier.deliver(this.player))) { const menu = this.counter(); if (menu) this.shop.show(menu); }
+      if (this.input.tapped("KeyC")) { this.range = (this.range + 1) % RANGES.length; this.hudView.say(RANGES[this.range].name); }
       if (this.input.tapped("KeyI")) $("fps").hidden = !$("fps").hidden;
       if (this.input.tapped("KeyT")) this.light.set(Math.floor(this.light.hour) + 1);
       this.light.advance(dt);
       // pasos fijos: la física no depende de los FPS
       for (let first = true; this.acc >= STEP; this.acc -= STEP, first = false) { if (this.acc < STEP * 2) this.remember(); this.step(STEP, jump && first, tap && first); }
       this.blend.apply(this.acc / STEP);
+      const { player: p, car: c, heist } = this;
+      this.lens.update(dt, { speed: c && !p.out ? Math.abs(c.vf) : 0, volts: p.stunned && p.volts, tired: p.winded && !p.out, guilty: !!this.locks.job || this.loot.lift > 0 || (!!heist.scene && !p.out) });
       this.follow(dt);
       this.noises(dt);
       this.hud(dt);
@@ -441,7 +451,9 @@ export class Game {
     }
     // fuera de juego: la cámara se aparta, sube y gira despacio a su alrededor
     if (p.out) { this.yaw += dt * 0.35; this.pitch = damp(this.pitch, 0.62, 2.2, dt); }
-    const want = c ? (c.spec.bike ? 5 : Math.max(6.4, c.spec.length * 1.25 + 0.6)) + Math.abs(c.vf) * 0.05 : p.out ? 5.2 : lerp(lerp(this.indoors ? 3.1 : 4.2, 3.2, this.shoulder), 1.9, this.combat.aim), h = (c ? 1.35 : 1.55) + (c ? this.shoulder * 0.9 : 0);
+    // a toda velocidad se arrima y abre el ángulo: el coche no encoge y los lados se estiran
+    const { foot, car } = RANGES[this.range], rush = c ? this.lens.rush : 0;
+    const want = c ? ((c.spec.bike ? 5 : Math.max(6.4, c.spec.length * 1.25 + 0.6)) * car + Math.abs(c.vf) * 0.05) * (1 - 0.38 * rush) : p.out ? 5.2 : lerp(lerp(this.indoors ? Math.min(3.1, 4.2 * foot) : 4.2 * foot, 3.2 * Math.sqrt(foot), this.shoulder), 1.9, this.combat.aim), h = (c ? 1.35 : 1.55) + (c ? this.shoulder * 0.9 : 0);
     // con un arma de fuego la cámara va al hombro y deja libre el centro
     this.shoulder = damp(this.shoulder, c ? Number(this.combat.aim > 0.3) : Number(this.combat.gun && !this.polite && p.down <= 0 && !p.out), 9, dt);
     const off = c ? 0 : 0.62 * this.shoulder, rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw), wide = off * this.world.walls.ray(p.x, p.z, p.x + rx * (off + 0.3), p.z + rz * (off + 0.3)), px = p.x + rx * wide, pz = p.z + rz * wide;
@@ -456,9 +468,10 @@ export class Game {
     this.camera.position.set(cx, Math.max(this.focus.y + Math.sin(this.pitch) * this.dist + 0.35, this.world.terrain.height(cx, cz, this.focus.y) + 0.35), cz);
     // ni atraviesa el techo del local
     if (this.indoors) this.camera.position.y = Math.min(this.camera.position.y, this.indoors.level + this.indoors.ceiling - 0.3);
-    const cam = this.camera.position, to = this.sight.to.set(this.focus.x - cam.x, this.focus.y + 0.25 - cam.y, this.focus.z - cam.z).normalize().lerp(this.view.dir, this.shoulder), shake = this.combat.shake * 0.05, jolt = () => (Math.random() - 0.5) * shake;
-    this.camera.lookAt(cam.x + to.x + jolt(), cam.y + to.y + jolt() + this.combat.kick * 0.006, cam.z + to.z + jolt());
-    const fov = lerp(62, 48, c ? 0 : this.combat.aim) + (c ? clamp(Math.abs(c.vf) * 0.3, 0, 14) : 0);
+    const cam = this.camera.position, to = this.sight.to.set(this.focus.x - cam.x, this.focus.y + 0.25 - cam.y, this.focus.z - cam.z).normalize().lerp(this.view.dir, this.shoulder);
+    this.camera.lookAt(cam.x + to.x, cam.y + to.y + this.combat.kick * 0.006, cam.z + to.z);
+    this.lens.shake(this.camera, this.combat.shake);
+    const fov = lerp(62, 48, c ? 0 : this.combat.aim) + (c ? clamp(Math.abs(c.vf) * 0.3, 0, 9) + rush * 7 : 0);
     if (Math.abs(fov - this.camera.fov) > 0.05) { this.camera.fov = damp(this.camera.fov, fov, 4, dt); this.camera.updateProjectionMatrix(); }
   }
 
@@ -513,7 +526,7 @@ export class Game {
     this.gps.update(dt, this.where, !!c);
     this.map.drawRadar(p.x, p.z, this.yaw, this.yaw - (c ? c.heading : p.heading), !!c, this.police.marks(), this.pins);
     this.hudView.alive(dt, p, p.out ? 0 : this.police.stars, this.police.searching);
-    this.hudView.chase(p.out ? 0 : this.police.evaded, p.out ? 0 : this.foes.arrest, p.stunned);
+    this.hudView.chase(p.out ? 0 : this.police.evaded, p.out ? 0 : this.foes.arrest);
     this.hudView.purse(dt, this.loot.money); this.hudView.job(this.courier.status, !this.courier.left || !this.courier.job?.ridden);
     this.hudView.combat(this.combat, !!c, this.wheel.open || this.polite);
     this.hudView.update(dt, this.light, c, this.hint(), this.loot.lift || this.locks.progress || Math.min(1, this.heist.fear), () => {

@@ -38,16 +38,16 @@ export function joinGlow(parts: THREE.BufferGeometry[]) {
 export class NightLights {
   readonly group = new THREE.Group();
   private cars: THREE.InstancedMesh;
-  private beam = new THREE.SpotLight(0xfff0cf, 0, 46, 0.52, 0.6, 1.1);
-  private lamp = new THREE.PointLight(0xffc98a, 0, 17, 1.2);
+  private beam = new THREE.SpotLight(0xffcf8a, 0, 46, 0.52, 0.6, 1.1);
+  private lamp = new THREE.PointLight(0xffa148, 0, 17, 1.2);
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, "YXZ"); private p = new THREE.Vector3(); private s = new THREE.Vector3();
 
   constructor() {
     // medidas de un coche de 1 × 1 m; cada instancia lo estira al suyo
     const face = (x: number, z: number, color: number, r: number, k: number) => glowQuad([[x - r, 0.62 - r * 1.6, z], [x + r, 0.62 - r * 1.6, z], [x + r, 0.62 + r * 1.6, z], [x - r, 0.62 + r * 1.6, z]], color, k);
     const geo = joinGlow([
-      ...[-0.34, 0.34].flatMap((x) => [face(x, -0.52, 0xfff2d0, 0.2, 1.2), face(x, 0.52, 0xff2a14, 0.15, 1)]),
-      glowQuad([[-1.6, 0.06, -4.2], [1.6, 0.06, -4.2], [1.2, 0.06, -0.3], [-1.2, 0.06, -0.3]], 0xffe9bd, 0.42),
+      ...[-0.34, 0.34].flatMap((x) => [face(x, -0.52, 0xffcf80, 0.2, 1.2), face(x, 0.52, 0xff2a14, 0.15, 1)]),
+      glowQuad([[-1.6, 0.06, -4.2], [1.6, 0.06, -4.2], [1.2, 0.06, -0.3], [-1.2, 0.06, -0.3]], 0xffc26a, 0.42),
     ]);
     const mat = glowMaterial();
     mat.side = THREE.DoubleSide;
@@ -72,11 +72,11 @@ export class NightLights {
       this.beam.target.position.set(own.x + own.fx * 20, own.y - 0.5, own.z + own.fz * 20);
     }
     // se apaga al llegar a medio camino de la siguiente, donde cambia de farola
-    this.lamp.intensity = lamp ? night * 26 * Math.max(0, 1 - lamp.d / 13.5) : 0;
+    this.lamp.intensity = lamp ? night * 34 * Math.max(0, 1 - lamp.d / 13.5) : 0;
     if (lamp) this.lamp.position.set(lamp.x, lamp.y, lamp.z);
     // un disparo o una explosión toman prestada la luz de la farola: añadir otra encarecería todos los materiales
     const blast = flash.k > 0.01;
     if (blast) { this.lamp.position.set(flash.x, flash.y, flash.z); this.lamp.intensity = flash.k ** 2 * (flash.k > 0.35 ? 260 : 70); }
-    this.lamp.distance = blast && flash.k > 0.35 ? 38 : 17; this.lamp.color.setHex(blast ? 0xffa04a : 0xffc98a);
+    this.lamp.distance = blast && flash.k > 0.35 ? 38 : 17; this.lamp.color.setHex(blast ? 0xffa04a : 0xffa148);
   }
 }

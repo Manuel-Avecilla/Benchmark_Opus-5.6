@@ -4,6 +4,7 @@ Aprobado en el bloque 2 (D-013) y priorizado en el bloque 6 (D-019).
 
 - **Bucle de juego:** explorar a pie o en vehículo. Sin misiones, actividades ni progreso.
 - **A pie:** caminar, correr, saltar. Colisión con el entorno. Una explosión o un atropello lo tiran al suelo.
+- **Cámara:** tres distancias, a pie y al volante. Una explosión cercana la sacude y deja una viñeta blanca; una descarga, igual en azul; el daño, en rojo. Sin aliento, viñeta celeste y toda la imagen algo azulada hasta recuperarlo. Al robar, forzar, romper un cristal, hacer un puente o atracar, los bordes se oscurecen. Desde unos 70 km/h, y del todo a 150, los lados se desenfocan y la cámara se arrima mientras abre el ángulo.
 - **Salud:** de 0 a 100; tras siete segundos sin daño se recupera sola. La quitan golpes, balas, atropellos, explosiones y choques. A cero, cámara lenta, rótulo «Eliminado» sobre rojo y, a los cinco segundos, vuelta a la calle junto al centro de salud o médico más próximo de los datos del mapa. Se conservan las armas y se pierde la búsqueda.
 - **Choques:** por debajo de unos 25 km/h de golpe no pasa nada; a partir de ahí quitan vida según la fuerza. En coche, desde unos 70 km/h puede salir por el parabrisas, y hacia los 115 sale siempre; de una moto o una bici sale despedido con cualquier choque serio. Puede quedar eliminado.
 - **Estamina:** de 0 a 100. Correr la agota en unos doce segundos; saltar y pedalear fuerte también gastan. Al agotarse hay que ir al paso hasta recuperar un 30 %; se recupera en unos seis segundos.
@@ -54,4 +55,4 @@ Aprobado en el bloque 2 (D-013) y priorizado en el bloque 6 (D-019).
 **Recortable si hace falta:** bicicleta o patinete, peatones y daño visual, en ese orden propuesto. Las motos no se recortan.
 
 ## Controles
-WASD mover y conducir; ratón, cámara; F entrar y salir; Mayús correr; Espacio saltar o freno de mano; clic disparar o golpear; clic derecho apuntar o atracar; Tab rueda de armas; R recargar; E comprar, pedir comida, trabajar, entregar o robar por la espalda; H claxon; T adelantar una hora; I ver los FPS; M mapa y destino del GPS; Esc pausa y mapa.
+WASD mover y conducir; ratón, cámara; C, distancia de la cámara; F entrar y salir; Mayús correr; Espacio saltar o freno de mano; clic disparar o golpear; clic derecho apuntar o atracar; Tab rueda de armas; R recargar; E comprar, pedir comida, trabajar, entregar o robar por la espalda; H claxon; T adelantar una hora; I ver los FPS; M mapa y destino del GPS; Esc pausa y mapa.

@@ -23,7 +23,7 @@ export class Dealers {
       const n = streets.nearest(x, z, 90)!, q = streets.at(n.e, n.s), a = Math.atan2(-(q.z - z), q.x - x), right = { x: Math.cos(a), z: -Math.sin(a) };
       return { x, z, y: terrain.height(x, z), a, at: { x: x + right.x * (W + 1.3), z: z + right.z * (W + 1.3) } };
     });
-    const mesh = new THREE.InstancedMesh(camper(), finished(false), SITES.length), glow = new THREE.InstancedMesh(joinGlow([glowQuad([[W - 0.3, 0.05, 3.4], [W + 5, 0.05, 3.4], [W + 5, 0.05, -2.6], [W - 0.3, 0.05, -2.6]], 0xffb45c, 0.75), glowQuad([[W + 0.05, 0.9, 1.5], [W + 0.05, 0.9, -0.5], [W + 0.05, 2.3, -0.5], [W + 0.05, 2.3, 1.5]], 0xffc67a, 0.7)]), glowMaterial(), SITES.length), m = new THREE.Matrix4();
+    const mesh = new THREE.InstancedMesh(camper(), finished(false), SITES.length), glow = new THREE.InstancedMesh(joinGlow([glowQuad([[W - 0.3, 0.05, 3.4], [W + 5, 0.05, 3.4], [W + 5, 0.05, -2.6], [W - 0.3, 0.05, -2.6]], 0xffa040, 0.75), glowQuad([[W + 0.05, 0.9, 1.5], [W + 0.05, 0.9, -0.5], [W + 0.05, 2.3, -0.5], [W + 0.05, 2.3, 1.5]], 0xffb052, 0.7)]), glowMaterial(), SITES.length), m = new THREE.Matrix4();
     glow.material.side = THREE.DoubleSide;
     this.list.forEach((d, i) => {
       const s = Math.sin(d.a), c = Math.cos(d.a), out = (r: number, b: number): [number, number] => [d.x + c * r + s * b, d.z - s * r + c * b];

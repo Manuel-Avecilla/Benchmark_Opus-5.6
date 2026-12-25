@@ -69,7 +69,9 @@ export class Police {
 
   reset() { this.heat = this.hidden = this.timer = 0; this.trap = 8; this.traffic.chase = null; this.from.x = 1e9; this.met = false; }
 
+  onCrime: (what: keyof typeof COST) => void = () => {};
   crime(what: keyof typeof COST, who?: Person) {
+    if (!this.combat.player.out) this.onCrime(what);
     if (!this.active || this.combat.player.out) return;
     const t = this.target, cop = !!who && isCop(who.look);
     let points = COST[what] * (cop ? 2 : 1);
