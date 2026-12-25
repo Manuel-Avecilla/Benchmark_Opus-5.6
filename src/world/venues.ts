@@ -1,6 +1,8 @@
 /** Un frente a la calle, en metros desde la esquina: pilares de obra, puertas y, entre medias, escaparate. */
 export interface Front { piers: [number, number][]; doors: [number, number][] }
-export type VenueId = "pepepizza" | "pacoburger" | "mercao";
+export type VenueId = "pepepizza" | "pacoburger" | "mercao" | "beibi";
+export type Facing = "+x" | "-x" | "+z" | "-z";
+export const WAY: Record<Facing, [number, number]> = { "+x": [1, 0], "-x": [-1, 0], "+z": [0, 1], "-z": [0, -1] };
 /**
  * Local de esquina en el que se entra andando. Va en ejes propios: x sigue una fachada, z la otra y ambos crecen hacia
  * dentro desde la esquina. Las dos esquinas y su sitio son los de la huella real; el reparto del interior, a ojo.
@@ -9,8 +11,9 @@ export interface Venue {
   id: VenueId; name: string;
   corner: [number, number]; /** Extremo de la fachada de cada eje. */ along: [[number, number], [number, number]];
   size: [number, number]; /** Suelo del local, techo y rótulo (alto sobre el suelo), y hasta dónde llega el hueco en el edificio. */ level: number; ceiling: number; sign: [number, number]; top: number;
-  brick: string; /** Paño liso en vez de ladrillo visto. */ plain?: boolean; fronts: [Front, Front];
+  brick: string; /** Paño liso en vez de ladrillo visto. */ plain?: boolean; /** Losas de granito gris. */ stone?: boolean; /** Alto del antepecho de los escaparates. */ sill?: number; fronts: [Front, Front];
   /** Donde se pide y quién atiende. */ order: [number, number]; clerk: [number, number]; /** Frente de la barra: eje y distancia. La cámara no pasa de ahí. */ bar?: [0 | 1, number];
+  /** Cajeros automáticos: dónde está su frente y hacia dónde mira. Los que quedan fuera del local dan a la calle. */ atms?: [number, number, Facing][];
 }
 
 export const VENUES: Venue[] = [
@@ -21,6 +24,10 @@ export const VENUES: Venue[] = [
   // x sigue la avenida Enrique de Ribera y z la fachada de la entrada, que da al aparcamiento
   { id: "mercao", name: "Mercao", corner: [379.4, -41.5], along: [[412.4, -84.4], [395.9, -29.5]], size: [32, 16], level: 40.38, ceiling: 3.9, sign: [3.1, 3.72], top: 3.76, brick: "#8f8a85", plain: true,
     fronts: [{ piers: [[0, 1], [2.2, 3], [6.6, 7.4], [10.9, 11.6], [13, 32]], doors: [] }, { piers: [[0, 1.6], [5.2, 5.8], [8.8, 14], [15.8, 16]], doors: [[5.8, 8.8]] }], order: [4.4, 11.4], clerk: [4.6, 9.7] },
+  // x sigue la avenida de los Pinos, donde está la puerta, y z la calle lateral
+  { id: "beibi", name: "Beibi", corner: [-66.2, -50], along: [[-63.6, -68.8], [-15.7, -26.7]], size: [11, 16], level: 39.24, ceiling: 2.95, sign: [2.63, 3.18], top: 3.27, brick: "#b3afa8", stone: true, sill: 0.8,
+    fronts: [{ piers: [[0, 2.7], [5.1, 5.6], [9.5, 11]], doors: [[2.7, 5.1]] }, { piers: [[0, 0.8], [3.2, 3.8], [6.2, 6.8], [8, 10.2], [13.8, 16]], doors: [] }], order: [6.2, 10.5], clerk: [6.2, 12.3], bar: [1, 10.9],
+    atms: [[10.4, 2.1, "-x"], [10.4, 3.4, "-x"], [10.4, 4.7, "-x"], [1.35, -0.06, "-z"], [-0.06, 8.85, "-x"]] },
 ];
 
 /** Dirección de un eje en el mundo. */

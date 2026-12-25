@@ -5,7 +5,7 @@ export interface Look {
   /** Colores de muro; con varios, cada portal o casa toma uno. */
   wall: string[];
   win: Tex; step: number;
-  bay?: Tex; bayWall?: string; every?: number; /** Vuelo de la terraza en metros. */ out?: number;
+  bay?: Tex; bayWall?: string; every?: number; /** Solo terrazas en las esquinas. */ corners?: boolean; /** Vuelo de la terraza en metros. */ out?: number;
   /** Testeros ciegos (caras norte y sur) con franja de celosía. */
   side?: string[];
   /** Franja del testero, si no es de celosía, y su color cuando no es el del testero. */
@@ -35,6 +35,7 @@ export const LOOKS: Record<string, Look> = {
   blanco_patio: { wall: ["#eceae6"], win: Tex.WinSmall, step: 4.5, bay: Tex.Glazed, bayWall: "#b9a59b", every: 3, ground: Tex.BlockPortal, shops: true, caps: "#f3f1ec", court: "#c8913f" },
   blanco_bajo: { wall: ["#efece6"], win: Tex.BlockUp, step: 5, bay: Tex.Glazed, bayWall: "#efece6", every: 3, out: 0.6, ground: Tex.BlockPortal, shops: true, caps: "#f3f1ec" },
   crema: { wall: ["#e3d3b2", "#e6d9bf", "#dfbf98"], win: Tex.BlockUp, step: 5, bay: Tex.OpenBay, every: 4, ground: Tex.BlockPortal, shops: true, caps: "#f0ebe0" },
+  crema_rejas: { wall: ["#ecd9ac"], win: Tex.Barred, step: 4, bay: Tex.OpenBay, corners: true, ground: Tex.BlockPortal, shops: true, caps: "#f0e6cc" },
   bicolor: { wall: ["#e9e4dc", "#e2c3ab", "#e9e4dc", "#d3a07e"], win: Tex.BlockUp, step: 5, bay: Tex.Glazed, every: 3, ground: Tex.BlockPortal, shops: true, caps: "#f0ede6" },
   espana: { wall: ["#cf9a78", "#ddcfae", "#ece5d5", "#e4d8bb"], win: Tex.BlockUp, step: 5, bay: Tex.OpenBay, every: 3, ground: Tex.BlockPortal, groundWall: "#c08a66", shops: true, trim: "#b9795a" },
   espana_puerta: { wall: ["#c07a56"], win: Tex.BrickUp, step: 5, ground: Tex.BrickUp, trim: "#a9664a" },

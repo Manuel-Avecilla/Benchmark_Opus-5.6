@@ -16,7 +16,7 @@ const COLORS = ["#c3b189", "#f4f0e6", "#d6cbb5", "#93ab66", "#dcc7a4", "#b06a4c"
 /** Símbolo del documento, para dibujarlo en un lienzo. */
 const shape = (id: string) => new Path2D([...document.querySelectorAll(`#${id} path`)].map((p) => p.getAttribute("d")).join(""));
 /** Lugares y vehículos que se señalan en el mapa. */
-export interface Pin { x: number; z: number; icon: "i-caravana" | "i-blindado" | "i-pizza" | "i-burger" | "i-mercao" | "i-caja" | "i-moto"; /** Cerrado: se ve apagado. */ off?: boolean; /** Si queda fuera del radar, se ve en el borde. */ far?: boolean }
+export interface Pin { x: number; z: number; icon: "i-caravana" | "i-blindado" | "i-pizza" | "i-burger" | "i-mercao" | "i-banco" | "i-caja" | "i-moto"; /** Cerrado: se ve apagado. */ off?: boolean; /** Si queda fuera del radar, se ve en el borde. */ far?: boolean }
 
 /** Las entregas llevan su propia señal: la del destino la taparía. */
 const marked = (pins: Pin[], t: { x: number; z: number }) => pins.some((p) => (p.icon === "i-caja" || p.icon === "i-moto") && Math.hypot(p.x - t.x, p.z - t.z) < 2);

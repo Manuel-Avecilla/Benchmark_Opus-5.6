@@ -24,6 +24,7 @@
 ],
 "gaps": [[80.5,336.5,5.5]],
 "trees": [
+ {"_": "naranjo podado en bola delante del banco", "kind": 1, "radius": 1.9, "points": [[-68.4,-54.2]]},
  {"_": "palmeras de abanico con la falda seca", "kind": 14, "radius": 2.3, "points": [[-127,-731],[-124.5,-727],[-121,-722.5],[-115.5,-718],[-112.5,-715.5]]},
  {"kind": 14, "radius": 2.1, "points": [[-115.5,221.5],[-110.3,232],[151,-160],[441,-213],[78,349],[92,352]]},
  {"_": "eucalipto junto al aparcamiento", "kind": 0, "radius": 5.2, "points": [[-310,-388]]},
@@ -85,8 +86,10 @@
  {"_": "murales de autoría propia sobre la pantalla: solo se imita que hay murales", "a": [366,-284.5], "b": [383,-268]}, {"a": [383,-268], "b": [397,-252]}, {"a": [397,-252], "b": [405,-242.5]}, {"a": [441,-209], "b": [449,-196]}, {"a": [449,-196], "b": [461,-175.5]}, {"a": [461,-175.5], "b": [474,-160]}
 ],
 "_signs_out": "locales con interior propio y nombre parodiado (src/world/venues.ts), y un duplicado que caía encima",
-"signs_out": ["Mercadona", "Telepizza", "Telepizza Montequinto", "Burger King", "Aromas Perfumerías - Montequinto"],
-"signs": {"Clínica Dental RM": [-409.5,-828], "Bodega Luciana": [-416,-826]},
+"signs_out": ["BBVA", "Mercadona", "Telepizza", "Telepizza Montequinto", "Burger King", "Aromas Perfumerías - Montequinto"],
+"_crossings": "pasos de peatones que se ven en la ortofoto y faltan en OSM: esquina de la avenida de los Pinos con la calle del banco",
+"crossings": [[-70.9,-57.2],[-63.4,-40.5]],
+"signs": {"Artimarket": [-45.5,-41], "Clínica Dental RM": [-409.5,-828], "Bodega Luciana": [-416,-826]},
 "spots": [
  {"_":"verja de la comunidad de las torres burdeos","k":"pilares","at":[[-206.8,-407.8]],"a":-0.36},
  {"k":"contenedor","at":[[-141.5,-354.5],[-139.3,-353.5]],"a":-0.42},

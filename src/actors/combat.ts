@@ -81,6 +81,8 @@ export class Combat {
   cycle(way: number) { const n = WEAPONS.length; let i = this.index; do i = (i + way + n) % n; while (!this.owned[i]); this.choose(i); }
   /** Si hay que mostrar la mira y encarar hacia donde se mira. */
   get gun() { return !["fist", "melee"].includes(WEAPONS[this.index].grip); }
+  /** Dispara balas, cohetes o granadas: vale para reventar un cajero. */
+  get fires() { return this.gun && !WEAPONS[this.index].stun; }
   /** Lleva en la mano algo que mata a distancia. */
   get deadly() { return this.gun && !WEAPONS[this.index].stun && this.ready; }
   /** Encañona a quien tiene delante: vale cualquier arma que se apunte, no las que se lanzan. */
@@ -188,6 +190,7 @@ export class Combat {
       const s = w.spread! * (this.aim > 0.9 ? 1 : 1.7), j = () => (Math.random() + Math.random() - 1) * s, v = unit(d.x + j(), d.y + j(), d.z + j());
       const c = this.cast(start, v, w.range, car), x = start.x + v.x * c.t, y = start.y + v.y * c.t, z = start.z + v.z * c.t;
       if (!w.pellets || i % 2 === 0) this.effects.shot(m.x, m.y, m.z, x, y, z);
+      if (c.what === "muro" && this.onWall(x, y, z, v, w.damage)) continue;
       if (c.what === "muro" || c.what === "suelo") { this.effects.dust(x, y, z); if (i < 2) this.sound.impact("muro", { x, z }); }
       else if (c.what !== "nada") this.wound(c, w.damage, v, y, { x, y, z });
     }
@@ -302,7 +305,7 @@ export class Combat {
   /** Onda expansiva: empuja, daña y puede encender otros vehículos. */
   explode(x: number, y: number, z: number, by?: Vehicle) {
     const { walls } = this.world, eye = this.listener, away = Math.hypot(x - eye.x, z - eye.z);
-    this.effects.blast(x, y, z); this.sound.explosion(away); this.onNoise(x, z, 90); this.onCrime("explosión");
+    this.effects.blast(x, y, z); this.sound.explosion(away); this.onNoise(x, z, 90); this.onCrime("explosión"); this.onBlast(x, y, z);
     this.shake = Math.max(this.shake, clamp(1.3 - away / 45, 0, 1));
     this.traffic.scare(x, z, 75);
     const covered = (tx: number, ty: number, tz: number) => { const d = Math.hypot(tx - x, tz - z); return d > 1.5 && walls.shot(x, y + 1, z, tx, ty + 1, tz) < 1 - 0.9 / d; };
@@ -335,6 +338,9 @@ export class Combat {
   }
   /** Un estruendo que levanta a los pájaros. */
   onNoise: (x: number, z: number, r: number) => void = () => {};
+  /** Una bala da en una pared: verdadero si ahí hay algo que se rompe. */
+  onWall: (x: number, y: number, z: number, d: Vec, damage: number) => boolean = () => false;
+  onBlast: (x: number, y: number, z: number) => void = () => {};
 
   /** Disparo de un agente contra el jugador: falla más si se mueve deprisa o si va en coche. */
   hostile(p: Person, arm: Arm, ty: number) {

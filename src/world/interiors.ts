@@ -4,13 +4,12 @@ import { type Hold, type Humans, type Look, randomLook } from "../actors/humans"
 import { Shape, type V3 } from "../actors/shape";
 import type { Walls } from "./collision";
 import { type Bake, burger, cup, fill, frame, DISPLAY, paco, pepe, pizza, planks, Prints, tiles, TEXT, words } from "./prints";
+import { beibi } from "./beibi";
 import { mercao } from "./mercao";
-import { axis, panes, toWorld, type Venue, venueAt, VENUES } from "./venues";
+import { axis, type Facing, panes, toWorld, type Venue, venueAt, type VenueId, VENUES, WAY } from "./venues";
 
 /** Hasta dónde se dibuja un interior: lo que alcanza a verse por el escaparate. */
 const SEEN = 90, PEOPLE = 40;
-type Facing = "+x" | "-x" | "+z" | "-z";
-const WAY: Record<Facing, [number, number]> = { "+x": [1, 0], "-x": [-1, 0], "+z": [0, 1], "-z": [0, -1] };
 interface Guest { x: number; z: number; to: Facing; look: Look; stands: boolean }
 
 /** Lo que se va montando de un local, en sus ejes. */
@@ -76,7 +75,7 @@ export class Room {
 
   /** Suelo, paredes, techo, escaparates, puertas y rótulos: igual en todos los locales. */
   shell(floor: number[], back: number[], side: number[], ceil: number, frameColor: number, wood?: number) {
-    const { v, solid } = this, [X, Z] = v.size, H = v.ceiling;
+    const { v, solid } = this, [X, Z] = v.size, H = v.ceiling, S = v.sill ?? 0.34;
     this.prints.quad([0, 0, Z], [X, 0, 0], [0, 0, -Z], floor);
     this.panel("-z", X / 2, 0, Z, X, H, back); this.panel("-x", X, 0, Z / 2, Z, H, side);
     this.box(0, X, H, H + 0.05, 0, Z, ceil);
@@ -90,10 +89,10 @@ export class Room {
       for (const [a, b] of v.fronts[k].piers) at(Math.max(a, 0.03), b, 0, H, 0.03, 0.32, 0xe9e2d6);
       at(0.03, L, v.sign[0], H, 0.03, 0.3, 0xe9e2d6);
       for (const [a, b] of panes(v, k)) {
-        at(a, b, 0, 0.34, 0.03, 0.26, frameColor); at(a, b, 0.32, 0.36, -0.03, 0.28, frameColor);
-        at(a, b, 0.36, v.sign[0], 0.14, 0.16, 0xa9cbd6, this.glass);
+        at(a, b, 0, S, 0.03, 0.26, v.sill ? 0xe9e2d6 : frameColor); at(a, b, S - 0.02, S + 0.02, -0.03, 0.28, v.sill ? 0xdedcd6 : frameColor);
+        at(a, b, S + 0.02, v.sign[0], 0.14, 0.16, 0xa9cbd6, this.glass);
         const n = Math.max(1, Math.round((b - a) / 1.6));
-        for (let i = 0; i <= n; i++) { const s = a + ((b - a) * i) / n; at(Math.max(a, s - 0.035), Math.min(b, s + 0.035), 0.34, v.sign[0], 0.1, 0.2, frameColor); }
+        for (let i = 0; i <= n; i++) { const s = a + ((b - a) * i) / n; at(Math.max(a, s - 0.035), Math.min(b, s + 0.035), S, v.sign[0], 0.1, 0.2, frameColor); }
         at(a, b, v.sign[0] - 0.08, v.sign[0], 0.08, 0.22, frameColor);
       }
       for (const [a, b] of v.fronts[k].doors) {
@@ -242,7 +241,8 @@ function pacoburger(v: Venue, walls: Walls) {
   return { r, shirt: 0x5a3520, cap: 0xe2502a };
 }
 
-const DESIGN = { pepepizza, pacoburger, mercao };
+/** Qué monta cada local y cómo viste quien atiende: camisa y, si lleva, gorra. */
+const DESIGN: Record<VenueId, (v: Venue, walls: Walls) => { r: Room; shirt: number; cap?: number }> = { pepepizza, pacoburger, mercao, beibi };
 
 /** Locales en los que se puede entrar: su interior, quien los atiende y la clientela. */
 export class Interiors {
@@ -261,7 +261,7 @@ export class Interiors {
       const lit = r.solid.build(), p = lit.attributes.position, n = lit.attributes.normal, c = lit.attributes.color;
       for (let i = 0; i < p.count; i++) { const k = r.bake([p.getX(i), p.getY(i), p.getZ(i)], [n.getX(i), n.getY(i), n.getZ(i)]); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k); }
       // de lejos, cristal oscuro en vez de sala
-      const dim = new Shape(); for (const k of [0, 1] as const) for (const [a, b] of [...panes(v, k), ...v.fronts[k].doors]) { const y0 = v.fronts[k].doors.some((d) => d[0] === a) ? 0 : 0.3, h = v.sign[0] - y0, m = (a + b) / 2; dim.box(k ? 0.04 : b - a, h, k ? b - a : 0.04, k ? 0.1 : m, y0 + h / 2, k ? m : 0.1, [0x2b3a40, 0, 0.3]); }
+      const dim = new Shape(); for (const k of [0, 1] as const) for (const [a, b] of [...panes(v, k), ...v.fronts[k].doors]) { const y0 = v.fronts[k].doors.some((d) => d[0] === a) ? 0 : (v.sill ?? 0.34) - 0.04, h = v.sign[0] - y0, m = (a + b) / 2; dim.box(k ? 0.04 : b - a, h, k ? b - a : 0.04, k ? 0.1 : m, y0 + h / 2, k ? m : 0.1, [0x2b3a40, 0, 0.3]); }
       const shut = new THREE.Mesh(dim.build(), finished(false)), glass = new THREE.Mesh(r.glass.build(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false })), front = new THREE.Mesh(r.outside.build(), finished(false)), prints = r.prints.mesh();
       glass.renderOrder = 1; front.receiveShadow = true;
       const room = new THREE.Mesh(lit, new THREE.MeshBasicMaterial({ vertexColors: true }));
@@ -271,7 +271,7 @@ export class Interiors {
       group.matrixAutoUpdate = false; group.matrix.set(ux, 0, wx, v.corner[0], 0, 1, 0, v.level, uz, 0, wz, v.corner[1], 0, 0, 0, 1);
       this.group.add(group);
       const mid = toWorld(v, v.size[0] / 2, v.size[1] / 2), place = (g: Guest) => { const at = toWorld(v, g.x, g.z), [dx, dz] = WAY[g.to]; return { ...g, wx: at.x, wz: at.z, a: Math.atan2(-(ux * dx + wx * dz), -(uz * dx + wz * dz)) }; };
-      return { shutter, gates, drop: 0, closed: false, held: false, v, group, near: [room, glass], shut, guests: r.guests.map(place), cx: mid.x, cz: mid.z, clerk: { skin: 0xd8a078, hair: 0x1d1510, top: shirt, legs: 0x26262a, shoes: 0x1c1a19, tall: 0.98, sleeve: 0xd8a078, extra: cap, parts: 1 << 1, girth: 1 } };
+      return { shutter, gates, drop: 0, closed: false, held: false, v, group, near: [room, glass], shut, guests: r.guests.map(place), cx: mid.x, cz: mid.z, clerk: { skin: 0xd8a078, hair: 0x1d1510, top: shirt, legs: 0x26262a, shoes: 0x1c1a19, tall: 0.98, sleeve: 0xd8a078, extra: cap, parts: cap === undefined ? 0 : 1 << 1, girth: 1 } };
     });
   }
 
@@ -295,8 +295,8 @@ export class Interiors {
     }
   }
 
-  /** Local en cuyo mostrador está quien se encuentra en ese punto. */
-  serving(x: number, z: number) { return VENUES.find((v) => { const r = this.of(v); if (r.closed || r.held) return false; const o = toWorld(v, ...v.order); return Math.hypot(o.x - x, o.z - z) < 1.5; }) ?? null; }
+  /** Local en cuyo mostrador está quien se encuentra en ese punto. El banco no vende nada. */
+  serving(x: number, z: number) { return VENUES.find((v) => { const r = this.of(v); if (r.closed || r.held || v.atms) return false; const o = toWorld(v, ...v.order); return Math.hypot(o.x - x, o.z - z) < 1.5; }) ?? null; }
 
   draw(h: Humans, eye: { x: number; z: number }, who: { x: number; z: number }, indoors: Venue | null) {
     this.shade.visible = !!indoors;

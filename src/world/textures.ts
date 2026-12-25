@@ -12,7 +12,7 @@ export const enum Tex {
   Solar, Ribbon, Louvre, Colonnade, PairWin, Pilaster, Curtain, Slits, Panel, BrickWall, Gate,
   BlockUpB, BlockUpC, HouseUpD, ShopE, ShopF,
   SidewalkB, SidewalkC, SidewalkD, AsphaltB, AsphaltC, PlazaB, PlazaC, DryGrass,
-  Stone, StoneWin, Banded, Porthole, GreenWin, GreyStone, SidewalkE, YardTile, YardPlain, Count,
+  Stone, StoneWin, Banded, Porthole, GreenWin, GreyStone, SidewalkE, YardTile, YardPlain, Barred, Granite, Count,
 }
 /** Metros que cubre cada repetición de las capas de suelo. */
 const GROUND_SCALE: Partial<Record<Tex, number>> = {
@@ -356,6 +356,14 @@ const PAINTERS: Painter[] = [
   // patio: baldosa y hormigón fratasado, neutros para teñirlos con el tono de la ortofoto
   (g, rnd, f) => tiles("#f2f0ec", 16, "#c9c5bd")(g, rnd, f),
   (g, rnd) => noise(g, rnd, 240, 22, 2),
+  // enfoscado liso: ventanas altas con reja hasta media altura y aparatos de aire
+  (g, rnd, f) => {
+    wall(g, rnd, f);
+    for (const [x, w, y, h, b] of [[9, 14, 13, 38, 0.45], [43, 10, 18, 26, 0.75]]) { windowBox(g, x, y, w, h, f, b, "#5b5348"); grille(g, x, y + h * 0.5, w, h * 0.5); g.fillStyle = "#cfc09a"; g.fillRect(x - 2, y + h + 1, w + 4, 2); f.push([x - 2, y + h + 1, w + 4, 2]); }
+    g.fillStyle = "#e4e4df"; g.fillRect(27, 15, 12, 9); g.fillStyle = "#8f9392"; g.fillRect(29, 16, 7, 7); f.push([27, 15, 12, 9]); g.fillStyle = "rgba(70,55,45,.22)"; g.fillRect(28, 24, 12, 3);
+  },
+  // granito gris en losas grandes
+  (g, rnd) => { noise(g, rnd, 236, 24, 1); g.fillStyle = "rgba(50,50,50,.3)"; g.fillRect(0, 20, S, 1); g.fillRect(0, 52, S, 1); g.fillRect(10, 20, 1, 32); g.fillRect(42, 52, 1, 12); g.fillRect(42, 0, 1, 20); },
 ];
 function shade(g: Ctx, y: number, h: number) { g.fillStyle = "rgba(70,55,45,.28)"; g.fillRect(0, y, S, h); }
 function brick(g: Ctx, rnd: () => number) {

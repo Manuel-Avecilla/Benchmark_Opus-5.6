@@ -9,7 +9,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter, map_coordinates
 from shapely.geometry import LineString, Polygon
 
-from config import E0, E1, N0, N1, RAW, ROOT, to_utm
+from config import E0, E1, N0, N1, OX, OZ, RAW, ROOT, to_utm
 
 
 def to_metric(geom):
@@ -31,6 +31,8 @@ class Osm:
             for w in root.iter("way"):
                 self.ways[w.get("id")] = ([d.get("ref") for d in w.iter("nd")],
                                           {t.get("k"): t.get("v") for t in w.iter("tag")})
+        for i, (x, z) in enumerate(json.loads((ROOT / "tools" / "details.json").read_text())["crossings"]):
+            self.nodes[f"paso{i}"], self.node_tags[f"paso{i}"] = (x + OX, OZ - z), {"highway": "crossing"}
 
     def line(self, refs):
         pts = [self.nodes[r] for r in refs if r in self.nodes]

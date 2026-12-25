@@ -6,6 +6,7 @@ import { Courier } from "./actors/courier";
 import { Effects } from "./actors/effects";
 import { Foes } from "./actors/foes";
 import { glance, Humans } from "./actors/humans";
+import { Cashpoints } from "./actors/cashpoints";
 import { Heist } from "./actors/heist";
 import { Locks } from "./actors/locks";
 import { type Food, Meal } from "./actors/meal";
@@ -51,6 +52,7 @@ export class Game {
   readonly gps: Gps;
   readonly courier: Courier;
   readonly heist: Heist;
+  readonly cashpoints: Cashpoints;
   car: Vehicle | null = null;
   running = false;
   /** Menú con vuelo sobre el barrio. */
@@ -118,8 +120,9 @@ export class Game {
     this.interiors = new Interiors(world.walls);
     this.courier = new Courier(world, this.traffic, this.interiors, this.loot, this.gps, this.sound);
     this.heist = new Heist(this.interiors, this.loot, this.police, this.sound);
+    this.cashpoints = new Cashpoints(this.loot, this.police, this.sound, this.effects);
     this.wire();
-    this.scene.add(this.effects.group, this.combat.group, this.foes.group, this.police.group, this.birds.group, this.loot.group, this.locks.group, this.dealers.group, this.interiors.group, this.meal.group, this.courier.group);
+    this.scene.add(this.effects.group, this.combat.group, this.foes.group, this.police.group, this.birds.group, this.loot.group, this.locks.group, this.dealers.group, this.interiors.group, this.meal.group, this.courier.group, this.cashpoints.group);
     addEventListener("resize", () => this.resize());
     this.resize();
   }
@@ -136,6 +139,8 @@ export class Game {
     combat.onCrime = (what, who) => police.crime(what, who);
     combat.onMelee = (p) => foes.provoke(p);
     this.heist.onRob = (v) => { this.courier.fired(v); };
+    this.cashpoints.onBurst = (c) => { if (c.inside) this.heist.breach(c.v); };
+    combat.onWall = (x, y, z, d, damage) => this.cashpoints.hit(x, y, z, d, damage); combat.onBlast = (x, y, z) => this.cashpoints.blast(x, y, z);
     combat.onNoise = (x, z, r) => { if (this.indoors) this.heist.shot(); this.birds.scare(x, z, r); traffic.scare(x, z, r); };
     foes.onDrag = () => this.dragOut(); foes.onArrest = (by) => this.taken(by);
     combat.onBreach = (v) => { loot.breach(v); police.crime("asalto"); };
@@ -162,7 +167,7 @@ export class Game {
       const n = this.world.streets.nearest(s.x, s.z, 90, (e) => !/motorway|trunk|primary/.test(e.c))!;
       p = this.world.streets.at(n.e, n.s, (n.side >= 0 ? 1 : -1) * (n.e.w / 2 + 1.1));
     }
-    this.car = null; this.indoors = null; this.meal.stop(); this.courier.reset(); this.heist.reset(fresh);
+    this.car = null; this.indoors = null; this.meal.stop(); this.courier.reset(); this.heist.reset(fresh); this.cashpoints.reset(fresh);
     this.traffic.reset(); this.combat.reset(); this.foes.reset(); this.police.reset(); this.birds.reset(); this.blend.begin(); this.wheel.hide(); this.shop.hide(); this.loot.reset(); this.locks.reset();
     this.player.heal(); this.over = 0;
     this.player.place(p.x, p.z, p.a, this.world);
@@ -356,7 +361,7 @@ export class Game {
     this.loot.update(dt, this.car, steal && !this.locks.job);
     this.locks.update(dt, this.car, steal && !this.loot.mark && !this.dealers.near(p.x, p.z) && !this.indoors);
     this.smoke.update(dt, this.traffic.cars);
-    this.heist.update(dt, this.indoors, p, this.combat, this.view); this.interiors.update(dt, [p, ...this.traffic.people]); this.courier.update(dt, p, this.car);
+    this.heist.update(dt, this.indoors, p, this.combat, this.view); this.cashpoints.update(dt, p); this.interiors.update(dt, [p, ...this.traffic.people]); this.courier.update(dt, p, this.car);
     this.birds.update(dt, p.x, p.z, this.threats());
     if (this.car && this.car.impact > 1.5) this.sound.crash(this.car.impact);
     if ((this.jolt -= dt) <= 0 && before && this.car === before.c) this.wham(before.c, before.x, before.z);
@@ -464,7 +469,7 @@ export class Game {
     s.traffic(this.traffic.drivers.filter((d) => !d.car.spec.pedal && near(d.car) < 45).sort((a, b) => near(a.car) - near(b.car)).slice(0, 3).map(({ car }) => ({ kind: car.kind, share: Math.abs(car.vf) / car.spec.top, gas: car.vf > 1 ? 0.35 : 0, x: car.x, z: car.z })), dt);
     s.siren(this.police.sirens().sort((a, b) => near(a) - near(b)).slice(0, 2));
     const loud = this.traffic.cars.filter((v) => v.alarm > 0).sort((a, b) => near(a) - near(b));
-    s.alarm([this.heist.bell ?? loud.find((v) => !(v.paint % 2)), loud.find((v) => v.paint % 2)]);
+    s.alarm([this.heist.bell ?? this.cashpoints.bell ?? loud.find((v) => !(v.paint % 2)), loud.find((v) => v.paint % 2)]);
     s.chase(!p.out && this.police.stars > 0, this.police.searching, dt);
     s.setHorn(c && !c.spec.pedal && !p.dead && this.input.held("KeyH") ? c.kind : null);
     if (this.input.tapped("KeyH") && c?.spec.pedal) s.bell();
@@ -480,7 +485,7 @@ export class Game {
     if (locks.job) return ["", { ganzua: "Abriendo", puente: "Haciendo el puente", maletero: "Forzando el maletero" }[locks.job.kind]];
     if (locks.note) return ["", locks.note];
     const { heist, courier } = this;
-    if (heist.scene) return ["", heist.done ? "Recoge el dinero y lárgate" : "Atracando"];
+    if (heist.scene) return ["", heist.done ? "Recoge el dinero y lárgate" : heist.fear > 0 || !heist.scene.atms ? "Atracando" : "Apunta a la ventanilla o revienta otro cajero"];
     if (!this.car && courier.client(p)) return ["E", "Entregar el pedido"];
     if (courier.note) return ["", courier.note];
     if (this.car) return null;
@@ -488,7 +493,8 @@ export class Game {
     if (shut) { const s = Math.ceil(heist.closed.get(shut.id) ?? 0); return ["", `${shut.name}, cerrado por robo: abre en ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`]; }
     if (this.dealers.near(p.x, p.z)) return ["E", "Comprar"];
     if (this.interiors.serving(p.x, p.z)) return this.police.stars ? ["", "Con la policía detrás no te atienden"] : ["E", this.indoors?.id === "mercao" ? "Comprar" : "Pedir"];
-    if (this.indoors) return this.combat.gun && !this.interiors.isClosed(this.indoors) ? ["Clic der.", "Apunta al dependiente para atracar"] : null;
+    if (this.indoors) return this.combat.gun && !this.interiors.isClosed(this.indoors) ? ["Clic der.", this.indoors.atms ? "Apunta a la ventanilla, o dispara a los cajeros" : "Apunta al dependiente para atracar"] : null;
+    if (this.combat.fires && this.cashpoints.facing(p.x, p.z)) return ["Clic izq.", "Reventar el cajero a tiros"];
     if (this.loot.mark) return ["E", "Robar"];
     if (locks.trunk) return ["E", "Forzar el maletero"];
     const v = this.reachable();
@@ -498,7 +504,7 @@ export class Game {
   get pins(): Pin[] {
     const w = this.where, away = (d: { x: number; z: number }) => Math.hypot(d.x - w.x, d.z - w.z), near = [...this.dealers.list].sort((a, b) => away(a) - away(b))[0];
     const { job, left } = this.courier, round: Pin[] = !job ? [] : [...job.stops.filter((s) => !s.done).map((s): Pin => ({ x: s.x, z: s.z, icon: "i-caja", far: s === this.courier.goal })), ...(left && job.ridden ? [] : [{ x: job.bay.x, z: job.bay.z, icon: "i-moto" as const, far: true }])];
-    return [...this.dealers.list.map((d): Pin => ({ x: d.x, z: d.z, icon: "i-caravana", far: d === near })), ...VENUES.map((v): Pin => ({ ...toWorld(v, v.size[0] / 2, v.size[1] / 2), off: this.interiors.isClosed(v), icon: ({ pepepizza: "i-pizza", pacoburger: "i-burger", mercao: "i-mercao" } as const)[v.id] })), ...this.traffic.cars.filter((c) => c.kind === "blindado" && !c.open && !c.player).map((c): Pin => ({ x: c.x, z: c.z, icon: "i-blindado" })), ...round];
+    return [...this.dealers.list.map((d): Pin => ({ x: d.x, z: d.z, icon: "i-caravana", far: d === near })), ...VENUES.map((v): Pin => ({ ...toWorld(v, v.size[0] / 2, v.size[1] / 2), off: this.interiors.isClosed(v), icon: ({ pepepizza: "i-pizza", pacoburger: "i-burger", mercao: "i-mercao", beibi: "i-banco" } as const)[v.id] })), ...this.traffic.cars.filter((c) => c.kind === "blindado" && !c.open && !c.player).map((c): Pin => ({ x: c.x, z: c.z, icon: "i-blindado" })), ...round];
   }
 
   private hud(dt: number) {

@@ -49,9 +49,11 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 | `world/dealers.ts`, `ui/shop.ts` | Autocaravanas; tienda común a las armas y la comida |
 | `world/venues.ts`, `world/interiors.ts`, `world/prints.ts` | Locales con interior: sitio y medidas, montaje de la sala, y suelos, carteles y logotipos dibujados en una textura |
 | `world/mercao.ts` | Sala, fachada y carteles del supermercado |
+| `world/beibi.ts` | Sala, fachada y carteles del banco |
 | `world/route.ts`, `ui/gps.ts` | Cálculo de rutas por el callejero; destino, avisos y trazo |
 | `actors/meal.ts` | Comidas, sus efectos y el gesto de comer |
 | `actors/heist.ts` | Atracos: encañonar, botín, alarma y tiempo de cierre de cada local |
+| `actors/cashpoints.ts` | Cajeros automáticos: aguante, pantalla rota, dinero, alarma y arreglo |
 | `actors/courier.ts` | Reparto: elección de clientes, uniforme, moto, entregas y paga |
 | `actors/fleet.ts` | Dibujo de vehículos: detalle, cristales, lejanos y ruedas |
 | `game.ts`, `main.ts` | Bucle, cámara y HUD; arranque y menús |

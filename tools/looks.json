@@ -16,7 +16,7 @@
  {"look": "blanco", "floors": 8, "at": [[-383,-858]]},
  {"look": "ladrillo_oscuro", "floors": 8, "at": [[-142,-1013]]},
  {"look": "bicolor", "floors": 5, "at": [[75,-49]]},
- {"look": "crema", "floors": 5, "at": [[-30,-99]]},
+ {"look": "crema_rejas", "floors": 5, "at": [[-30,-99]]},
  {"look": "espana", "at": [[-193,-107]]},
  {"look": "cinequinto", "at": [[-353,-145],[-448,-30],[-369,-20],[-461,55],[-379,65]]},
  {"look": "blanco_bajo", "floors": 4, "at": [[-289,166]]},

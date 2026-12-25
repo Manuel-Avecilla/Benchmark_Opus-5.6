@@ -226,10 +226,10 @@ function split(batch: Batch, i: number, a: number[], b: number[], ground: boolea
   const f = ground ? frontOn(a[0], a[1], b[0], b[1]) : null;
   if (!f) return [[i, a[0], a[1], b[0], b[1], -Infinity]];
   const { v, k, starts } = f, [dx, dz] = axis(v, k), at = (s: number) => [v.corner[0] + dx * s, v.corner[1] + dz * s], end = at(v.size[k]);
-  batch.paint(srgb(v.brick), v.plain ? Tex.Plain : Tex.BrickWall);
+  batch.paint(srgb(v.brick), v.stone ? Tex.Granite : v.plain ? Tex.Plain : Tex.BrickWall);
   const brick = (s: number, e: number, y0: number, y1: number) => { const [p, q] = starts ? [at(s), at(e)] : [at(e), at(s)]; batch.wall(p[0], p[1], q[0], q[1], v.level + y0, v.level + y1, (e - s) / 3, (y1 - y0) / 3); };
   for (const [s, e] of v.fronts[k].piers) brick(s, e, -1.2, v.sign[1]);
-  for (const [s, e] of panes(v, k)) brick(s, e, -1.2, 0.32);
+  for (const [s, e] of panes(v, k)) brick(s, e, -1.2, (v.sill ?? 0.34) - 0.02);
   brick(0, v.size[k], v.sign[1], v.top);
   const hole = v.level + v.top;
   return starts ? [[i, a[0], a[1], end[0], end[1], hole], [i, end[0], end[1], b[0], b[1], -Infinity]] : [[i, a[0], a[1], end[0], end[1], -Infinity], [i, end[0], end[1], b[0], b[1], hole]];
@@ -267,7 +267,7 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
       batch.low = hole;
       if (!party && b.b === undefined && hole === -Infinity) walls.add(ax, az, bx, bz);
       if (look && !party && len >= 2.2) {
-        lookFacade(batch, look, look.court && b.p?.[e] === 2 ? srgb(look.court) : wallColor, b, own1, [ax, az, bx, bz, len], y0, upperBase, eave, floors);
+        lookFacade(batch, look, look.court && b.p?.[e] === 2 ? srgb(look.court) : wallColor, b, own1, [ax, az, bx, bz, len], y0, upperBase, eave, floors, [[ax, az, 0, ring.length - 1], [bx, bz, 1, 1]].map(([x, z, k, d]) => ring[(i + k) % ring.length][0] === x && ring[(i + k) % ring.length][1] === z && b.p?.[first + (i + d) % ring.length] !== 1));
       } else if (party || len < 2.2 || b.k === Kind.Annex) {
         batch.paint(wallColor, Tex.Plain).wall(ax, az, bx, bz, party ? Math.max(y0, b.t - 5) : y0, b.t, len / 3, (b.t - y0) / 3);
       } else if (b.k === Kind.Hall) {
@@ -338,7 +338,7 @@ function rooftop(batch: Batch, b: Building, ring: number[][], y: number, wall: T
 }
 
 /** Fachada según la promoción: paños de ventanas, terrazas en columna, testeros ciegos y planta baja. */
-function lookFacade(batch: Batch, look: Look, wall: THREE.Color, b: Building, rnd: () => number, [ax, az, bx, bz, len]: number[], y0: number, y1: number, y2: number, floors: number) {
+function lookFacade(batch: Batch, look: Look, wall: THREE.Color, b: Building, rnd: () => number, [ax, az, bx, bz, len]: number[], y0: number, y1: number, y2: number, floors: number, /** Si dobla la esquina en cada extremo, o sigue en el portal de al lado. */ turns: boolean[]) {
   const tx = (bx - ax) / len, tz = (bz - az) / len, nx = -tz, nz = tx, rows = b.b === undefined ? floors - 1 : Math.max(1, Math.round((y2 - y0) / FLOOR));
   const n = Math.max(1, Math.round(len / look.step)), w = len / n, base = b.b === undefined ? y1 : y0;
   const strip = (i: number, j: number, lo: number, hi: number, u: number, v: number) => batch.wall(ax + tx * w * i, az + tz * w * i, ax + tx * w * j, az + tz * w * j, lo, hi, u, v);
@@ -359,7 +359,7 @@ function lookFacade(batch: Batch, look: Look, wall: THREE.Color, b: Building, rn
     else { batch.paint(color, look.ground); strip(0, n, y0, y1, n, 1); }
   }
   if (rows < 1) return;
-  const every = look.every ?? 0, isBay = (j: number) => every > 0 && n > 1 && j % every === Math.min(1, every - 1);
+  const every = look.every ?? 0, isBay = (j: number) => look.corners ? (j === 0 && turns[0]) || (j === n - 1 && turns[1]) : every > 0 && n > 1 && j % every === Math.min(1, every - 1);
   for (let j = 0; j < n;) {
     if (isBay(j)) {
       const color = look.bayWall ? srgb(look.bayWall) : wall, D = look.out ?? 0;

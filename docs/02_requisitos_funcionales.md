@@ -28,6 +28,7 @@ Prioridad: **I** imprescindible; **R** recortable si peligra el mapa o el rendim
 | RF-10m | GPS: destino marcado en el mapa, ruta por calles y avisos de maniobra | I |
 | RF-10n | Atracar los locales encañonando a quien atiende; el local cierra un rato | I |
 | RF-10o | Trabajo de repartidor para PepePizza y PacoBurger: uniforme, moto, entregas en el mapa y paga al devolverla | I |
+| RF-10p | Banco con interior: robar la ventanilla y reventar a tiros los cajeros automáticos, dentro y en la calle | I |
 | RF-11 | Menú inicial con un único comienzo: la entrada de Montequinto, junto al cartel (antes, tres o cuatro puntos) | I |
 | RF-11b | Intro de carga: negro, música y láminas en movimiento, sin fin hasta que carga el juego y con un mínimo de 30 s | I |
 | RF-12 | Pausa con mapa grande y nombres de calles | I |
