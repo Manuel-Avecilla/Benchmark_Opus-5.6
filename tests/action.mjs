@@ -97,6 +97,25 @@ const result = await page.evaluate(async () => {
   g.loot.money = 1000; press("Enter"); shop.bought = g.combat.owned[W.indexOf("bate")] && g.loot.money === 920; press("Enter"); shop.once = g.loot.money === 920; shop.still = g.traffic.timer === wait;
   while (g.shop.root.querySelector(".on use").getAttribute("href") !== "#w-granada") press("KeyS"); press("Enter"); press("Enter"); shop.units = g.combat.mags[W.indexOf("granada")]; press("KeyE"); shop.shut = !g.shop.open; g.running = false;
   g.begin({ x: -193, z: 18 }); shop.kept = g.combat.owned[W.indexOf("bate")] && g.loot.money === 620;
+  // locales con interior: se entra andando, se pide, la comida sube los topes un rato y con la policía detrás no atienden
+  g.police.active = true; const V = g.interiors.rooms.map((r) => r.v), on = (v, x, z) => { const M = g.interiors.rooms[V.indexOf(v)].group.matrix.elements; return { x: M[0] * x + M[8] * z + M[12], z: M[2] * x + M[10] * z + M[14] }; };
+  const walk = (v, ...to) => { for (const q of to) { const t = on(v, ...q); for (let i = 0; i < 80; i++) { const dx = t.x - g.player.x, dz = t.z - g.player.z; if (Math.hypot(dx, dz) < 0.3) break; g.yaw = Math.atan2(-dx, -dz); g.input.down.add("KeyW"); g.simulate(0.1); } g.input.down.clear(); } };
+  const doors = { pepepizza: [[-4, 3.8], [1.2, 3.8]], pacoburger: [[6.5, -4], [6.5, 1.2]] };
+  out.venues = V.map((v) => {
+    const [outside, enter] = doors[v.id], s = on(v, ...outside), r = { id: v.id };
+    g.begin({ ...s, a: 0 }); g.running = false; g.traffic.people.length = g.traffic.cars.length = 0; walk(v, enter); r.in = g.indoors?.id; walk(v, v.id === "pepepizza" ? [6, 3.8] : [6.6, 6], v.order); r.floor = Math.abs(g.player.y - v.level) < 0.02;
+    g.combat.owned.fill(true); g.combat.index = W.indexOf("pistola"); g.combat.mags[g.combat.index] = 9; g.input.down.add("Mouse0"); g.simulate(0.5); g.input.down.clear(); r.quiet = g.combat.mags[g.combat.index] === 9; g.combat.index = 0;
+    g.police.heat = 0; g.running = true; g.loot.money = 5; g.player.hp = 40; press("KeyE"); press("Enter"); r.poor = g.player.hp < 45 && g.shop.open; g.loot.money = 20; press("Enter"); r.paid = 20 - g.loot.money; r.max = g.player.maxHp; r.hp = g.player.hp; r.stamina = g.player.stamina; r.eating = g.meal.eating && !g.shop.open; r.hud = !document.getElementById("fed").hidden;
+    press("KeyE"); press("KeyS"); press("Enter"); r.drink = g.player.maxStamina; g.running = false; g.player.fed.hpFor = g.player.fed.staminaFor = 0.1; g.simulate(8); r.after = [g.player.hp, g.player.stamina, g.player.maxHp];
+    // la barra y los muebles paran el paso
+    walk(v, v.clerk); r.barred = Math.hypot(g.player.x - on(v, ...v.clerk).x, g.player.z - on(v, ...v.clerk).z) > 1.2;
+    walk(v, v.order); g.police.heat = 28; g.running = true; press("KeyE"); r.refused = !g.shop.open; g.running = false;
+    // un agente que lo ha visto entrar, entra detrás
+    walk(v, v.id === "pepepizza" ? [6, 3.8] : [6.6, 6]); g.police.send = () => {}; g.foes.onArrest = () => { r.caught = true; }; const cop = g.traffic.spawn({ ...s, y: terrain.height(s.x, s.z), a: 0, e: near.e, dir: 1, side: 1, s: near.s, look: window.copLook(5), v: 0 }); cop.foe = g.foes.make(true, "porra"); g.player.safe = 1e9;
+    for (let i = 0; i < 24 && !r.near; i++) { g.police.heat = 28; g.simulate(0.5); r.near = Math.hypot(cop.x - g.player.x, cop.z - g.player.z) < 1.8; }
+    delete g.police.send; g.player.safe = 0; g.foes.onArrest = (by) => g.taken(by); g.police.reset(); g.traffic.people.length = 0; g.running = true; tick(1 / 60); g.running = false; g.sound.chase(false, false, 9); walk(v, enter, outside); r.out = g.indoors === null; return r;
+  });
+  out.brands = g.world.info.signs.filter((s) => /telepizza|burger king/i.test(s.n)).length; g.combat.disarm(); g.loot.money = 0; g.police.active = false;
   // dinero: robar por la espalda, no de frente ni corriendo, y lo que sueltan los muertos
   const alone = () => { start(-410, 190); g.traffic.populate = () => {}; g.traffic.people.length = g.traffic.cars.length = g.traffic.drivers.length = 0; g.player.place(-410, 190, 0, g.world); g.loot.money = 0; };
   const rob = (a) => { alone(); const p = body(window.randomLook(3), -1.2, a); g.input.down.add("KeyE"); g.simulate(1.3); g.input.down.clear(); return { p, got: g.loot.money }; };
@@ -161,6 +180,9 @@ const checks = {
   "cada motor, su sonido": new Set(result.engines.map((e) => e.mark)).size >= 12 && result.engines.every((e) => e.peak > 0.03 && e.peak < 0.7),
   "cada arma, su sonido": result.shots.every((a, i) => result.shots.every((b, j) => j <= i || Math.abs(a.low - b.low) > 0.05 || Math.abs(a.late - b.late) > 5 || Math.abs(a.peak - b.peak) > 0.15)) && result.shots.every((e) => e.peak > 0.2 && e.peak < 1.1), "chirrido al derrapar": result.skid[0] !== result.skid[1],
   "empieza sin armas ni dinero": result.shop.empty, "autocaravanas en descampados con acceso": result.shop.sites >= 5 && result.shop.ground && result.shop.reach,
+  "se entra en PepePizza y PacoBurger": result.venues.every((v) => v.in === v.id && v.floor && v.barred && v.out), "dentro no se disparan armas": result.venues.every((v) => v.quiet),
+  "la comida cuesta y sube salud y estamina": result.venues.every((v) => v.poor && v.eating && v.hud && v.drink === 150) && result.venues[0].paid === 9 && result.venues[0].max === 150 && result.venues[0].hp === 150 && result.venues[1].paid === 7 && result.venues[1].max === 130 && result.venues[1].stamina >= 130, "el efecto se pasa": result.venues.every((v) => v.after.every((n) => n === 100)),
+  "no atienden con la policía detrás, y los agentes entran": result.venues.every((v) => v.refused && v.near), "sin marcas originales en los locales": result.brands === 0,
   "comprar armas": result.shop.open && result.shop.poor && result.shop.bought && result.shop.once && result.shop.still && result.shop.units === 2 && result.shop.shut && result.shop.kept,
   "robar por la espalda": result.lift.back >= 15 && result.lift.front === 0 && result.lift.twice === 0, "los muertos sueltan dinero": result.wads > 0 && result.cash >= 15,
   "blindado: solo cede por detrás": !result.van.front.open && !result.van.shot.open && result.van.rear.open && result.van.rear.wads > 5 && result.van.rear.sum >= 2400 && result.van.rear.guards === 2, "circulan blindados": result.van.seen < 240,

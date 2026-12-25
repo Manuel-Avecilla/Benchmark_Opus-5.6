@@ -1,3 +1,5 @@
+import { venueAt } from "./venues";
+
 /** Lectura de los ficheros generados por tools/build.py. Posiciones en metros locales: x = este, z = sur. */
 export interface Edge { a: number; b: number; p: number[]; w: number; o: number; c: string; n: string; l: number; u: number }
 export interface Building {
@@ -68,6 +70,9 @@ export const enum Surface { Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water,
 export class Terrain {
   constructor(private h: Uint16Array, readonly classes: Uint8Array, readonly info: WorldInfo) {}
 
+  /** Locales con interior: su suelo es llano y va por encima del terreno. */
+  private indoors(x: number, z: number) { return venueAt(x, z)?.level; }
+
   private get nx() { return this.info.size[0] / this.info.cell + 1; }
 
   bare(x: number, z: number) {
@@ -103,6 +108,7 @@ export class Terrain {
   /** Tipo de suelo; `y` es la altura de quien pregunta, para distinguir puente y paso inferior. */
   surface(x: number, z: number, y = -Infinity): Surface {
     if (y > -Infinity && this.deck(x, z, y + 1.2) > -Infinity) return Surface.Asphalt;
+    if (this.indoors(x, z) !== undefined) return Surface.Yard;
     const c = Math.floor(x - this.info.west), r = Math.floor(z - this.info.north);
     if (c < 0 || r < 0 || c >= this.info.size[0] || r >= this.info.size[1]) return Surface.Base;
     return this.classes[r * this.info.size[0] + c];
@@ -110,7 +116,8 @@ export class Terrain {
 
   height(x: number, z: number, y = -Infinity) {
     if (y > -Infinity) { const d = this.deck(x, z, y + 1.2); if (d > -Infinity) return d; }
-    const s = this.surface(x, z);
+    const s = this.surface(x, z), floor = this.indoors(x, z);
+    if (floor !== undefined) return floor;
     return this.bare(x, z) + (s === Surface.Asphalt || s === Surface.Rail ? 0 : RAISE);
   }
 }

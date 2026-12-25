@@ -1,0 +1,56 @@
+/** Un frente a la calle, en metros desde la esquina: pilares de obra, puertas y, entre medias, escaparate. */
+export interface Front { piers: [number, number][]; doors: [number, number][] }
+export type VenueId = "pepepizza" | "pacoburger";
+/**
+ * Local de esquina en el que se entra andando. Va en ejes propios: x sigue una fachada, z la otra y ambos crecen hacia
+ * dentro desde la esquina. Las dos esquinas y su sitio son los de la huella real; el reparto del interior, a ojo.
+ */
+export interface Venue {
+  id: VenueId; name: string;
+  corner: [number, number]; /** Extremo de la fachada de cada eje. */ along: [[number, number], [number, number]];
+  size: [number, number]; /** Suelo del local, techo y rótulo (alto sobre el suelo), y hasta dónde llega el hueco en el edificio. */ level: number; ceiling: number; sign: [number, number]; top: number;
+  brick: string; fronts: [Front, Front];
+  /** Donde se pide y quién atiende. */ order: [number, number]; clerk: [number, number]; /** Frente de la barra: eje y distancia. La cámara no pasa de ahí. */ bar: [0 | 1, number];
+}
+
+export const VENUES: Venue[] = [
+  { id: "pepepizza", name: "PepePizza", corner: [72.5, 15.3], along: [[15.1, -11.9], [80.7, -2.7]], size: [14, 8], level: 42.98, ceiling: 2.95, sign: [2.6, 3.3], top: 4.95, brick: "#c4794f",
+    fronts: [{ piers: [[0, 1.2], [4.2, 5.3], [8.5, 9.9], [12.2, 14]], doors: [] }, { piers: [[0, 1.5], [6.2, 8]], doors: [[2.9, 4.7]] }], order: [9.75, 4.2], clerk: [11.5, 4.2], bar: [0, 10.2] },
+  { id: "pacoburger", name: "PacoBurger", corner: [-292.8, -370.5], along: [[-297.8, -336.7], [-318.3, -374.1]], size: [11.4, 17.4], level: 33.17, ceiling: 3.05, sign: [2.85, 3.62], top: 3.64, brick: "#c98a5e",
+    fronts: [{ piers: [], doors: [[5.6, 7.4]] }, { piers: [], doors: [[6.5, 8.3]] }], order: [6.6, 12.45], clerk: [6.6, 14.2], bar: [1, 12.9] },
+];
+
+/** Dirección de un eje en el mundo. */
+export function axis(v: Venue, k: 0 | 1): [number, number] {
+  const dx = v.along[k][0] - v.corner[0], dz = v.along[k][1] - v.corner[1], l = Math.hypot(dx, dz);
+  return [dx / l, dz / l];
+}
+export function toWorld(v: Venue, x: number, z: number) {
+  const [ux, uz] = axis(v, 0), [wx, wz] = axis(v, 1);
+  return { x: v.corner[0] + ux * x + wx * z, z: v.corner[1] + uz * x + wz * z };
+}
+export function toLocal(v: Venue, x: number, z: number): [number, number] {
+  const [ux, uz] = axis(v, 0), [wx, wz] = axis(v, 1), dx = x - v.corner[0], dz = z - v.corner[1], det = ux * wz - wx * uz;
+  return [(dx * wz - wx * dz) / det, (ux * dz - dx * uz) / det];
+}
+export function venueAt(x: number, z: number) {
+  return VENUES.find((v) => { if (Math.abs(x - v.corner[0]) + Math.abs(z - v.corner[1]) > 32) return false; const [a, b] = toLocal(v, x, z); return a > 0 && b > 0 && a < v.size[0] && b < v.size[1]; }) ?? null;
+}
+
+/** Tramos de escaparate de un frente: lo que no es pilar ni puerta. */
+export function panes(v: Venue, k: 0 | 1) {
+  const taken = [...v.fronts[k].piers, ...v.fronts[k].doors].sort((a, b) => a[0] - b[0]), out: [number, number][] = [];
+  let s = 0;
+  for (const [a, b] of [...taken, [v.size[k], v.size[k]]]) { if (a - s > 0.05) out.push([s, a]); s = b; }
+  return out;
+}
+
+/** Si la arista a-b de un edificio contiene el frente de un local: cuál, y si la arista empieza en su esquina. */
+export function frontOn(ax: number, az: number, bx: number, bz: number) {
+  const close = (p: [number, number], x: number, z: number) => Math.hypot(p[0] - x, p[1] - z) < 0.4;
+  for (const v of VENUES) for (const k of [0, 1] as const) {
+    if (close(v.corner, ax, az) && close(v.along[k], bx, bz)) return { v, k, starts: true };
+    if (close(v.corner, bx, bz) && close(v.along[k], ax, az)) return { v, k, starts: false };
+  }
+  return null;
+}

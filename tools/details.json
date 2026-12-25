@@ -84,6 +84,8 @@
 "walls": [
  {"_": "murales de autoría propia sobre la pantalla: solo se imita que hay murales", "a": [366,-284.5], "b": [383,-268]}, {"a": [383,-268], "b": [397,-252]}, {"a": [397,-252], "b": [405,-242.5]}, {"a": [441,-209], "b": [449,-196]}, {"a": [449,-196], "b": [461,-175.5]}, {"a": [461,-175.5], "b": [474,-160]}
 ],
+"_signs_out": "locales con interior propio y nombre parodiado (src/world/venues.ts), y un duplicado que caía encima",
+"signs_out": ["Telepizza", "Telepizza Montequinto", "Burger King", "Aromas Perfumerías - Montequinto"],
 "signs": {"Clínica Dental RM": [-409.5,-828], "Bodega Luciana": [-416,-826]},
 "spots": [
  {"_":"verja de la comunidad de las torres burdeos","k":"pilares","at":[[-206.8,-407.8]],"a":-0.36},
@@ -99,6 +101,7 @@
  {"k": "banco", "at": [[-128, -262], [-126.5, -236], [-146, -240]], "a": 1.4},
  {"k": "banco", "at": [[-208.5, -121], [-206.5, -130.5]], "a": 1.7}],
 "letters": [
+ {"t": "EDIFICIO METROQUINTO", "a": [-294.26,-370.86], "b": [-306.14,-372.54], "y": 7.5, "h": 0.95, "c": "#b9b8b4"},
  {"t":"PARROQUIA","a":[-111.1,-333.5],"b":[-114.4,-333.85],"y":6.2,"h":0.7,"c":"#8a5a20"},
  {"t":"MERCADO MUNICIPAL DE ABASTOS","a":[-80.4,-213.0],"b":[-69.1,-222.1],"y":5.75,"h":0.8,"c":"#3a2a22"},
  {"t": "CENTRO SOCIAL Y CULTURAL", "a": [47.9,69.3], "b": [53.9,56.1], "y": 3.9, "h": 0.8, "c": "#6d6250"},

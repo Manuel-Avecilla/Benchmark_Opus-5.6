@@ -1,0 +1,46 @@
+import * as THREE from "three";
+import { finished } from "./fleet";
+import type { Hold } from "./humans";
+import { Shape } from "./shape";
+
+export type FoodId = "pizza" | "hamburguesa" | "refresco";
+/** Lo que hace una comida: repone, y durante un tiempo sube el tope de salud y de estamina. */
+export interface Food { id: FoodId; name: string; price: number; heal: number; hp: number; stamina: number; seconds: number }
+export const FOODS: Record<FoodId, Food> = {
+  pizza: { id: "pizza", name: "Pizza", price: 9, heal: 100, hp: 50, stamina: 50, seconds: 180 },
+  hamburguesa: { id: "hamburguesa", name: "Hamburguesa", price: 7, heal: 60, hp: 30, stamina: 30, seconds: 120 },
+  refresco: { id: "refresco", name: "Refresco", price: 2, heal: 10, hp: 0, stamina: 50, seconds: 60 },
+};
+const LAST = 2.6;
+
+/** Lo que el jugador se está comiendo: lo lleva en la mano y se lo acerca a la boca. */
+export class Meal {
+  readonly group = new THREE.Group();
+  private models: Record<FoodId, THREE.Mesh>;
+  private what: FoodId | null = null; private left = 0;
+  onBite: (drink: boolean) => void = () => {};
+
+  constructor() {
+    const make = (draw: (s: Shape) => void) => { const s = new Shape(); draw(s); const m = new THREE.Mesh(s.build(), finished(false)); m.visible = false; m.castShadow = true; this.group.add(m); return m; };
+    this.models = {
+      pizza: make((s) => { s.grid([[[-0.075, 0.02, 0.05], [0, 0.02, -0.15]], [[0.075, 0.02, 0.05], [0, 0.02, -0.15]]], [0xeab94a, 0, 0], [0, 0, 0]); s.grid([[[-0.075, 0.008, 0.05], [0, 0.008, -0.15]], [[0.075, 0.008, 0.05], [0, 0.008, -0.15]]], [0xc98a3c, 0, 0], [0, 1, 0]); s.tube([-0.08, 0.018, 0.055], [0.08, 0.018, 0.055], 0.016, [0xb9712c, 0, 0], 6); for (const [x, z] of [[-0.025, 0.01], [0.03, 0], [0, -0.06]]) s.tube([x, 0.02, z], [x, 0.025, z], 0.017, [0xb33222, 0, 0], 8); }),
+      hamburguesa: make((s) => { s.blob(0.062, 0.042, 0.062, 0, 0.045, 0, [0xd98a35, 0, 0.2]); s.tube([0, 0.03, 0], [0, 0.044, 0], 0.066, [0x5f9c3a, 0, 0], 10); s.tube([0, 0.008, 0], [0, 0.032, 0], 0.06, [0x5b2f1c, 0, 0], 10); s.tube([0, -0.018, 0], [0, 0.01, 0], 0.058, [0xcf8030, 0, 0], 10); }),
+      refresco: make((s) => { s.tube([0, -0.07, 0], [0, 0.07, 0], 0.033, [0xf3efe6, 0, 0.2], 12, 0.043); s.tube([0, -0.03, 0], [0, 0.03, 0], 0.039, [0xd2362a, 0, 0.2], 12, 0.042); s.tube([0, 0.07, 0], [0, 0.082, 0], 0.046, [0xffffff, 0, 0.2], 12); s.tube([0, 0.08, 0], [0.015, 0.17, -0.02], 0.005, [0xd2362a, 0, 0], 5); }),
+    };
+  }
+
+  start(what: FoodId) { this.what = what; this.left = LAST; }
+  stop() { this.what = null; this.left = 0; }
+  get eating() { return this.what !== null; }
+  update(dt: number) {
+    if (!this.what) return;
+    const before = Math.ceil(this.left / 0.85);
+    if ((this.left -= dt) <= 0) { this.what = null; return; }
+    if (Math.ceil(this.left / 0.85) !== before) this.onBite(this.what === "refresco");
+  }
+  /** Postura de quien come: la mano, a la boca. */
+  readonly hold: Hold = { grip: "phone", aim: 0, pitch: 0, kick: 0, swing: 0, reload: 0 };
+  draw(hand: THREE.Vector3, heading: number, shown: boolean) {
+    for (const [id, m] of Object.entries(this.models)) { m.visible = shown && id === this.what; if (m.visible) { m.position.copy(hand); m.position.y += 0.05; m.rotation.y = heading + Math.PI; } }
+  }
+}

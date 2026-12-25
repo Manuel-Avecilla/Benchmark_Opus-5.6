@@ -54,7 +54,7 @@
 | Violencia | Solo gamberrismo: robar coches, chocar, peatones que se apartan o caen. Sin armas ni sangre |
 | Policía | No en esta versión (cambiado después: D-078) |
 | Daños | Visuales en coches; el jugador no muere (cambiado después: D-079) |
-| Interiores | Ninguno |
+| Interiores | Ninguno (después se pidieron dos: D-096) |
 | Protagonista | Uno fijo y original |
 | Guardado | Nada: cada partida empieza de cero, ajustes incluidos |
 

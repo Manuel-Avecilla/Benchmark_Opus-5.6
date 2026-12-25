@@ -30,6 +30,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 .4em; border-radius: 3
 .bar { display: flex; align-items: center; gap: 10px; }
 .bar .icon { font-size: 22px; }
 .bar .gauge { height: 14px; }
+.bar .gauge { transition: width .4s; }
 .bar .gauge i { transform-origin: left; }
 #health .icon { color: #e2452c; }
 #health i { background: #e2452c; }
@@ -47,6 +48,10 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 .4em; border-radius: 3
 #shop b { font-weight: 400; }
 #shop ul { margin: 0; padding: 0; list-style: none; }
 #shop li { display: grid; grid-template-columns: 76px 1fr auto; align-items: center; gap: 14px; padding: 2px 20px; font-size: 20px; }
+#shop li small { display: block; font-size: 16px; line-height: 1.1; opacity: .8; }
+#shop li small:empty { display: none; }
+#fed { display: flex; align-items: center; gap: 8px; font-size: 20px; text-shadow: var(--outline); }
+#fed svg { width: 40px; height: 20px; fill: var(--sun); stroke: #000; stroke-width: 2; paint-order: stroke fill; overflow: visible; }
 #shop li b { font-size: 18px; text-shadow: none; }
 #shop li svg { width: 68px; height: 34px; fill: currentColor; }
 #shop .dear, #shop .mine { color: rgb(255 255 255 / .5); }
@@ -137,4 +142,4 @@ button:disabled { opacity: .45; cursor: wait; }
 .track { height: 6px; margin-top: 14px; background: rgb(0 0 0 / .6); }
 #bar { height: 100%; background: var(--sun); transform: scaleX(0); transform-origin: left; transition: transform .25s linear; }
 #unmute { position: absolute; top: 24px; left: 0; right: 0; margin: 0; text-align: center; text-shadow: 0 1px 3px #000; }
-@media (prefers-reduced-motion: reduce) { #names > * { transition: none; } #stun.on, #health.low i, #shop .no { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #names > *, .bar .gauge { transition: none; } #stun.on, #health.low i, #shop .no { animation: none; } }

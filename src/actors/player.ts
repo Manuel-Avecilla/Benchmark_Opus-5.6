@@ -1,5 +1,6 @@
 import { damp, dampAngle } from "../core/math";
 import type { World } from "../world/world";
+import type { Food } from "./meal";
 import { cadence, flinch, type Look, shock } from "./humans";
 
 /** Protagonista: hombre con cazadora ocre, original del juego. */
@@ -14,6 +15,10 @@ export class Player {
   down = 0; low = 0;
   /** Salud de 0 a 100: sin golpes durante unos segundos, se recupera. `dead` cuenta los segundos desde que cae. */
   hp = 100; dead = 0; unhurt = 9;
+  /** Lo que suma la comida al tope de salud y al de estamina, y los segundos que le quedan. */
+  fed = { hp: 0, hpFor: 0, stamina: 0, staminaFor: 0, last: "pizza" as Food["id"] };
+  get maxHp() { return 100 + (this.fed.hpFor > 0 ? this.fed.hp : 0); }
+  get maxStamina() { return 100 + (this.fed.staminaFor > 0 ? this.fed.stamina : 0); }
   /** Aliento de 0 a 100: se gasta al correr, saltar o pedalear fuerte. Agotado, tiene que recuperar un poco para volver a correr. */
   stamina = 100; winded = false; private rested = 0;
   /** Segundos sin poder recibir daño, y de dónde vino el último. */
@@ -37,9 +42,23 @@ export class Player {
     this.y = world.terrain.height(this.x, this.z, y);
   }
 
-  heal() { this.hp = this.stamina = 100; this.winded = false; this.dead = this.busted = this.down = this.low = this.dizzy = this.stagger = this.numb = 0; this.unhurt = 9; this.safe = 1; }
+  /** Repone en el acto y sube los topes un rato. Lo que ya estaba tomado no se suma: vale lo mejor de cada cosa. */
+  eat(f: Food) {
+    const b = this.fed;
+    if (f.hp) { b.hp = b.hpFor > 0 ? Math.max(b.hp, f.hp) : f.hp; b.hpFor = Math.max(b.hpFor, f.seconds); }
+    if (f.stamina) { b.stamina = b.staminaFor > 0 ? Math.max(b.stamina, f.stamina) : f.stamina; b.staminaFor = Math.max(b.staminaFor, f.seconds); }
+    b.last = f.id;
+    this.hp = Math.min(this.maxHp, this.hp + f.heal + f.hp); this.stamina = this.maxStamina; this.winded = false;
+  }
+  heal() { this.fed.hpFor = this.fed.staminaFor = 0; this.hp = this.stamina = 100; this.winded = false; this.dead = this.busted = this.down = this.low = this.dizzy = this.stagger = this.numb = 0; this.unhurt = 9; this.safe = 1; }
   /** Paso del tiempo para la salud, también al volante. */
-  rest(dt: number) { this.safe -= dt; if ((this.rested += dt) > 0.7 && !this.out) { this.stamina = Math.min(100, this.stamina + 16 * dt); if (this.stamina > 30) this.winded = false; } this.unhurt += dt; this.numb -= dt; this.stagger -= dt; this.dizzy = Math.max(0, this.dizzy - dt * 0.15); if (this.busted) this.busted += dt; if (this.dead) this.dead += dt; else if (this.unhurt > 7) this.hp = Math.min(100, this.hp + 9 * dt); }
+  rest(dt: number) {
+    // con el estómago lleno se recupera antes; al pasarse el efecto, lo que sobra se va poco a poco
+    this.fed.hpFor -= dt; this.fed.staminaFor -= dt;
+    const full = this.fed.hpFor > 0, fresh = this.fed.staminaFor > 0, over = (v: number, top: number) => (v > top ? Math.max(top, v - 12 * dt) : v);
+    this.hp = over(this.hp, this.maxHp); this.stamina = over(this.stamina, this.maxStamina);
+    this.safe -= dt; if ((this.rested += dt) > 0.7 && !this.out) { this.stamina = Math.max(this.stamina, Math.min(this.maxStamina, this.stamina + (fresh ? 26 : 16) * dt)); if (this.stamina > 30) this.winded = false; } this.unhurt += dt; this.numb -= dt; this.stagger -= dt; this.dizzy = Math.max(0, this.dizzy - dt * 0.15); if (this.busted) this.busted += dt; if (this.dead) this.dead += dt; else if (this.unhurt > (full ? 4 : 7)) this.hp = Math.max(this.hp, Math.min(this.maxHp, this.hp + 9 * dt));
+  }
   /** Gasta aliento; dice si le quedaba. */
   spend(amount: number) {
     if (this.winded) return false;

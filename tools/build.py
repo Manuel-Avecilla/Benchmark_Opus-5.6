@@ -96,7 +96,7 @@ def signs(osm, places, items, playable):
     out, seen = [], []
     for name, e, n, cat, rank in sorted(found, key=lambda f: -f[4]):
         p = Point(e, n)
-        if not playable.contains(p) or any(s[0] == name.lower() or p.distance(s[1]) < 4 for s in seen):
+        if name in details.DATA["signs_out"] or not playable.contains(p) or any(s[0] == name.lower() or p.distance(s[1]) < 4 for s in seen):
             continue
         i = tree.query_nearest(p, max_distance=60 if rank == 2 else 15)
         if not len(i):

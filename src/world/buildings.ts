@@ -4,6 +4,7 @@ import { Surface, type Building, type Deck, type Terrain, type WorldInfo } from 
 import { Tex } from "./textures";
 import type { Walls } from "./collision";
 import { LOOKS, type Look } from "./looks";
+import { axis, frontOn, panes } from "./venues";
 
 const enum Kind { House, Block, Shop, School, Hall, Annex }
 const PALETTE: Record<number, string[]> = {
@@ -30,11 +31,15 @@ class Batch {
     this.pos.push(x, y, z); this.uv.push(u, v); this.layer.push(this.tex); this.tint.push(this.r, this.g, this.b);
     return this.pos.length / 3 - 1;
   }
+  /** Por debajo de esta altura no se levanta muro: es el hueco de un local. */
+  low = -Infinity;
   /** Rectángulo vertical de a a b. Con el sentido de los anillos exteriores, la cara mira hacia fuera. */
   wall(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, u: number, v: number) {
+    const v0 = y0 < this.low ? (v * (this.low - y0)) / (y1 - y0) : 0;
+    y0 = Math.max(y0, this.low);
     if (y1 <= y0) return;
-    const i = this.vertex(ax, y0, az, 0, 0);
-    this.vertex(bx, y0, bz, u, 0); this.vertex(bx, y1, bz, u, v); this.vertex(ax, y1, az, 0, v);
+    const i = this.vertex(ax, y0, az, 0, v0);
+    this.vertex(bx, y0, bz, u, v0); this.vertex(bx, y1, bz, u, v); this.vertex(ax, y1, az, 0, v);
     this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
   tri(a: number[], b: number[], c: number[], scale: number, axis: [number, number]) {
@@ -216,6 +221,20 @@ function post(batch: Batch, x: number, z: number, y0: number, y1: number, r: num
   c.forEach((p, j) => { const q = c[(j + 1) % 4]; batch.wall(p[0], p[1], q[0], q[1], y0, y1, 0.3, 1.5); walls?.add(p[0], p[1], q[0], q[1], -999, y1 - 1.2); });
 }
 
+/** Una arista de fachada: entera o, si en ella hay un local con interior, el resto y el hueco, con sus pilares y su dintel de ladrillo. */
+function split(batch: Batch, i: number, a: number[], b: number[], ground: boolean): [i: number, ax: number, az: number, bx: number, bz: number, hole: number][] {
+  const f = ground ? frontOn(a[0], a[1], b[0], b[1]) : null;
+  if (!f) return [[i, a[0], a[1], b[0], b[1], -Infinity]];
+  const { v, k, starts } = f, [dx, dz] = axis(v, k), at = (s: number) => [v.corner[0] + dx * s, v.corner[1] + dz * s], end = at(v.size[k]);
+  batch.paint(srgb(v.brick), Tex.BrickWall);
+  const brick = (s: number, e: number, y0: number, y1: number) => { const [p, q] = starts ? [at(s), at(e)] : [at(e), at(s)]; batch.wall(p[0], p[1], q[0], q[1], v.level + y0, v.level + y1, (e - s) / 3, (y1 - y0) / 3); };
+  for (const [s, e] of v.fronts[k].piers) brick(s, e, -1.2, v.sign[1]);
+  for (const [s, e] of panes(v, k)) brick(s, e, -1.2, 0.32);
+  brick(0, v.size[k], v.sign[1], v.top);
+  const hole = v.level + v.top;
+  return starts ? [[i, a[0], a[1], end[0], end[1], hole], [i, end[0], end[1], b[0], b[1], -Infinity]] : [[i, a[0], a[1], end[0], end[1], -Infinity], [i, end[0], end[1], b[0], b[1], hole]];
+}
+
 function addBuilding(batch: Batch, b: Building, walls: Walls) {
   const look = b.l ? LOOKS[b.l] : undefined;
   const rnd = random(b.s);
@@ -239,14 +258,14 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
   const pitched = ridge !== null || !!b.q, eave = b.t - (pitched ? 0.2 : parapet);
   const upperBase = b.b ? y0 : Math.max(y0 + 1, eave - (floors - 1) * FLOOR);
 
-  let e = 0;
+  let first = 0;
   for (const ring of rings) {
-    for (let i = 0; i < ring.length; i++, e++) {
-      const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length];
-      const len = Math.hypot(bx - ax, bz - az);
+    for (const [i, ax, az, bx, bz, hole] of ring.flatMap((p, i) => split(batch, i, p, ring[(i + 1) % ring.length], b.b === undefined))) {
+      const len = Math.hypot(bx - ax, bz - az), e = first + i;
       if (len < 0.05) continue;
       const party = b.p?.[e] === 1;
-      if (!party && b.b === undefined) walls.add(ax, az, bx, bz);
+      batch.low = hole;
+      if (!party && b.b === undefined && hole === -Infinity) walls.add(ax, az, bx, bz);
       if (look && !party && len >= 2.2) {
         lookFacade(batch, look, look.court && b.p?.[e] === 2 ? srgb(look.court) : wallColor, b, own1, [ax, az, bx, bz, len], y0, upperBase, eave, floors);
       } else if (party || len < 2.2 || b.k === Kind.Annex) {
@@ -265,7 +284,9 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
       }
       // cara interior del pretil
       if (!pitched) batch.paint(wallColor, Tex.Plain).wall(bx, bz, ax, az, b.t - parapet, b.t, len / 3, 0.3);
+      batch.low = -Infinity;
     }
+    first += ring.length;
   }
   if (b.x && look?.caps) {
     const c = srgb(look.caps), y = b.t - parapet, ring = [0, 1, 2, 3].map((i) => [b.x![2 * i], b.x![2 * i + 1]]);

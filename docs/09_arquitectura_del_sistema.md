@@ -46,7 +46,9 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 | `actors/locks.ts` | Cerraduras, puente, maleteros y alarmas |
 | `actors/loot.ts` | Dinero: fajos, robo por la espalda y asalto a blindados |
 | `actors/armoured.ts` | Modelo del furgón blindado, cerrado y reventado |
-| `world/dealers.ts`, `ui/shop.ts` | Autocaravanas y su tienda |
+| `world/dealers.ts`, `ui/shop.ts` | Autocaravanas; tienda común a las armas y la comida |
+| `world/venues.ts`, `world/interiors.ts`, `world/prints.ts` | Locales con interior: sitio y medidas, montaje de la sala, y suelos, carteles y logotipos dibujados en una textura |
+| `actors/meal.ts` | Comidas, sus efectos y el gesto de comer |
 | `actors/fleet.ts` | Dibujo de vehículos: detalle, cristales, lejanos y ruedas |
 | `game.ts`, `main.ts` | Bucle, cámara y HUD; arranque y menús |
 | `ui/intro.ts` | Pantalla de carga con láminas y música en bucle |

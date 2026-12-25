@@ -38,6 +38,11 @@
   <symbol id="w-electrica" viewBox="0 0 48 24"><path d="M9 5h24v7H22l-1 3h-4l-2 8H8l2.500-11H9zM35 4h3v9h-3z"/><path d="M42.500 3l-3 6h2.500l-2 5.500 5.500-7H43l2-4.500z"/></symbol>
   <symbol id="w-porra" viewBox="0 0 48 24"><path d="M4 19l2 3.500L43 6q3-2 1.500-4T40 2zM12 11l4-1.500 3 6-4 2z"/></symbol>
   <symbol id="w-ganzua" viewBox="0 0 48 24"><path d="M2 5h15a3 3 0 013 2l21 .5 3-3 2 1.800-4 4.200H20a3 3 0 01-3 2H2zM5 15h12l2 1.200h22l1.500 4-2.500 1-1-2.500H19L17 20H5z"/></symbol>
+  <symbol id="w-pizza" viewBox="0 0 48 24"><path d="M9 4.500Q24-1 39 4.500L37.500 8Q24 3.500 10.500 8zM11.500 9.800Q24 5.800 36.500 9.800L24 23.500zM20 11a1.900 1.900 0 100 3.800 1.900 1.900 0 000-3.800zm8 .3a1.900 1.900 0 100 3.800 1.900 1.900 0 000-3.800zm-4 5a1.700 1.700 0 100 3.400 1.700 1.700 0 000-3.400z" fill-rule="evenodd"/></symbol>
+  <symbol id="w-hamburguesa" viewBox="0 0 48 24"><path d="M11 10Q11 1.500 24 1.500T37 10zM9.500 11.500h29v2.300l-3.600 1.700-3.600-1.700-3.700 1.700-3.600-1.700-3.700 1.700-3.600-1.700-3.700 1.700-2.500-1.200zM11 17.200h26V19q0 3.500-4 3.500H15q-4 0-4-3.500z"/></symbol>
+  <symbol id="w-refresco" viewBox="0 0 48 24"><path d="M25.500 0l5-.500.200 1.800-3.700.4-.5 2.800H33V7H15V4.500h9.700zM16.300 8.500h15.400L30 23.500H18z"/></symbol>
+  <symbol id="i-pizza" viewBox="0 0 24 24"><path d="M2 5.500Q12 0 22 5.500L20.800 8Q12 3.500 3.200 8zM4.200 9.800Q12 6 19.800 9.800L12 23zM9.300 10.500a1.600 1.600 0 100 3.200 1.600 1.600 0 000-3.200zm5.200.6a1.600 1.600 0 100 3.200 1.600 1.600 0 000-3.200z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-burger" viewBox="0 0 24 24"><path d="M3 10Q3 3 12 3t9 7zM2 11.500h20v2.300l-2.500 1.500-2.500-1.500-2.500 1.500-2.500-1.500-2.500 1.500L7 13.800l-2.500 1.500L2 13.800zM3 17h18v1.500q0 3-3 3H6q-3 0-3-3z"/></symbol>
   <symbol id="i-cuffs" viewBox="0 0 48 24"><path d="M12 4a9 9 0 108.600 11.500h6.800A9 9 0 1036 4a9 9 0 00-8.600 6.500h-6.800A9 9 0 0012 4zm0 3.500a5.500 5.500 0 110 11 5.500 5.500 0 010-11zm24 0a5.500 5.500 0 110 11 5.500 5.500 0 010-11z" fill-rule="evenodd"/></symbol>
 </defs></svg>
 <div id="hud" hidden>
@@ -48,6 +53,7 @@
     <div id="money"><b>0 €</b><span></span></div>
     <div id="health" class="bar" role="img" aria-label="Vida"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><div class="gauge"><i></i></div></div>
     <div id="stamina" class="bar" role="img" aria-label="Estamina"><svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg><div class="gauge"><i></i></div></div>
+    <div id="fed" hidden><svg viewBox="0 0 48 24" aria-hidden="true"><use href="#w-pizza"/></svg><b></b></div>
     <div id="weapon" hidden><svg aria-hidden="true"><use href="#w-pistola"/></svg><b></b></div>
     <div id="stars" hidden><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg><svg class="icon" aria-hidden="true"><use href="#i-star"/></svg></div>
     <div id="evade" class="gauge" hidden><i></i></div>
@@ -75,7 +81,7 @@
   <dl id="controls" class="panel" hidden>
     <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Moverse y conducir</dd><dt><kbd>Ratón</kbd></dt><dd>Cámara</dd><dt><kbd>F</kbd></dt><dd>Entrar o salir</dd>
     <dt><kbd>Mayús</kbd></dt><dd>Correr o pedalear fuerte</dd><dt><kbd>Espacio</kbd></dt><dd>Saltar o freno de mano</dd><dt><kbd>H</kbd></dt><dd>Claxon o timbre</dd>
-    <dt><kbd>Clic</kbd></dt><dd>Disparar o golpear</dd><dt><kbd>Clic der.</kbd></dt><dd>Apuntar</dd><dt><kbd>Tab</kbd></dt><dd>Rueda de armas (o 1 a 0)</dd><dt><kbd>R</kbd></dt><dd>Recargar</dd><dt><kbd>E</kbd></dt><dd>Comprar, robar o forzar maleteros</dd>
+    <dt><kbd>Clic</kbd></dt><dd>Disparar o golpear</dd><dt><kbd>Clic der.</kbd></dt><dd>Apuntar</dd><dt><kbd>Tab</kbd></dt><dd>Rueda de armas (o 1 a 0)</dd><dt><kbd>R</kbd></dt><dd>Recargar</dd><dt><kbd>E</kbd></dt><dd>Comprar, pedir comida, robar o forzar maleteros</dd>
     <dt><kbd>T</kbd></dt><dd>Adelantar una hora</dd><dt><kbd>I</kbd></dt><dd>Ver los FPS</dd><dt><kbd>Esc</kbd></dt><dd>Pausa y mapa</dd>
   </dl>
   <p id="credits" class="panel" hidden>Mapa: © colaboradores de OpenStreetMap (ODbL), Overture Maps Foundation e Instituto Geográfico Nacional. Relieve y ortofoto: PNOA y MDT, CC BY 4.0 scne.es. Alturas de parte de los edificios, fachadas y farolas: aproximadas. Tipografías Bowlby One y Barlow Condensed, SIL Open Font License.</p>

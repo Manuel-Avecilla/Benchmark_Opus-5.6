@@ -8,6 +8,7 @@ Montequinto (Dos Hermanas, Sevilla) en 3D y en el navegador, con el aire de los 
 - **El barrio:** calles, edificios, parques, comercios y mobiliario en su sitio, a escala real.
 - **Diecinueve vehículos**, todos conducibles: coches, motos, autobús, camión, patrullas, bicicleta y patinete, cada uno con su motor y su claxon, y con abolladuras, fuego y explosiones.
 - **Vida en la calle:** tráfico, peatones que pasean, se sientan o sacan al perro, palomas y ciclo de día y noche. Algunos vecinos se defienden si les pegas.
+- **Comida:** entra andando en PepePizza o PacoBurger y pide en el mostrador. Pizza, hamburguesa y refresco suben tu salud y tu estamina durante un rato.
 - **Armas:** diez, en una rueda de selección. Empiezas con las manos vacías: se compran en seis autocaravanas aparcadas en descampados a las afueras.
 - **Coches cerrados:** se rompe la ventanilla y se hace el puente, con riesgo de alarma. Con la ganzúa se abren sin ruido y también se fuerzan los maleteros.
 - **Choques:** quitan vida y, a gran velocidad, el conductor sale despedido.

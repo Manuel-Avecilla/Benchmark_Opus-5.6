@@ -245,6 +245,9 @@ export class Sound {
   swing(heavy = false, at?: Place) { const { k, pan } = this.from(at, 10); this.burst((heavy ? 0.17 : 0.1) * k, heavy ? 500 : 800, heavy ? 0.22 : 0.14, { type: "bandpass", q: 1.1, to: heavy ? 1300 : 1700, attack: 0.05, pan }); }
   /** Billetes al bolsillo. */
   cash() { for (let i = 0; i < 5; i++) this.burst(0.13, 4200 + Math.random() * 1800, 0.03, { type: "bandpass", q: 1.4, delay: i * 0.035 }); this.tone(0.1, 1560, 1550, 0.22, { delay: 0.12 }); this.tone(0.1, 2090, 2080, 0.34, { delay: 0.19 }); }
+  /** Campanilla de la puerta de un local. */
+  chime() { for (const [hz, delay] of [[1318, 0], [1047, 0.18]]) this.tone(0.07, hz, hz * 0.998, 0.7, { delay }); }
+  bite(drink: boolean) { if (drink) for (let i = 0; i < 4; i++) this.burst(0.08, 700 + i * 120, 0.07, { type: "bandpass", q: 5, delay: i * 0.08 }); else for (let i = 0; i < 3; i++) this.burst(0.2, 1500 + Math.random() * 900, 0.05, { type: "bandpass", q: 2, delay: i * 0.13 }); }
   click() { this.burst(0.14, 3800, 0.025, { type: "bandpass", q: 2 }); }
   /** Portazo: el de un vehículo grande es más hueco; a las motos se les pone la pata. */
   door(kind?: string) {

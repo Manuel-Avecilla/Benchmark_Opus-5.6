@@ -1,4 +1,5 @@
 import type { Combat } from "../actors/combat";
+import type { Player } from "../actors/player";
 import type { Vehicle } from "../actors/vehicle";
 import type { Daylight } from "../world/daylight";
 
@@ -36,10 +37,15 @@ export class Hud {
     if (this.winning > 0) { write(change, (this.won > 0 ? "+" : "−") + euros(Math.abs(this.won))); change.classList.toggle("spent", this.won < 0); }
   }
   /** Barras de vida y estamina, y estrellas de búsqueda. */
-  alive(dt: number, hp: number, stamina: number, winded: boolean, stars: number, searching: boolean) {
+  alive(dt: number, { hp, stamina, winded, maxHp, maxStamina, fed }: Player, stars: number, searching: boolean) {
     this.red = Math.max(hp < 25 && hp > 0 ? 0.35 : 0, this.red - dt * 1.4);
     $("hurt").style.opacity = this.red.toFixed(2);
-    fill("health", hp / 100); fill("stamina", stamina / 100); $("health").classList.toggle("low", hp < 25); $("stamina").classList.toggle("low", winded);
+    // con la comida el tope sube y la barra se alarga
+    for (const [id, now, top] of [["health", hp, maxHp], ["stamina", stamina, maxStamina]] as const) { fill(id, Math.min(1, now / top)); ($(id).lastElementChild as HTMLElement).style.width = `${top * 1.5}px`; }
+    const left = Math.max(fed.hpFor, fed.staminaFor);
+    $("fed").hidden = left <= 0;
+    if (left > 0) { const use = $("fed").querySelector("use")!, id = `#w-${fed.last}`, s = Math.ceil(left); if (use.getAttribute("href") !== id) use.setAttribute("href", id); write($("fed").lastElementChild!, `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`); }
+    $("health").classList.toggle("low", hp < 25); $("stamina").classList.toggle("low", winded);
     $("stars").hidden = !stars; $("stars").classList.toggle("search", searching);
     [...$("stars").children].forEach((s, i) => s.classList.toggle("on", i < stars));
   }

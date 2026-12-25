@@ -23,6 +23,15 @@ Aprobado en el bloque 2 (D-013) y priorizado en el bloque 6 (D-019).
 - **Reparto:** autobuses y camiones circulan por calles anchas y no aparcan en el barrio; bicicletas y patinetes esperan en la acera.
 - **Robo:** se puede tomar cualquier vehículo. Los que circulan llevan las llaves puestas. Los coches aparcados están cerrados: sin ganzúa se rompe la ventanilla (0,6 s) y se hace el puente (2,4 s); con ella se abren sin romper nada (1,7 s) y el puente es más corto. A las motos solo se les hace el puente.
 - **Alarmas:** las llevan siete de cada diez coches. Saltan al romper la ventanilla, con un golpe, un disparo o una explosión, y a veces al forzar el maletero. Duran 22 segundos o hasta arrancar, y cuestan una estrella si las provoca el robo.
+- **Locales de comida:** PepePizza (calle Asís con Venecia) y PacoBurger (edificio Metroquinto), señalados en el radar y en el mapa. Se entra andando y se pide en el mostrador con E.
+
+| Comida | Precio | Salud al momento | Tope de salud | Tope de estamina | Duración |
+|---|---|---|---|---|---|
+| Pizza | 9 € | completa | +50 | +50 | 3 min |
+| Hamburguesa | 7 € | +90 | +30 | +30 | 2 min |
+| Refresco | 2 € | +10 | — | +50 | 1 min |
+
+  Todas rellenan la estamina, y mientras dura el efecto se recupera antes. Las barras se alargan y debajo sale el tiempo que queda. Al acabar, lo que sobra baja poco a poco. Se pierde al caer o ser detenido.
 - **Ganzúa y maleteros:** se compra una vez, por 200 €, en las autocaravanas. Detrás de un coche sin conductor, mantener E 2,2 segundos. Uno de cada tres está vacío; los demás llevan de 20 a 180 €, y uno de cada diez, entre 300 y 700.
 - **Daños:** abolladuras y humo; sin vida, el vehículo arde cinco segundos y explota. La explosión empuja, daña y puede encender a los de alrededor. Bicicletas y patinetes no explotan.
 - **Armas:** puños, bate, pistola, subfusil, escopeta, fusil, lanzacohetes, granada, pistola eléctrica (9 m, un tiro, aturde 4,5 segundos) y porra (tumba 2,4 segundos), que hay que comprar (menos los puños), con cargador y reserva ilimitada, salvo las granadas. Se eligen en la rueda (Tab, a cámara lenta), con la rueda del ratón o con 1-9 y 0. Al volante solo pistola y subfusil.
@@ -31,9 +40,9 @@ Aprobado en el bloque 2 (D-013) y priorizado en el bloque 6 (D-019).
 - **Tráfico y peatones:** pocos, creados y retirados alrededor del jugador. Los peatones se apartan, huyen o caen abatidos (atropello mortal desde unos 45 km/h), sin sangre. Todos son adultos: no hay niños.
 - **Persistencia:** ninguna.
 
-**Fuera de esta versión:** misiones, interiores. El taxi y el autobús se conducen desde diciembre de 2026, pero sin pasajeros ni carreras.
+**Fuera de esta versión:** misiones y más interiores que los dos locales de comida. El taxi y el autobús se conducen desde diciembre de 2026, pero sin pasajeros ni carreras.
 
 **Recortable si hace falta:** bicicleta o patinete, peatones y daño visual, en ese orden propuesto. Las motos no se recortan.
 
 ## Controles
-WASD mover y conducir; ratón, cámara; F entrar y salir; Mayús correr; Espacio saltar o freno de mano; clic disparar o golpear; clic derecho apuntar; Tab rueda de armas; R recargar; E comprar o robar por la espalda; H claxon; T adelantar una hora; I ver los FPS; Esc pausa y mapa.
+WASD mover y conducir; ratón, cámara; F entrar y salir; Mayús correr; Espacio saltar o freno de mano; clic disparar o golpear; clic derecho apuntar; Tab rueda de armas; R recargar; E comprar, pedir comida o robar por la espalda; H claxon; T adelantar una hora; I ver los FPS; Esc pausa y mapa.
