@@ -11,7 +11,7 @@ LINE = 0.09
 
 def missing():
     """Pistas con forma de área de OSM, para que el resto de la tubería las trate igual."""
-    return [(Polygon(details.utm(p["r"])), {"leisure": "pitch", "sport": p["sport"], "color": p.get("c"), "id": "ortofoto"}) for p in details.DATA["pitches"]]
+    return [(Polygon(details.utm(p["r"])), {"leisure": "pitch", "sport": p["sport"], "color": p.get("c"), "open": p.get("open"), "id": "ortofoto"}) for p in details.DATA["pitches"]]
 
 
 def plain(geom, tags):
@@ -124,7 +124,15 @@ def draw(osm):
 
 
 def paint(osm):
-    return [(q, (236, 236, 230), 0.135) for g in draw(osm)[0] for q in details.ribbon(shapely.segmentize(g, 8), LINE * 1.3)]
+    inner = []
+    geoms = [(g, t) for g, t in osm.areas(lambda t: t.get("leisure") == "pitch")]
+    tree = shapely.STRtree([g for g, _ in geoms])
+    for fix in details.DATA["pitch_colors"]:
+        if "inner" in fix:  # la zona de juego, de otro color que el marco
+            f = plain(*geoms[int(tree.nearest(Point(details.utm([fix["at"]])[0])))])
+            o, u, v = f[:3]
+            inner.append(([o + u * a + v * b for a, b in ((-12.6, -6.2), (12.6, -6.2), (12.6, 6.2), (-12.6, 6.2))], tuple(fix["inner"]), 0.127))
+    return inner + [(q, (236, 236, 230), 0.135) for g in draw(osm)[0] for q in details.ribbon(shapely.segmentize(g, 8), LINE * 1.3)]
 
 
 def furniture(osm, playable):

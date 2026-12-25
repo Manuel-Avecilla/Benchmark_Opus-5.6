@@ -12,6 +12,7 @@ import sites
 from config import OX, OZ
 
 FLOOR = 3.0
+PATIO = 18  # fondo a partir del cual una hilera son dos, con patios en medio
 HOUSE, BLOCK, SHOP, SCHOOL, HALL, ANNEX = range(6)  # tipologías que entiende el juego
 HOUSES = {"house", "terrace", "detached", "semidetached_house", "residential_house", "bungalow"}
 SCHOOLS = {"school", "college", "university", "kindergarten", "public", "civic", "library", "hospital", "government"}
@@ -117,6 +118,9 @@ def build(items, passages, terrain, image, playable, fixes):
             step = None if b.get("lone") or "site" in b else {HOUSE: 7.5, BLOCK: 21, SCHOOL: 24}.get(b["kind"])
             pieces, cuts = split(part, step) if step and part.area > 160 and inside else ([part], [])
             line = shapely.unary_union(cuts).buffer(0.05) if cuts else None
+            back = None
+            if cuts and b["kind"] == HOUSE:
+                pieces, back = patios(pieces, line)
             for piece in pieces:
                 # los pasajes bajo edificio dejan hueco en planta baja y edificio por encima
                 through = "site" not in b and piece.intersects(tunnel)
@@ -127,7 +131,31 @@ def build(items, passages, terrain, image, playable, fixes):
                     sections = [(piece, b["site"]["y"])]
                 for sec, base in sections:
                     out.append(record(b, sec, base, line, tunnel if through else None, terrain, image, inside))
+            for piece in back or []:
+                out.append(record({**b, "floors": 1, "h": 3.1}, piece, 0, back_line(piece), None, terrain, image, inside))
     return out
+
+
+def patios(pieces, cuts):
+    """Dos hileras espalda con espalda que la fuente da como un solo macizo: entre las casas de cada calle quedan patios y cuerpos de una planta."""
+    houses, back = [], []
+    for piece in pieces:
+        box = np.array(shapely.minimum_rotated_rectangle(piece).exterior.coords)[:4]
+        side = max(((box[i], box[(i + 1) % 4], box[(i + 3) % 4]) for i in range(4)), key=lambda s: cuts.intersection(LineString([s[0], s[1]]).buffer(0.8)).area)
+        o, u, v = side[0], side[1] - side[0], side[2] - side[0]
+        if not PATIO <= np.hypot(*u) <= 40 or np.hypot(*v) > 12 or piece.area < 0.85 * np.hypot(*u) * np.hypot(*v):
+            houses.append(piece)
+            continue
+        depth = min(0.38, 11 / np.hypot(*u))
+        strip = lambda a, b: Polygon([o + u * a - v, o + u * b - v, o + u * b + 2 * v, o + u * a + 2 * v])
+        houses += polys(piece.intersection(strip(-1, depth))) + polys(piece.intersection(strip(1 - depth, 2)))
+        back += polys(piece.intersection(strip(depth, 1 - depth)))
+    return houses, back
+
+
+def back_line(piece):
+    """Los patios no tienen fachada: todo su contorno son medianeras."""
+    return piece.exterior.buffer(0.05)
 
 
 def hipped(poly, slope=0.42, step=1.2):
@@ -172,7 +200,7 @@ def record(b, poly, base, cuts, tunnel, terrain, image, inside):
     if "style" in b:
         rec["y"] = b["style"]
     if b.get("look"):
-        rec["l"] = b["look"]
+        rec["l"] = "espana_puerta" if base and b["look"] == "espana" else b["look"]
         ring = looks.penthouse(poly) if b["kind"] == BLOCK and b["floors"] >= 4 and b["look"] != "espana" and not base else None
         if ring:
             rec["x"] = [round(float(v), 1) for e, n in ring for v in (e - OX, OZ - n)]

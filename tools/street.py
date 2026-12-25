@@ -232,7 +232,7 @@ def build(osm, classes, items, playable, pools, rails, roads, image):
     add(RAIL, [osm.line(r) for r, t in osm.ways.values() if t.get("barrier") == "fence"])
     add(FRONT, [osm.line(r) for r, t in osm.ways.values() if t.get("barrier") in ("wall", "retaining_wall")])
     ring = lambda test, off: [LineString(p.exterior.coords) for g, _ in osm.areas(test) for p in shapely.get_parts(g.buffer(off, join_style="mitre")) if p.geom_type == "Polygon"]
-    add(MESH, [k for g in ring(lambda t: t.get("leisure") == "pitch", 0.8) for k in gates(g, 60, 1.6)])
+    add(MESH, [k for g in ring(lambda t: t.get("leisure") == "pitch" and not t.get("open"), 0.8) for k in gates(g, 60, 1.6)])
     add(PLAY, [k for g in ring(lambda t: t.get("leisure") == "playground", 0.3) for k in gates(g, 25, 1.8)])
     # los recintos se recortan antes a su propia parcela, sin calle ni acera
     street = Near(asphalt, walk)

@@ -93,3 +93,7 @@
 | D-089 | Música solo en las persecuciones, a bajo volumen; sustituye al «sin música» de la entrevista | Petición del usuario, que aporta el tema | Tomada |
 | D-090 | La policía es más dura en cantidad, vista y tiempo para librarse, pero sin pasarse: un primer ajuste no dejaba escapar nunca a un conductor simulado y se rebajó | Petición del usuario («un poco más difícil»); por afinar jugando | Provisional |
 | D-091 | Las llaves solo están puestas en los vehículos que circulan; los aparcados piden romper la ventanilla o la ganzúa | Petición del usuario | Tomada |
+| D-092 | Las hileras de casas de más de 18 m de fondo se parten en dos casas y un cuerpo de una planta con patios en medio | La fuente las da como un solo macizo; la captura del usuario enseña los patios. El corte exacto es por analogía | Tomada |
+| D-093 | Azoteas con castillete, depósito o placas en las casas y chimeneas en los bloques, repartidos al azar | Las azoteas lisas eran lo que más se alejaba de las capturas aéreas. Su sitio es inventado | Tomada |
+| D-094 | Filas de aparcamiento anotadas a mano (`rows` en `tools/details.json`) con prioridad sobre el reparto automático | En las explanadas grandes el reparto automático no acierta la orientación | Tomada |
+| D-095 | La pista del colegio de la calle Los Pinos lleva cubierta blanca | Está en la ortofoto y no en la captura del usuario; se sigue la ortofoto. Por confirmar cuál es más reciente | Provisional |

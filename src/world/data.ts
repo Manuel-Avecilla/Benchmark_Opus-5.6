@@ -17,7 +17,7 @@ export interface Sign { /** Fila, para no pisar a otro rótulo. */ u: number; n:
 /** Tablero elevado: eje, altura por punto, ancho y tramo de vano abierto (índices). */
 export interface Deck { p: number[]; y: number[]; w: number; o: [number, number]; /** Pasarela peatonal: 1 tablero cubierto, 2 rampa o escalera. */ foot?: number }
 /** Volumen de cubierta de un edificio emblemático: planta en metros, base y alto (0 = solo color). */
-export interface Solid { r: number[]; y: number; h: number; c: [number, number, number]; m: string }
+export interface Solid { r: number[]; y: number; h: number; c: [number, number, number]; m: string; /** Color de la tapa si no es el de los lados. */ top?: [number, number, number]; /** Con ventanas a los lados. */ w?: number }
 /** Cuerpo de revolución elíptico: perfil de [escala, altura]. */
 export interface Round { x: number; z: number; y: number; a: number; rx: number; rz: number; tex: string; c: [number, number, number]; p: [number, number][] }
 /** Muro con letras, visto de a (izquierda) a b (derecha). */

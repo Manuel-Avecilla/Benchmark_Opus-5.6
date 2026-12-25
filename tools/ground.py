@@ -89,7 +89,8 @@ def surfaces(osm, roads, paths, rails, items, bands):
         return u([g for g, _ in osm.areas(test)])
 
     plaza = area(lambda t: t.get("highway") == "pedestrian" or t.get("place") == "square")
-    lawn, dirt = landmarks.ground("grass"), landmarks.ground("dirt")
+    lawn = landmarks.ground("grass")
+    dirt = landmarks.ground("dirt").difference(lawn)
     plaza = plaza.difference(lawn.union(dirt))
     layers = [
         (ASPHALT, asphalt),
@@ -97,7 +98,8 @@ def surfaces(osm, roads, paths, rails, items, bands):
         (WATER, area(lambda t: t.get("leisure") == "swimming_pool" or t.get("natural") == "water")),
         (CYCLE, ways("cycleway")),
         (SIDEWALK, u(urban).difference(field).simplify(0.15)),
-        (PITCH, area(lambda t: t.get("leisure") == "pitch")),
+        # un dedo más pequeñas: si dos se tocan, sus triángulos se mezclarían y el color también
+        (PITCH, u([g.buffer(-0.06) for g, _ in osm.areas(lambda t: t.get("leisure") == "pitch")])),
         (PLAZA, u([plaza, ways("footway", "pedestrian", "steps")])),
         (TRACK, u([ways("track", "path"), dirt, details.zone("dirt"), middle, *parking.lots(osm, False)])),
         (GRASS, area(lambda t: t.get("leisure") in ("park", "garden", "golf_course") or t.get("landuse") == "grass" or t.get("natural") in ("grassland", "scrub")).union(lawn).union(details.zone("lawn"))),

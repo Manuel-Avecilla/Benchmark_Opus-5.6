@@ -69,16 +69,16 @@ export function buildingsGeometry(list: Building[], walls: Walls): THREE.BufferG
 /** Cubiertas y fuentes de los edificios emblemáticos. */
 export function landmarksGeometry({ solids, basins, rounds }: WorldInfo["landmarks"], walls: Walls) {
   const batch = new Batch();
-  const prism = (ring: number[][], y: number, h: number, side: THREE.Color, top: THREE.Color, tex: Tex) => {
+  const prism = (ring: number[][], y: number, h: number, side: THREE.Color, top: THREE.Color, tex: Tex, windows = false) => {
     let area = 0;
     ring.forEach(([x, z], i) => { const q = ring[(i + 1) % ring.length]; area += x * q[1] - q[0] * z; });
     const out = area < 0 ? ring : [...ring].reverse();
-    if (h) out.forEach((p, i) => { const q = out[(i + 1) % out.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]); batch.paint(side, Tex.Plain).wall(p[0], p[1], q[0], q[1], y, y + h, len / 3, h / 3); });
+    if (h) out.forEach((p, i) => { const q = out[(i + 1) % out.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]); const lit = windows && len > 3; batch.paint(side, lit ? Tex.WinSmall : Tex.Plain).wall(p[0], p[1], q[0], q[1], y, y + h, lit ? Math.round(len / 3) : len / 3, lit ? 1 : h / 3); });
     flatRoof(batch.paint(top, tex), [out], y + h + (h ? 0 : 0.04), false);
   };
   for (const s of solids) {
-    const c = new THREE.Color(s.c[0] / 255, s.c[1] / 255, s.c[2] / 255), ring = Array.from({ length: s.r.length / 2 }, (_, i) => [s.r[2 * i], s.r[2 * i + 1]]);
-    prism(ring, s.y, s.h, c.clone().multiplyScalar(1.12), c.clone().multiplyScalar(1.12), s.m === "metal" ? Tex.RoofMetal : Tex.RoofFlat);
+    const shade = (v: number[]) => new THREE.Color(v[0] / 255, v[1] / 255, v[2] / 255).multiplyScalar(1.12), ring = Array.from({ length: s.r.length / 2 }, (_, i) => [s.r[2 * i], s.r[2 * i + 1]]);
+    prism(ring, s.y, s.h, shade(s.c), shade(s.top ?? s.c), s.m === "metal" ? Tex.RoofMetal : Tex.RoofFlat, !!s.w);
   }
   for (const r of rounds) {
     const N = 20, tex = r.tex === "metal" ? Tex.RoofMetal : Tex.Lattice, cos = Math.cos(r.a), sin = Math.sin(r.a);
@@ -273,6 +273,7 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
     ring.forEach((p, i) => { const q = ring[(i + 1) % 4]; batch.wall(p[0], p[1], q[0], q[1], y, y + 3.4, 2, 1); });
     flatRoof(batch.paint(roof, Tex.RoofFlat), [ring], y + 3.4, false);
   }
+  if (!pitched && b.b === undefined && !b.m && floors > 1) rooftop(batch, b, rings[0], b.t - parapet, wallColor, roof);
   if (b.b !== undefined) flatRoof(batch.paint(wallColor, Tex.Plain), rings, y0, true);
   if (b.u) {
     batch.paint(wallColor, Tex.Plain);
@@ -286,6 +287,33 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
   if (b.q) hipped(batch.paint(roof, ROOFS[b.m ?? "tile"]), b.q, b.t - 0.15);
   else if (ridge) gable(batch, rings[0], ridge, b.t - 0.2, roof, wallColor);
   else flatRoof(batch.paint(roof, b.m ? ROOFS[b.m] : b.k === Kind.Hall ? Tex.RoofMetal : red && b.k === Kind.School ? Tex.RoofTile : Tex.RoofFlat), rings, b.t - parapet, false);
+}
+
+/** Lo que se ve en las azoteas: castillete y depósito o placa en las casas, y chimeneas en los bloques. Su sitio exacto es inventado. */
+function rooftop(batch: Batch, b: Building, ring: number[][], y: number, wall: THREE.Color, roof: THREE.Color) {
+  if (b.k !== Kind.House && b.k !== Kind.Block) return;
+  const rnd = random(b.s + ring[0][0] * 11 + ring[0][1] * 5), xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), [a, c] = [ring[0], ring[1]], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, ux = (c[0] - a[0]) / l, uz = (c[1] - a[1]) / l;
+  const inside = (x: number, z: number) => { let hit = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const p = ring[i], q = ring[j]; if (p[1] > z !== q[1] > z && x < (q[0] - p[0]) * (z - p[1]) / (q[1] - p[1]) + p[0]) hit = !hit; } return hit; };
+  /** Caja alineada con la fachada, si cabe entera. */
+  const box = (w: number, d: number, h: number, side: THREE.Color, top: THREE.Color, tex: Tex, margin = 0.5) => {
+    for (let k = 0; k < 6; k++) {
+      const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0), at = (s: number, t: number) => [x + ux * s - uz * t, z + uz * s + ux * t], W = w / 2, D = d / 2;
+      if (![[-W, -D], [W, -D], [W, D], [-W, D]].every(([s, t]) => { const p = at(s + Math.sign(s) * margin, t + Math.sign(t) * margin); return inside(p[0], p[1]); })) continue;
+      const q = [at(-W, D), at(W, D), at(W, -D), at(-W, -D)];
+      batch.paint(side, Tex.Plain);
+      q.forEach((p, i) => { const n = q[(i + 1) % 4]; batch.wall(p[0], p[1], n[0], n[1], y, y + h, 1, h / 3); });
+      flatRoof(batch.paint(top, tex), [q], y + h, false);
+      return;
+    }
+  };
+  const white = srgb("#e9e6df"), room = (x1 - x0) * (z1 - z0);
+  if (b.k === Kind.House) {
+    if (rnd() < 0.7) box(2.5, 2.9, 2.4, wall, roof, Tex.RoofFlat, 0.1);
+    const kind = rnd();
+    if (kind < 0.25) box(1.9, 1.2, 0.35, white, white, Tex.Solar);
+    else if (kind < 0.55) box(0.9, 0.9, 1.1, white, white, Tex.Plain);
+  } else for (let k = 0, n = Math.min(7, 2 + Math.floor(room / 90)); k < n; k++) box(0.6, 0.6, 1.5, white, white, Tex.Plain, 0.8);
 }
 
 /** Fachada según la promoción: paños de ventanas, terrazas en columna, testeros ciegos y planta baja. */

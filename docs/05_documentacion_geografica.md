@@ -198,3 +198,16 @@ Se probó a medir alturas por la longitud de las sombras en la ortofoto. Solo di
 
 ## Pendiente
 Alturas de bloques y estado actual de los edificios emblemáticos (la búsqueda no aclaró si siguen en uso).
+
+### Cuatro capturas aéreas: torres verdes, colegio, Edificio España y parroquia
+![Antes y ahora](img/capturas_aereas.jpg)
+
+Mismo uso: solo **para mirar**. Las posiciones salen de la ortofoto.
+
+| Qué | Certeza |
+|---|---|
+| Torres junto al metro: nueve o cuatro plantas por cuerpo, medianeras verdes u oliva, color de cada cubierta | Plantas contadas en la captura; alturas a ojo |
+| Edificio España: castilletes con patios de luces, espadañas sobre los pasajes, tenis, fuente con seto, filas de coches, arbolado | Posición buena; alturas a ojo |
+| Parroquia (fachada a la plaza), mercado de ladrillo, parque con caucho y placita redonda, quiosco | Buena; el dibujo de las fachadas, aproximado |
+| Colegio de la calle Los Pinos: pistas, cubierta y arbolado; aparcamiento de la biblioteca | Buena; la cubierta no sale en la captura (D-095) |
+| Patios traseros y azoteas de las casas en hilera | **Por analogía** en todo el barrio |

@@ -7,9 +7,10 @@ import numpy as np
 import shapely
 import shapely.ops
 from scipy.ndimage import binary_closing, binary_opening, uniform_filter1d
-from shapely.geometry import Point, Polygon
+from shapely.geometry import LineString, Point, Polygon
 
 import decks
+import details
 import ortho
 import sites
 from config import OX, OZ
@@ -149,6 +150,12 @@ def stalls(osm, roads, bands, asphalt, items):
     tree = shapely.STRtree([r["line"] for r in roads])
     out = []
     dirt = lots(osm, False)
+    # filas anotadas: van primero y vacían su entorno del reparto automático
+    marked = [LineString(sites.utm(r)) for r in details.DATA["rows"]]
+    for row in marked:
+        _, p, t, n = rail(row, [0], PITCH)
+        out += [(q[0], a, b, True, 0.9) for q, a, b in zip(p, t, n)]
+    ours, near = len(out), shapely.union_all(marked).buffer(9)
     for area in lots(osm):
         paved = area not in dirt
         # los viales de OSM parten el recinto, y cada trozo ordena sus propias filas
@@ -166,6 +173,7 @@ def stalls(osm, roads, bands, asphalt, items):
         r = roads[i]
         _, p, t, n = rail(shapely.ops.substring(r["line"], s0, s1), [side * (r["w"] / 2 + DEPTH / 2)], PITCH)
         out += [(q[0], a, b * side, True, 0.88) for q, a, b in zip(p, t, n)]
+    out = out[:ours] + [o for o in out[ours:] if not near.contains(Point(o[0]))]
     # fuera las que pisan un paso de cebra, un edificio o a otra plaza
     centre = shapely.points([o[0] for o in out])
     zebra = [Point(osm.nodes[k]) for k, t in osm.node_tags.items() if t.get("highway") == "crossing"]
