@@ -189,6 +189,8 @@ def decorate(rec, b, poly, terrain):
     for key, name in (("m", "tex"), ("w", "wall"), ("a", "parapet")):
         if name in part:
             rec[key] = part[name]
+    if "post" in part:
+        rec["oc"] = part["post"]
     if "posts" in part:
         line = poly.buffer(-0.35, join_style="mitre").exterior
         corners = [line.project(Point(c)) for c in line.simplify(0.5).coords[:-1]] + [line.length]

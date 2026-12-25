@@ -20,7 +20,7 @@ export const arms = (combat: Combat, locks: Locks): Menu => ({
   ].sort((a, b) => a.price - b.price),
 });
 
-const CARTA: Record<VenueId, Food[]> = { pepepizza: [FOODS.pizza, FOODS.refresco], pacoburger: [FOODS.hamburguesa, FOODS.refresco], mercao: [FOODS.bocadillo, FOODS.manzana, { ...FOODS.refresco, price: 1 }], beibi: [], lacaka: [] };
+const CARTA: Record<VenueId, Food[]> = { pepepizza: [FOODS.pizza, FOODS.refresco], pacoburger: [FOODS.hamburguesa, FOODS.refresco], mercao: [FOODS.bocadillo, FOODS.manzana, { ...FOODS.refresco, price: 1 }], lili: [FOODS.napolitana, FOODS.manzana, { ...FOODS.refresco, price: 1 }], beibi: [], lacaka: [] };
 const effect = (f: Food) => `${f.hp ? `Salud y estamina +${f.hp}` : `Estamina +${f.stamina}`}, ${f.seconds / 60} min`;
 /** La carta de un local. */
 export const carta = (id: VenueId, title: string, eat: (f: Food) => void): Menu => ({ title, goods: CARTA[id].map((f) => ({ id: f.id, name: f.name, price: f.price, note: effect(f), take: () => eat(f) })) });

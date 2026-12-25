@@ -73,6 +73,7 @@ export const LOOKS: Record<string, Look> = {
   metro_olivar: { wall: ["#f1f0eb"], win: Tex.WinSmall, step: 8, ground: Tex.DarkBase, trim: "#8d9296" },
   metro_caja: { wall: ["#7b8084"], win: Tex.Louvre, step: 3, ground: Tex.Louvre },
   metro_entrada: { wall: ["#7b8084"], win: Tex.Curtain, step: 4, ground: Tex.Curtain },
+  lili_nave: { wall: ["#a9a398"], win: Tex.Ribbed, step: 4, ground: Tex.Ribbed },
   mampara: { wall: ["#ffffff"], win: Tex.Curtain, step: 6, ground: Tex.Curtain },
   mastil: { wall: ["#e8e6e0"], win: Tex.Plain, step: 4, ground: Tex.Plain },
   instituto_gris: { wall: ["#bdbbb4"], win: Tex.PairWin, step: 4.5, ground: Tex.PairWin, groundWall: "#a3a29d", trim: "#d08a50" },

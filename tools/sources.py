@@ -31,7 +31,13 @@ class Osm:
             for w in root.iter("way"):
                 self.ways[w.get("id")] = ([d.get("ref") for d in w.iter("nd")],
                                           {t.get("k"): t.get("v") for t in w.iter("tag")})
-        for i, (x, z) in enumerate(json.loads((ROOT / "tools" / "details.json").read_text())["crossings"]):
+        extra = json.loads((ROOT / "tools" / "details.json").read_text())
+        for (x, z), (to_x, to_z) in extra["nudges"]:
+            near = [k for k, (e, n) in self.nodes.items() if abs(e - OX - x) < 0.3 and abs(OZ - n - z) < 0.3]
+            if len(near) != 1:
+                raise SystemExit(f"nudo sin identificar en {x}, {z}")
+            self.nodes[near[0]] = (to_x + OX, OZ - to_z)
+        for i, (x, z) in enumerate(extra["crossings"]):
             self.nodes[f"paso{i}"], self.node_tags[f"paso{i}"] = (x + OX, OZ - z), {"highway": "crossing"}
 
     def line(self, refs):

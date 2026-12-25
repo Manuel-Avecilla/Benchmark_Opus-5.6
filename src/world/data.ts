@@ -13,7 +13,7 @@ export interface Building {
   /** Tejado a cuatro aguas: vértices (x, z en dm; alto sobre el alero en cm) e índices. */
   q?: [number[], number[]];
   /** Piezas de edificios singulares (tools/sites.json): remates de muro bajo la cubierta [x, z, alto]·2, material de cubierta, color de muro, pretil y pilares [x, z, suelo]. */
-  u?: number[]; m?: string; w?: string; a?: number; o?: number[];
+  u?: number[]; m?: string; w?: string; a?: number; o?: number[]; /** Color de los pilares, que entonces son de acero y más finos. */ oc?: string;
 }
 export interface Sign { /** Fila, para no pisar a otro rótulo. */ u: number; n: string; x: number; z: number; a: number; w: number; c: string; r: number }
 /** Tablero elevado: eje, altura por punto, ancho y tramo de vano abierto (índices). */

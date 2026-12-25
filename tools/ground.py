@@ -61,7 +61,7 @@ def surfaces(osm, roads, paths, rails, items, bands):
     """Polígonos por clase, de mayor a menor prioridad y mutuamente excluyentes."""
     u = shapely.unary_union
     lane = [r["line"].buffer(r["w"] / 2, cap_style="round", quad_segs=4) for r in roads]
-    lots = parking.lots(osm, True) + parking.strips(roads, bands)
+    lots = parking.lots(osm, True) + parking.strips(roads, bands) + details.paved()
     asphalt = u(lane + lots)
     # se rellenan las rendijas entre calzadas casi pegadas
     asphalt = asphalt.buffer(0.8, quad_segs=2).buffer(-0.8, quad_segs=2)

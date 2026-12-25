@@ -225,12 +225,12 @@ function post(batch: Batch, x: number, z: number, y0: number, y1: number, r: num
 function split(batch: Batch, i: number, a: number[], b: number[], ground: boolean): [i: number, ax: number, az: number, bx: number, bz: number, hole: number][] {
   const f = ground ? frontOn(a[0], a[1], b[0], b[1]) : null;
   if (!f) return [[i, a[0], a[1], b[0], b[1], -Infinity]];
-  const { v, k, starts } = f, [dx, dz] = axis(v, k), at = (s: number) => [v.corner[0] + dx * s, v.corner[1] + dz * s], end = at(v.size[k]);
+  const { v, k, starts } = f, [dx, dz] = axis(v, k), at = (s: number) => [v.corner[0] + dx * s, v.corner[1] + dz * s], L = Math.min(v.size[k], Math.hypot(b[0] - a[0], b[1] - a[1])), end = at(L);
   batch.paint(srgb(v.brick), v.stone ? Tex.Granite : v.plain ? Tex.Plain : Tex.BrickWall);
   const brick = (s: number, e: number, y0: number, y1: number) => { const [p, q] = starts ? [at(s), at(e)] : [at(e), at(s)]; batch.wall(p[0], p[1], q[0], q[1], v.level + y0, v.level + y1, (e - s) / 3, (y1 - y0) / 3); };
-  for (const [s, e] of v.fronts[k].piers) brick(s, e, -1.2, v.sign[1]);
+  for (const [s, e] of v.fronts[k].piers) if (s < L) brick(s, Math.min(e, L), -1.2, v.sign[1]);
   for (const [s, e] of panes(v, k)) brick(s, e, -1.2, (v.sill ?? 0.34) - 0.02);
-  brick(0, v.size[k], v.sign[1], v.top);
+  brick(0, L, v.sign[1], v.top);
   const hole = v.level + v.top;
   return starts ? [[i, a[0], a[1], end[0], end[1], hole], [i, end[0], end[1], b[0], b[1], -Infinity]] : [[i, a[0], a[1], end[0], end[1], -Infinity], [i, end[0], end[1], b[0], b[1], hole]];
 }
@@ -304,7 +304,7 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
       batch.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
     }
   }
-  if (b.o) for (let i = 0; i < b.o.length; i += 3) post(batch.paint(srgb("#e6e4de"), Tex.Plain), b.o[i], b.o[i + 1], b.o[i + 2], y0, 0.14);
+  if (b.o) for (let i = 0; i < b.o.length; i += 3) post(batch.paint(srgb(b.oc ?? "#e6e4de"), Tex.Plain), b.o[i], b.o[i + 1], b.o[i + 2], y0, b.oc ? 0.08 : 0.14);
   if (b.q) hipped(batch.paint(roof, ROOFS[b.m ?? "tile"]), b.q, b.t - 0.15);
   else if (ridge) gable(batch, rings[0], ridge, b.t - 0.2, roof, wallColor);
   else flatRoof(batch.paint(roof, b.m ? ROOFS[b.m] : b.k === Kind.Hall ? Tex.RoofMetal : red && b.k === Kind.School ? Tex.RoofTile : Tex.RoofFlat), rings, b.t - parapet, false);

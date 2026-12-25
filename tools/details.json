@@ -87,9 +87,13 @@
  {"_": "murales de autoría propia sobre la pantalla: solo se imita que hay murales", "a": [366,-284.5], "b": [383,-268]}, {"a": [383,-268], "b": [397,-252]}, {"a": [397,-252], "b": [405,-242.5]}, {"a": [441,-209], "b": [449,-196]}, {"a": [449,-196], "b": [461,-175.5]}, {"a": [461,-175.5], "b": [474,-160]}
 ],
 "_signs_out": "locales con interior propio y nombre parodiado (src/world/venues.ts), y un duplicado que caía encima",
-"signs_out": ["BBVA", "Mercadona", "Telepizza", "Telepizza Montequinto", "Burger King", "Aromas Perfumerías - Montequinto"],
+"signs_out": ["BBVA", "Lidl", "Mercadona", "Telepizza", "Telepizza Montequinto", "Burger King", "Aromas Perfumerías - Montequinto"],
 "_crossings": "pasos de peatones que se ven en la ortofoto y faltan en OSM: esquina de la avenida de los Pinos con la calle del banco",
 "crossings": [[-70.9,-57.2],[-63.4,-40.5]],
+"_paved": "asfalto que se ve en la ortofoto y OSM no recoge: la batería de la calle Numa ante Los Lili",
+"paved": [[[-629.6,-663],[-632,-641],[-637,-607.5],[-628,-605],[-622,-663]]],
+"_nudges": "nudos de calle que OSM pone a un lado de la calzada que muestra la ortofoto: [nudo cercano, sitio]",
+"nudges": [[[-631.7,-596.1],[-629.7,-595.2]]],
 "signs": {"De Ferro": [-388,88.4], "Golden Burger Montequinto": [-394.5,87.4], "Golden Pizza & Burger": [-401,86.4], "Clínica Luces": [-353.1,64], "Aula Big Bang": [-352.4,58], "Artimarket": [-45.5,-41], "Clínica Dental RM": [-409.5,-828], "Bodega Luciana": [-416,-826]},
 "spots": [
  {"_":"glorieta Tácito: tres setos recortados en bola","k":"seto","at":[[-351.6,110.3],[-339.8,108.8],[-342,116.5]],"a":0},
@@ -141,11 +145,18 @@
  {"at": [-212.5, -93], "c": [130, 70, 66]},
  {"at": [-242.6, -87.6], "c": [130, 70, 66]}],
 "fills": [
+ {"_": "plazas reservadas de Los Lili", "c": [58,104,164], "r": [[-649.0,-645.0],[-646.7,-644.4],[-647.8,-640.2],[-650.1,-640.8]]}, {"c": [58,104,164], "r": [[-645.9,-644.2],[-643.6,-643.6],[-644.7,-639.4],[-647.0,-640.0]]},
  {"_": "pintura verde junto a la gasolinera", "c": [104,176,150], "r": [[-225,-805],[-222.5,-803.5],[-211,-794.6],[-212.5,-791.8],[-224.5,-799]]},
  {"c": [104,176,150], "r": [[-245.5,-819],[-240,-826.5],[-236,-825],[-235,-816.5]]}
 ],
 "_rows": "ejes de filas de coches en batería que se ven en la ortofoto dentro de explanadas donde el reparto automático las pone en otro sitio",
 "rows": [
+ [[-626.2,-661.5],[-629,-638],[-632.6,-609.5]],
+ [[-679.8,-651.5],[-651,-643.2]],
+ [[-668.1,-637.6],[-646.2,-632.4]],
+ [[-664.8,-631.8],[-647.3,-627.6]],
+ [[-669.7,-623.4],[-649.2,-613.5]],
+ [[-634.9,-637.4],[-637.7,-612.5]],
  [[-259, -167], [-263.5, -135], [-267.5, -105], [-272.5, -58]],
  [[-250.7, -163], [-253, -140], [-256, -120], [-258.5, -100], [-261, -78]],
  [[-254, -63.5], [-210, -58.7]],

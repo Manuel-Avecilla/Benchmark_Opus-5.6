@@ -4,7 +4,7 @@ Aprobado en el bloque 1 (decisiones D-005 a D-012).
 
 ## Extensión
 - **Dentro:** Montequinto, Condequinto, Olivar de Quintos y Residencial Sevilla-Golf.
-- **Fuera:** Universidad Pablo de Olavide, campo de golf y polígono Fuentequintillo.
+- **Fuera:** Universidad Pablo de Olavide, campo de golf y polígono Fuentequintillo, salvo el supermercado de la calle Numa (D-115).
 - **Borde:** barrera invisible con paisaje visible detrás.
 - **Trazado:** `PLAYABLE` en `tools/config.py`, 6,0 km², dibujado sobre la ortofoto.
 - **Hielotrón:** está en el polígono Fuentequintillo, unos 230 m fuera del límite. El usuario decidió dejarlo fuera (D-031).

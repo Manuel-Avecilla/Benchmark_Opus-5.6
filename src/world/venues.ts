@@ -1,6 +1,6 @@
 /** Un frente a la calle, en metros desde la esquina: pilares de obra, puertas y, entre medias, escaparate. */
 export interface Front { piers: [number, number][]; doors: [number, number][] }
-export type VenueId = "pepepizza" | "pacoburger" | "mercao" | "beibi" | "lacaka";
+export type VenueId = "pepepizza" | "pacoburger" | "mercao" | "beibi" | "lacaka" | "lili";
 export type Facing = "+x" | "-x" | "+z" | "-z";
 export const WAY: Record<Facing, [number, number]> = { "+x": [1, 0], "-x": [-1, 0], "+z": [0, 1], "-z": [0, -1] };
 /**
@@ -32,6 +32,9 @@ export const VENUES: Venue[] = [
   { id: "lacaka", name: "La Caka", corner: [-355.1, 80], along: [[-371.5, 90.9], [-361.2, 70.8]], size: [19.68, 11], level: 39.42, ceiling: 3.15, sign: [2.8, 3.55], top: 3.7, brick: "#41332e", plain: true, sill: 0.3,
     fronts: [{ piers: [[0, 5.2], [7.1, 7.8], [11.6, 12.7], [18.9, 19.68]], doors: [[13.1, 15.2]] }, { piers: [[0, 11]], doors: [] }], order: [12.6, 7.2], clerk: [12.6, 9.2], bar: [1, 7.7],
     atms: [[18.75, 2.2, "-x"], [18.75, 4.2, "-x"], [1.8, -0.21, "-z"], [4, -0.21, "-z"], [-1.341, 1.217, [-0.753, -0.657]], [20.859, 0.782, [0.67, -0.742]], [22.121, 1.921, [0.67, -0.742]]] },
+  // x sigue la fachada del aparcamiento, desde el fondo del soportal, y z la calle Numa
+  { id: "lili", name: "Los Lili", corner: [-631.3, -644.5], along: [[-640.5, -646.9], [-628.8, -663.8]], size: [30, 17.5], level: 27.32, ceiling: 3.6, sign: [2.9, 3.05], top: 3.2, brick: "#f1f0ec", plain: true,
+    fronts: [{ piers: [[9.2, 30]], doors: [[2.2, 4.8]] }, { piers: [[3.6, 4.7], [7.5, 7.9], [10.7, 11.1], [13.9, 14.3], [17, 17.5]], doors: [] }], order: [9.6, 3.1], clerk: [11.45, 3] },
 ];
 
 /** Dirección de un eje en el mundo. */

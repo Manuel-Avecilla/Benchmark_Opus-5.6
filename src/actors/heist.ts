@@ -7,7 +7,7 @@ import type { Player } from "./player";
 import type { Police } from "./police";
 
 /** Lo que hay en la caja de cada local: mínimo y máximo, en euros. A ojo. */
-const TILL: Record<VenueId, [number, number]> = { pepepizza: [180, 320], pacoburger: [220, 380], mercao: [500, 850], beibi: [1400, 2300], lacaka: [1400, 2300] };
+const TILL: Record<VenueId, [number, number]> = { pepepizza: [180, 320], pacoburger: [220, 380], mercao: [500, 850], lili: [500, 850], beibi: [1400, 2300], lacaka: [1400, 2300] };
 /** Segundos encañonando hasta que suelta el dinero, los que aguanta quieto si se le deja de apuntar, los que cierra el local y los que suena la alarma. */
 const THREAT = 3.5, NERVE = 2, CLOSED = 300, RING = 25;
 /** Metros desde los que se le puede encañonar, y cuánto se puede desviar la mira de su pecho. */

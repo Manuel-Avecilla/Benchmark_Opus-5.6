@@ -31,6 +31,11 @@ def soft():
     return zone("dirt").union(zone("lawn"))
 
 
+def paved():
+    """Asfalto que falta en OSM."""
+    return [Polygon(utm(r)) for r in DATA["paved"]]
+
+
 def fences(found):
     """Añade los cerramientos de details.json, cambia el modelo de los que se ven en capturas y abre las puertas."""
     zones = [(Polygon(utm(z["r"])), z) for z in DATA["restyle"]]

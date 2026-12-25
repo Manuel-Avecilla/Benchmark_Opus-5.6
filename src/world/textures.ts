@@ -12,7 +12,7 @@ export const enum Tex {
   Solar, Ribbon, Louvre, Colonnade, PairWin, Pilaster, Curtain, Slits, Panel, BrickWall, Gate,
   BlockUpB, BlockUpC, HouseUpD, ShopE, ShopF,
   SidewalkB, SidewalkC, SidewalkD, AsphaltB, AsphaltC, PlazaB, PlazaC, DryGrass,
-  Stone, StoneWin, Banded, Porthole, GreenWin, GreyStone, SidewalkE, YardTile, YardPlain, Barred, Granite, BrickDark, SteelBay, Count,
+  Stone, StoneWin, Banded, Porthole, GreenWin, GreyStone, SidewalkE, YardTile, YardPlain, Barred, Granite, BrickDark, SteelBay, Ribbed, Count,
 }
 /** Metros que cubre cada repetición de las capas de suelo. */
 const GROUND_SCALE: Partial<Record<Tex, number>> = {
@@ -375,6 +375,8 @@ const PAINTERS: Painter[] = [
     g.fillStyle = "#77878f"; g.fillRect(0, 28, S, 18); g.fillStyle = "#8f9ea5"; g.fillRect(4, 30, 10, 14); g.fillStyle = "#4f5a62"; g.fillRect(0, 27, S, 1); for (const x of [0, 21, 42, 63]) g.fillRect(x, 27, 1, 19);
     g.fillStyle = "#5c6972"; g.fillRect(0, 46, S, 18); g.fillStyle = "#4a555d"; g.fillRect(0, 46, S, 1); g.fillRect(0, 63, S, 1); g.fillRect(31, 46, 1, 18); f.push([0, 0, S, S]);
   },
+  // chapa nervada en vertical, con remate oscuro
+  (g, rnd, f) => { wall(g, rnd, f); for (let x = 0; x < S; x += 8) { g.fillStyle = "rgba(40,38,34,.34)"; g.fillRect(x, 0, 2, S); g.fillStyle = "rgba(255,255,255,.22)"; g.fillRect(x + 2, 0, 1, S); } g.fillStyle = "#4a4c4e"; g.fillRect(0, 0, S, 3); f.push([0, 0, S, 3]); },
 ];
 function shade(g: Ctx, y: number, h: number) { g.fillStyle = "rgba(70,55,45,.28)"; g.fillRect(0, y, S, h); }
 function brick(g: Ctx, rnd: () => number) {

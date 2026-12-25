@@ -6,6 +6,7 @@ import type { Walls } from "./collision";
 import { type Bake, burger, cup, fill, frame, DISPLAY, paco, pepe, pizza, planks, Prints, tiles, TEXT, words } from "./prints";
 import { beibi } from "./beibi";
 import { lacaka } from "./lacaka";
+import { lili } from "./lili";
 import { mercao } from "./mercao";
 import { axis, type Facing, panes, toWorld, type Venue, venueAt, type VenueId, VENUES, WAY } from "./venues";
 
@@ -243,7 +244,7 @@ function pacoburger(v: Venue, walls: Walls) {
 }
 
 /** Qué monta cada local y cómo viste quien atiende: camisa y, si lleva, gorra. */
-const DESIGN: Record<VenueId, (v: Venue, walls: Walls) => { r: Room; shirt: number; cap?: number }> = { pepepizza, pacoburger, mercao, beibi, lacaka };
+const DESIGN: Record<VenueId, (v: Venue, walls: Walls) => { r: Room; shirt: number; cap?: number }> = { pepepizza, pacoburger, mercao, beibi, lacaka, lili };
 
 /** Locales en los que se puede entrar: su interior, quien los atiende y la clientela. */
 export class Interiors {

@@ -65,7 +65,7 @@ El mismo recorte de 700 × 700 m: ortofoto PNOA (CC BY 4.0 scne.es) a la izquier
 
 | Comprobación (`tools/verify.py`) | Resultado |
 |---|---|
-| Huellas de origen | 5.200, de ellas 4.788 dentro del límite jugable |
+| Huellas de origen | 5.200, de ellas 4.873 dentro del límite jugable |
 | Huellas mal cubiertas | 6, en el borde del rectángulo de trabajo |
 | Cobertura media de las huellas | 99,35 % |
 | Calles con nombre perdidas | 0 de 294 |
