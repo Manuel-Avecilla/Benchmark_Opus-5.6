@@ -27,6 +27,7 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
   };
   const MODELS: Record<string, () => THREE.BufferGeometry[]> = {
     // marquesina: la espalda mira a +z; panel lateral y poste con la señal de parada
+    parada: () => [box(0.09, 2.7, 0.09, 0, 1.35, 0, 0x2b2f33), box(0.52, 0.72, 0.06, 0.3, 1.75, 0, 0x2b2f33), box(0.44, 0.62, 0.07, 0.3, 1.76, 0, 0xe6e8e6), box(0.36, 0.3, 0.05, 0, 2.8, 0, 0x2f6b4f)],
     bus: () => [box(3.7, 0.12, 1.5, 0, 2.5, 0, 0x2f6b4f), box(3.5, 1.75, 0.05, 0, 1.4, 0.62, 0x9fb8c0), box(3.5, 0.06, 0.08, 0, 0.5, 0.62, 0x33383a), ...[[-1.72, 0.62], [1.72, 0.62], [-1.72, -0.5], [1.72, -0.5]].map(([x, z]) => box(0.08, 2.5, 0.08, x, 1.25, z, 0x33383a)),
       box(0.12, 1.7, 0.95, 1.72, 1.35, 0.08, 0x33383a), box(0.14, 1.5, 0.75, 1.72, 1.35, 0.08, 0xe9e6dc), box(2.3, 0.07, 0.4, -0.35, 0.48, 0.32, 0x8a5a33), box(0.07, 0.46, 0.34, -1.3, 0.24, 0.32, 0x33383a), box(0.07, 0.46, 0.34, 0.6, 0.24, 0.32, 0x33383a),
       box(0.07, 2.7, 0.07, 2.6, 1.35, -0.45, 0x888888), box(0.06, 0.62, 0.5, 2.6, 2.45, -0.45, 0x1d5fae), box(0.08, 0.34, 0.34, 2.6, 2.48, -0.45, 0xf2f2ee)],
@@ -107,8 +108,8 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
   for (const kind of ["semaforo", "stop", "ceda"])
     place(kind, info.props.filter((p) => p[0] === kind).map((p) => beside(p[1] / 10, p[2] / 10, 0.5)));
   // las señales miran a quien conduce; la marquesina se abre a la calzada
-  const stops = info.props.filter((p) => p[0] === "bus").map((p): Spot => { const [x, z, a] = beside(p[1] / 10, p[2] / 10, 1.35); return [x, z, a + Math.PI / 2]; });
-  place("bus", stops);
+  const [stops, poles] = ["bus", "parada"].map((kind) => info.props.filter((p) => p[0] === kind).map((p): Spot => { const [x, z, a] = beside(p[1] / 10, p[2] / 10, kind === "bus" ? 1.35 : 0.6); return [x, z, a + Math.PI / 2]; }));
+  place("bus", stops); place("parada", poles);
   for (const [x, z, a] of stops) {
     const bx = x + Math.sin(a) * 0.62, bz = z + Math.cos(a) * 0.62;
     walls.add(bx - Math.cos(a) * 1.75, bz + Math.sin(a) * 1.75, bx + Math.cos(a) * 1.75, bz - Math.sin(a) * 1.75);

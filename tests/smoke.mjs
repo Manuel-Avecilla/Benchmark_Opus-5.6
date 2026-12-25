@@ -12,9 +12,11 @@ page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
 const slides = [];
 page.on("response", (r) => { const m = r.url().match(/intro\/(\d+)\.webp/); if (m) slides.push([Number(m[1]), r.status()]); });
+// la hora de comienzo la apunta la página: desde aquí llegaría tarde con el equipo cargado
+await page.addInitScript(() => new MutationObserver((_, o) => { if (document.querySelector("#intro.on")) { window.introAt = Date.now(); o.disconnect(); } }).observe(document, { subtree: true, childList: true, attributes: true }));
 await page.goto(server.resolvedUrls.local[0]);
 await page.waitForSelector("#intro.on");
-const intro = Date.now();
+const intro = await page.evaluate(() => window.introAt);
 await page.waitForFunction(() => document.querySelector("#begin:not(:disabled)"), null, { timeout: 60000 });
 
 const result = await page.evaluate(() => {
@@ -242,11 +244,11 @@ result.details = await page.evaluate(() => {
     const y = world.terrain.bare(x, z) + 0.5;
     if (world.walls.shot(x - (dz / l) * 2, y, z + (dx / l) * 2, x + (dz / l) * 2, y, z - (dx / l) * 2) === 1) open++;
   }
-  // cada marquesina se abre hacia su calle, y ningún coche aparcado pisa hierba de descampado
-  let askew = 0, stops = 0;
-  world.group.traverse((o) => { if (o.name === "bus") for (let i = 0; i < o.count; i++) {
+  // cada parada, con marquesina o solo con poste, se abre hacia su calle, y ningún coche aparcado pisa hierba de descampado
+  let askew = 0; const stops = { bus: 0, parada: 0 };
+  world.group.traverse((o) => { if (o.name in stops) for (let i = 0; i < o.count; i++) {
     const m = o.instanceMatrix.array.slice(i * 16, i * 16 + 16), [x, z, fx, fz] = [m[12], m[14], -m[8], -m[10]], n = world.streets.nearest(x, z), c = world.streets.at(n.e, n.s);
-    stops++; if (((c.x - x) * fx + (c.z - z) * fz) / n.d < 0.9) askew++;
+    stops[o.name]++; if (((c.x - x) * fx + (c.z - z) * fz) / n.d < 0.9) askew++;
   } });
   const cars = world.info.cars; let field = 0, lots = cars.length / 4;
   for (let i = 0; i < cars.length; i += 4) if (world.terrain.surface(cars[i] / 10, cars[i + 1] / 10) === 12) field++;
@@ -265,7 +267,7 @@ const checks = {
   "sin errores": !errors.length, "intro de 30 segundos": result.intro >= 30, "láminas de la intro": slides.length > 3 && slides[0][0] === 4 && slides.every(([, status]) => status === 200) && new Set(slides.map(([n]) => n)).size === slides.length, "empieza junto al cartel": result.entrance.buttons === 1 && result.entrance.toSign < 14 && result.entrance.surface !== 0, "camina": result.walked > 5, "no atraviesa muros": result.crossed === 0, "pisa el suelo": result.onGround < 0.3,
   "sube al coche": result.entered, "acelera": result.topSpeed > 8, "no sale del mapa": result.escaped === 0, "baja del coche": result.exited,
   "hay bicicletas": result.bikes > 0, "la bicicleta pedalea": result.easy > 4 && result.hard > result.easy + 1 && result.hard < 11,
-  "todos los vehículos se conducen": Object.keys(result.fleet).length === 22 && result.restored && Object.values(result.fleet).every((v) => v.in && v.out && v.top > Math.min(3, v.limit * 0.2) && v.turn > 0.1 && v.stop < 1),
+  "todos los vehículos se conducen": Object.keys(result.fleet).length === 23 && result.restored && Object.values(result.fleet).every((v) => v.in && v.out && v.top > Math.min(3, v.limit * 0.2) && v.turn > 0.1 && v.stop < 1),
   "todas las armas abaten": Object.keys(result.guns).length === 9 && Object.values(result.guns).every(Boolean), "los vehículos arden y explotan": result.blast.lit && result.blast.wreck && result.blast.beside > 0.1 && result.blast.far === 0 && result.blast.closed,
   "los muros cubren": result.cover.low < 0.7 && result.cover.high === 1, "conductor abatido": result.slumped, "sale despedido y se levanta": result.flung, "rueda de armas": result.wheel, "sin parpadeo al ajustar la resolución": result.flicker === "rd", "sin niños en la calle": result.adults,
   "letra propia, iconos y sin emojis": result.ui.fonts && !result.ui.emoji && result.ui.icons === 0,
@@ -273,7 +275,7 @@ const checks = {
   "aparcamientos llenos": result.parkedCars > 3000 && result.woken > 8 && result.dormant === 0 && result.inPlace < 0.1 && result.asleep,
   "detalles de las capturas": !result.details.missing.length && result.details.screens > 5 && result.details.open === 0 && result.details.words > 3,
   "patios y piscinas de la ortofoto": result.details.water > 300 && result.details.yards > 20000,
-  "marquesinas de cara a la calle": result.details.stops > 30 && result.details.askew === 0, "aparcamientos sin hierba": result.details.lots > 3000 && result.details.field === 0, "carteles del mismo color": result.details.signs === 1,
+  "marquesinas de cara a la calle": result.details.stops.bus > 15 && result.details.stops.parada > 20 && result.details.askew === 0, "aparcamientos sin hierba": result.details.lots > 3000 && result.details.field === 0, "carteles del mismo color": result.details.signs === 1,
   "las vallas frenan": result.fences > 50 && result.leaks === 0,
   "luces solo de noche": result.lights.noon === 0 && result.lights.night > 3, "pasa el tiempo": result.clock === "00:30",
   "descampados con hierba y sin muros": result.scrub > 200 && result.wildFence < 5, "vecinos distintos": result.looks > result.people * 0.9,

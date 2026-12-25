@@ -504,7 +504,7 @@ export class Game {
   get pins(): Pin[] {
     const w = this.where, away = (d: { x: number; z: number }) => Math.hypot(d.x - w.x, d.z - w.z), near = [...this.dealers.list].sort((a, b) => away(a) - away(b))[0];
     const { job, left } = this.courier, round: Pin[] = !job ? [] : [...job.stops.filter((s) => !s.done).map((s): Pin => ({ x: s.x, z: s.z, icon: "i-caja", far: s === this.courier.goal })), ...(left && job.ridden ? [] : [{ x: job.bay.x, z: job.bay.z, icon: "i-moto" as const, far: true }])];
-    return [...this.dealers.list.map((d): Pin => ({ x: d.x, z: d.z, icon: "i-caravana", far: d === near })), ...VENUES.map((v): Pin => ({ ...toWorld(v, v.size[0] / 2, v.size[1] / 2), off: this.interiors.isClosed(v), icon: ({ pepepizza: "i-pizza", pacoburger: "i-burger", mercao: "i-mercao", lili: "i-mercao", beibi: "i-banco", lacaka: "i-banco" } as const)[v.id] })), ...this.traffic.cars.filter((c) => c.kind === "blindado" && !c.open && !c.player).map((c): Pin => ({ x: c.x, z: c.z, icon: "i-blindado" })), ...round];
+    return [...this.dealers.list.map((d): Pin => ({ x: d.x, z: d.z, icon: "i-caravana", far: d === near })), ...VENUES.map((v): Pin => ({ ...toWorld(v, v.size[0] / 2, v.size[1] / 2), off: this.interiors.isClosed(v), icon: ({ pepepizza: "i-pizza", damas: "i-pizza", pacoburger: "i-burger", mercao: "i-mercao", lili: "i-mercao", beibi: "i-banco", lacaka: "i-banco" } as const)[v.id] })), ...this.traffic.cars.filter((c) => c.kind === "blindado" && !c.open && !c.player).map((c): Pin => ({ x: c.x, z: c.z, icon: "i-blindado" })), ...round];
   }
 
   private hud(dt: number) {

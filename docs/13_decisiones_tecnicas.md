@@ -118,3 +118,7 @@
 | D-114 | Segundo supermercado, Los Lili, parodia de Lidl, en su sitio real: calle Numa con Madre Paula Montalt. Logotipo propio: dos hermanos que comparten bigote sobre una margarita. Interior y lemas, inventados | Petición del usuario, con cinco capturas | Tomada |
 | D-115 | El límite jugable se amplía para que entren el supermercado, su aparcamiento y el final de la calle Numa: antes la barrera cortaba el aparcamiento por la mitad. El resto del polígono sigue fuera | Sin ello no se podría entrar | Tomada |
 | D-116 | Ala baja, torre de paneles, cuatro marquesinas y plazas, trazadas sobre la ortofoto; alturas a ojo. Las barreras de la entrada se dejan levantadas | Bajadas cortarían el paso al coche | Tomada |
+| D-117 | Damas Pizza, parodia de Domino's, en su sitio real: avenida de Europa, junto a la glorieta París. Logotipo propio: tablero de damas puesto de pico, con una dama coronada. Interior y lemas, inventados | Petición del usuario, con dos capturas | Tomada |
+| D-118 | Ante el local, acera más estrecha, plazas en ángulo, zona amarilla de carga y poste de la parada, movidos o añadidos según las capturas y la ortofoto | OSM no recoge el aparcamiento y pone la parada ante el portal | Tomada |
+| D-119 | Las paradas que OSM marca sin marquesina (`shelter=no`) son solo un poste, en todo el mapa | Dato real que no se usaba | Tomada |
+| D-120 | Cada local de reparto tiene una moto aparcada cerca de la puerta. Se puede robar con un puente y se repone al alejarse | Se ve en las capturas | Tomada |

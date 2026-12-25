@@ -225,14 +225,15 @@ function post(batch: Batch, x: number, z: number, y0: number, y1: number, r: num
 function split(batch: Batch, i: number, a: number[], b: number[], ground: boolean): [i: number, ax: number, az: number, bx: number, bz: number, hole: number][] {
   const f = ground ? frontOn(a[0], a[1], b[0], b[1]) : null;
   if (!f) return [[i, a[0], a[1], b[0], b[1], -Infinity]];
-  const { v, k, starts } = f, [dx, dz] = axis(v, k), at = (s: number) => [v.corner[0] + dx * s, v.corner[1] + dz * s], L = Math.min(v.size[k], Math.hypot(b[0] - a[0], b[1] - a[1])), end = at(L);
+  const { v, k, starts } = f, [dx, dz] = axis(v, k), at = (s: number) => [v.corner[0] + dx * s, v.corner[1] + dz * s], far = starts ? b : a, L = Math.min(v.size[k], Math.hypot(far[0] - v.corner[0], far[1] - v.corner[1])), end = at(L);
   batch.paint(srgb(v.brick), v.stone ? Tex.Granite : v.plain ? Tex.Plain : Tex.BrickWall);
   const brick = (s: number, e: number, y0: number, y1: number) => { const [p, q] = starts ? [at(s), at(e)] : [at(e), at(s)]; batch.wall(p[0], p[1], q[0], q[1], v.level + y0, v.level + y1, (e - s) / 3, (y1 - y0) / 3); };
   for (const [s, e] of v.fronts[k].piers) if (s < L) brick(s, Math.min(e, L), -1.2, v.sign[1]);
   for (const [s, e] of panes(v, k)) brick(s, e, -1.2, (v.sill ?? 0.34) - 0.02);
   brick(0, L, v.sign[1], v.top);
-  const hole = v.level + v.top;
-  return starts ? [[i, a[0], a[1], end[0], end[1], hole], [i, end[0], end[1], b[0], b[1], -Infinity]] : [[i, a[0], a[1], end[0], end[1], -Infinity], [i, end[0], end[1], b[0], b[1], hole]];
+  // el frente puede empezar en una esquina o a mitad de la fachada
+  const snap = (p: number[], q: number[]) => (Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.4 ? q : p), [p, q] = starts ? [snap(at(0), a), snap(end, b)] : [snap(end, a), snap(at(0), b)];
+  return [[i, a[0], a[1], p[0], p[1], -Infinity], [i, p[0], p[1], q[0], q[1], v.level + v.top], [i, q[0], q[1], b[0], b[1], -Infinity]];
 }
 
 function addBuilding(batch: Batch, b: Building, walls: Walls) {

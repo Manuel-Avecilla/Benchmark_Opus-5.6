@@ -24,6 +24,7 @@
 ],
 "gaps": [[80.5,336.5,5.5]],
 "trees": [
+ {"_": "acera de Damas Pizza", "kind": 9, "radius": 1.7, "points": [[572.6,668.6],[588.0,681.1]]}, {"kind": 8, "radius": 1, "points": [[578.4,673.4]]},
  {"_": "naranjo podado en bola delante del banco", "kind": 1, "radius": 1.9, "points": [[-68.4,-54.2]]},
  {"_": "palmeras de abanico con la falda seca", "kind": 14, "radius": 2.3, "points": [[-127,-731],[-124.5,-727],[-121,-722.5],[-115.5,-718],[-112.5,-715.5]]},
  {"kind": 14, "radius": 2.1, "points": [[-115.5,221.5],[-110.3,232],[151,-160],[441,-213],[78,349],[92,352]]},
@@ -87,13 +88,13 @@
  {"_": "murales de autoría propia sobre la pantalla: solo se imita que hay murales", "a": [366,-284.5], "b": [383,-268]}, {"a": [383,-268], "b": [397,-252]}, {"a": [397,-252], "b": [405,-242.5]}, {"a": [441,-209], "b": [449,-196]}, {"a": [449,-196], "b": [461,-175.5]}, {"a": [461,-175.5], "b": [474,-160]}
 ],
 "_signs_out": "locales con interior propio y nombre parodiado (src/world/venues.ts), y un duplicado que caía encima",
-"signs_out": ["BBVA", "Lidl", "Mercadona", "Telepizza", "Telepizza Montequinto", "Burger King", "Aromas Perfumerías - Montequinto"],
+"signs_out": ["BBVA", "Domino's Pizza", "Lidl", "Mercadona", "Telepizza", "Telepizza Montequinto", "Burger King", "Aromas Perfumerías - Montequinto"],
 "_crossings": "pasos de peatones que se ven en la ortofoto y faltan en OSM: esquina de la avenida de los Pinos con la calle del banco",
 "crossings": [[-70.9,-57.2],[-63.4,-40.5]],
-"_paved": "asfalto que se ve en la ortofoto y OSM no recoge: la batería de la calle Numa ante Los Lili",
-"paved": [[[-629.6,-663],[-632,-641],[-637,-607.5],[-628,-605],[-622,-663]]],
-"_nudges": "nudos de calle que OSM pone a un lado de la calzada que muestra la ortofoto: [nudo cercano, sitio]",
-"nudges": [[[-631.7,-596.1],[-629.7,-595.2]]],
+"_paved": "asfalto que se ve en la ortofoto y OSM no recoge: la batería de la calle Numa ante Los Lili y la de la avenida de Europa ante Damas Pizza",
+"paved": [[[-629.6,-663],[-632,-641],[-637,-607.5],[-628,-605],[-622,-663]], [[560.4,662.8],[563.2,661.8],[595.0,687.6],[594.6,690.5],[594.2,690.9],[560.1,663.2]]],
+"_nudges": "nudos que OSM pone a un lado de donde los muestran la ortofoto o las capturas, como la parada ante Damas Pizza: [nudo cercano, sitio]",
+"nudges": [[[-631.7,-596.1],[-629.7,-595.2]], [[584.0,682.5],[573.9,671.7]]],
 "signs": {"De Ferro": [-388,88.4], "Golden Burger Montequinto": [-394.5,87.4], "Golden Pizza & Burger": [-401,86.4], "Clínica Luces": [-353.1,64], "Aula Big Bang": [-352.4,58], "Artimarket": [-45.5,-41], "Clínica Dental RM": [-409.5,-828], "Bodega Luciana": [-416,-826]},
 "spots": [
  {"_":"glorieta Tácito: tres setos recortados en bola","k":"seto","at":[[-351.6,110.3],[-339.8,108.8],[-342,116.5]],"a":0},
@@ -150,7 +151,12 @@
  {"c": [104,176,150], "r": [[-245.5,-819],[-240,-826.5],[-236,-825],[-235,-816.5]]}
 ],
 "_rows": "ejes de filas de coches en batería que se ven en la ortofoto dentro de explanadas donde el reparto automático las pone en otro sitio",
+"_yellow": "bordillos pintados de amarillo, además de los de las esquinas",
+"yellow": [[[575.4,670.5],[590.2,682.5],[588.9,684.0],[574.2,672.0]]],
+"_strokes": "zona de carga y descarga ante Damas Pizza, en amarillo",
+"strokes": [[[576.8,673.0],[575.9,678.1]],[[575.5,677.8],[576.3,678.4]],[[575.9,678.1],[579.0,674.8]],[[579.0,674.8],[578.2,679.9]],[[577.8,679.6],[578.6,680.2]],[[578.2,679.9],[581.3,676.6]],[[581.3,676.6],[580.4,681.8]],[[580.0,681.4],[580.8,682.1]],[[580.4,681.8],[583.5,678.5]],[[583.5,678.5],[582.7,683.6]],[[582.3,683.3],[583.1,683.9]],[[582.7,683.6],[585.8,680.3]],[[585.8,680.3],[584.9,685.4]],[[584.5,685.1],[585.3,685.7]],[[584.9,685.4],[588.0,682.1]],[[588.0,682.1],[587.2,687.2]],[[586.8,686.9],[587.6,687.6]]],
 "rows": [
+ {"_": "batería en ángulo de la avenida de Europa", "line": [[574.2,673.8],[562.5,664.2]], "skew": 30}, {"line": [[593.5,689.5],[588.4,685.4]], "skew": 30},
  [[-626.2,-661.5],[-629,-638],[-632.6,-609.5]],
  [[-679.8,-651.5],[-651,-643.2]],
  [[-668.1,-637.6],[-646.2,-632.4]],

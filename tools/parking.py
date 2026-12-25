@@ -151,9 +151,12 @@ def stalls(osm, roads, bands, asphalt, items):
     out = []
     dirt = lots(osm, False)
     # filas anotadas: van primero y vacían su entorno del reparto automático
-    marked = [LineString(sites.utm(r)) for r in details.DATA["rows"]]
-    for row in marked:
-        _, p, t, n = rail(row, [0], PITCH)
+    rows = [r if isinstance(r, dict) else {"line": r} for r in details.DATA["rows"]]
+    marked = [LineString(sites.utm(r["line"])) for r in rows]
+    for row, r in zip(marked, rows):
+        k = np.radians(r.get("skew", 0))  # en ángulo: el morro, girado hacia donde avanza la fila
+        _, p, t, n = rail(row, [0], PITCH / np.cos(k))
+        t, n = t * np.cos(k) - n * np.sin(k), n * np.cos(k) + t * np.sin(k)
         out += [(q[0], a, b, True, 0.9) for q, a, b in zip(p, t, n)]
     ours, near = len(out), shapely.union_all(marked).buffer(9)
     for area in lots(osm):

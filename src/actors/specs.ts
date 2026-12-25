@@ -31,6 +31,7 @@ export const SPECS: Record<string, Spec> = {
   escuter: { name: "Paseo 125", bike: true, pose: "ride", length: 1.8, width: 0.66, wheel: 0.24, axle: 0.63, track: 0, tyre: 0.11, rim: "moto", power: 7.5, top: 27, grip: 9, turn: 0.7, mass: 0.4, seat: [0, 0, 0.26], paints: [0xe9e2cc, 0x9fc0c8, 0xb23a2e, 0x2a2c30, 0x5f7f5a] },
   pepemoto: { name: "Moto de PepePizza", bike: true, pose: "ride", length: 1.95, width: 0.68, wheel: 0.24, axle: 0.63, track: 0, tyre: 0.11, rim: "moto", power: 8, top: 26, grip: 9, turn: 0.7, mass: 0.45, seat: [0, 0, 0.2], paints: [0xb8202c] },
   pacomoto: { name: "Moto de PacoBurger", bike: true, pose: "ride", length: 1.95, width: 0.68, wheel: 0.24, axle: 0.63, track: 0, tyre: 0.11, rim: "moto", power: 8, top: 26, grip: 9, turn: 0.7, mass: 0.45, seat: [0, 0, 0.2], paints: [0xe2502a] },
+  damamoto: { name: "Moto de Damas Pizza", bike: true, pose: "ride", length: 1.95, width: 0.68, wheel: 0.24, axle: 0.63, track: 0, tyre: 0.11, rim: "moto", power: 8, top: 26, grip: 9, turn: 0.7, mass: 0.45, seat: [0, 0, 0.2], paints: [0xf1f1ee] },
   moto: { name: "Azahar 600", bike: true, pose: "ride", length: 2.05, width: 0.65, wheel: 0.31, axle: 0.7, track: 0, tyre: 0.15, rim: "moto", power: 14, top: 58, grip: 9, turn: 0.55, mass: 0.45, seat: [0, 0.03, 0.2], paints: [0xb8201a, 0x1f4f9a, 0x1c1d20, 0xe0a51e, 0x2f7a48] },
   bicicleta: { name: "Bicicleta", bike: true, pedal: true, pose: "pedal", length: 1.7, width: 0.55, wheel: 0.34, axle: 0.53, track: 0, tyre: 0.045, rim: "radios", power: 3.4, top: 10.5, grip: 10, turn: 0.8, mass: 0.12, seat: [0, 0.17, 0.2] },
   patinete: { name: "Patinete eléctrico", bike: true, pedal: true, pose: "scoot", length: 1.15, width: 0.45, wheel: 0.12, axle: 0.45, track: 0, tyre: 0.05, rim: "moto", power: 3, top: 7, grip: 10, turn: 0.8, mass: 0.1, seat: [0, 0.17, 0.12], paints: [0x2a2c30, 0x3a3d42, 0xb23a2e, 0x2f7a48] },
@@ -52,7 +53,7 @@ export const inLot = (seed: number) => pick(COMMON, seed);
 export const atKerb = (seed: number) => pick([...COMMON, ...TWO_WHEELS], seed);
 export const onRoad = (seed: number, wide: boolean) => pick(wide ? WIDE : MOVING, seed);
 /** Escúteres de reparto: rótulo del cajón, su color y el de las letras. No circulan: los dan los locales. */
-export const DELIVERY: Record<string, { text: string; box: number; ink: number }> = { pepemoto: { text: "PEPEPIZZA", box: 0xb8202c, ink: 0xfff3dc }, pacomoto: { text: "PACOBURGER", box: 0x5a3520, ink: 0xffb52e } };
+export const DELIVERY: Record<string, { text: string; box: number; ink: number }> = { pepemoto: { text: "PEPEPIZZA", box: 0xb8202c, ink: 0xfff3dc }, pacomoto: { text: "PACOBURGER", box: 0x5a3520, ink: 0xffb52e }, damamoto: { text: "DAMAS PIZZA", box: 0xf4f4f1, ink: 0x15528f } };
 /** Vehículos de la policía: llevan agentes, sirena y luces. */
 export const PATROL = new Set(["policia", "furgon"]);
 /** Vehículos que no caben por las calles del barrio. */

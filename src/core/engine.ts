@@ -33,7 +33,7 @@ const VOICES: Record<string, Voice> = {
   escuter: car({ hz: [58, 165], gears: 1, tone: [1, 0.6, 0.5, 0.35, 0.2], rough: 0.4, bright: 0.9, volume: 0.75, horn: [[587], "square", 0.25] }),
   moto: car({ hz: [62, 400], gears: 6, tone: [0.5, 0.9, 0.7, 1, 0.6, 0.7, 0.5, 0.4], rough: 0.2, bright: 2.2, volume: 1.05, horn: [[523, 659], "square", 0.3] }),
 };
-VOICES.pepemoto = VOICES.pacomoto = VOICES.escuter;
+VOICES.pepemoto = VOICES.pacomoto = VOICES.damamoto = VOICES.escuter;
 export const voiceOf = (kind: string) => VOICES[kind] ?? VOICES.berlina;
 
 /** Altura de vueltas, de 0 a 1, según la marcha que toca a cada velocidad. */

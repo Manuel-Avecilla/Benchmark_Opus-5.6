@@ -207,6 +207,8 @@ def main():
     props = []
     for ref, t in osm.node_tags.items():
         kind = {"bus_stop": "bus", "traffic_signals": "semaforo", "stop": "stop", "give_way": "ceda"}.get(t.get("highway"))
+        if kind == "bus" and t.get("shelter") == "no":
+            kind = "parada"  # solo el poste
         if kind and playable.contains(Point(osm.nodes[ref])):
             props.append([kind, *local(*osm.nodes[ref]), t.get("name", "")])
     foot, rails = decks.footbridge(terrain)

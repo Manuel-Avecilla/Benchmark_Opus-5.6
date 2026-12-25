@@ -89,6 +89,7 @@ def ribbon(line, width):
 def paint(roads, paths, osm, classes, near):
     """Marcas de color: cuadrilátero UTM, color y altura sobre la rasante. `near` son las esquinas."""
     asphalt, walk = classes[1], classes[2]
+    near = shapely.unary_union([near, *(Polygon(utm(r)) for r in DATA["yellow"])])
     shapely.prepare(asphalt)
     shapely.prepare(walk)
     out = []
@@ -140,6 +141,8 @@ def paint(roads, paths, osm, classes, near):
         for g in shapely.get_parts(shapely.constrained_delaunay_triangles(Polygon(utm(f["r"])).intersection(asphalt))):
             c = shapely.get_coordinates(g)[:3]
             out.append(([*c, c[2]], tuple(f["c"]), FLAT))
+    for s in DATA["strokes"]:
+        out += [(q, YELLOW, FLAT) for q in ribbon(LineString(utm(s)), 0.14)]
     for h in DATA["humps"]:
         line = LineString(utm([h["a"], h["b"]]))
         for k in range(round(line.length / 0.5)):

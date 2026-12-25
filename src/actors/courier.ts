@@ -4,7 +4,7 @@ import type { Gps } from "../ui/gps";
 import type { Interiors } from "../world/interiors";
 import { Surface } from "../world/data";
 import { findRoute } from "../world/route";
-import { toWorld, type Venue, type VenueId } from "../world/venues";
+import { toWorld, type Venue, type VenueId, VENUES } from "../world/venues";
 import type { World } from "../world/world";
 import { finished } from "./fleet";
 import { type Hold, type Humans, type Look, randomLook } from "./humans";
@@ -15,7 +15,7 @@ import type { Traffic } from "./traffic";
 import { Vehicle } from "./vehicle";
 
 /** Los que contratan, y la moto que dan. */
-const FIRMS: Partial<Record<VenueId, string>> = { pepepizza: "pepemoto", pacoburger: "pacomoto" };
+const FIRMS: Partial<Record<VenueId, string>> = { pepepizza: "pepemoto", pacoburger: "pacomoto", damas: "damamoto" };
 /** Entregas por turno, y lo que se paga por cada una y por cada cien metros. A ojo. */
 const STOPS = 4, EACH = 15, PER_100 = 3;
 /** Metros del local a los que quedan los clientes, y entre uno y otro. */
@@ -45,6 +45,7 @@ export class Courier {
     const make = (draw: (s: Shape) => void) => { const s = new Shape(); draw(s); const m = new THREE.InstancedMesh(s.build(), finished(false), STOPS + 1); m.frustumCulled = false; m.castShadow = true; m.count = 0; this.group.add(m); return m; };
     this.boxes = {
       pepepizza: make((s) => { for (const y of [0, 0.055]) { s.box(0.4, 0.045, 0.4, 0, y, 0, [0xefe6d2, 0, 0.1]); s.box(0.404, 0.014, 0.404, 0, y, 0, [0xb8202c, 0, 0.1]); } s.tube([0, 0.077, 0], [0, 0.08, 0], 0.13, [0xb8202c, 0, 0.1], 18); }),
+      damas: make((s) => { for (const y of [0, 0.055]) { s.box(0.4, 0.045, 0.4, 0, y, 0, [0xf4f4f1, 0, 0.1]); s.box(0.404, 0.014, 0.404, 0, y, 0, [0x15528f, 0, 0.1]); } for (const [x, z, c] of [[-0.06, -0.06, 0xd42b38], [0.06, 0.06, 0xd42b38], [0.06, -0.06, 0x15528f], [-0.06, 0.06, 0x15528f]]) s.box(0.12, 0.004, 0.12, x, 0.079, z, [c, 0, 0.1]); }),
       pacoburger: make((s) => { s.box(0.26, 0.3, 0.17, 0, 0.12, 0, [0xc99a62, 0, 0.1]); s.box(0.262, 0.1, 0.172, 0, 0.12, 0, [0xe2502a, 0, 0.1]); s.box(0.262, 0.03, 0.172, 0, 0.255, 0, [0xb5854f, 0, 0.1]); }),
     };
     const ring = new THREE.CylinderGeometry(1.15, 1.15, 1.3, 28, 1, true).translate(0, 0.65, 0), p = ring.attributes.position, c = new Float32Array(p.count * 4);
@@ -82,14 +83,14 @@ export class Courier {
   }
 
   /** Hueco para la moto junto a la puerta: llano, sin muros ni coches y con paso libre. */
-  private bay(v: Venue): Spot {
+  private bay(v: Venue, spare = false): Spot | null {
     const { walls, terrain, streets } = this.world, k = v.fronts[1].doors.length ? 1 : 0, [a, b] = v.fronts[k].doors[0], mid = (a + b) / 2, at = (out: number, along: number) => (k ? toWorld(v, -out, mid + along) : toWorld(v, mid + along, -out)), door = at(1.2, 0), h = terrain.height(door.x, door.z), tip = at(1.2, 1), a0 = Math.atan2(-(tip.x - door.x), -(tip.z - door.z));
     for (let far = 2; far < 14; far += 0.5) for (const along of [far, -far]) for (const out of [1.6, 2.4, 3.4, 4.6, 6]) {
       const p = at(out, along);
       if (!streets.inside(p.x, p.z) || Math.abs(terrain.height(p.x, p.z) - h) > 0.7 || walls.push({ ...p }, 1.15, h) || walls.ray(door.x, door.z, p.x, p.z) < 1 || this.traffic.parked.near(p.x, p.z, 3).length || this.traffic.cars.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 1.4 + c.spec.length / 2)) continue;
       return { ...p, a: a0 };
     }
-    return { ...door, a: a0 };
+    return spare ? null : { ...door, a: a0 };
   }
 
   /** Acepta el turno: uniforme puesto y moto en la puerta. */
@@ -99,7 +100,7 @@ export class Courier {
     // la de un turno anterior que siga por ahí se retira
     const { cars } = this.traffic, kind = FIRMS[v.id]!, old = cars.findIndex((c) => c.kind === kind && !c.driver && !c.wreck);
     if (old >= 0) cars.splice(old, 1);
-    const bay = this.bay(v), bike = new Vehicle(kind, 0, bay.x, bay.z, bay.a);
+    const bay = this.bay(v)!, bike = new Vehicle(kind, 0, bay.x, bay.z, bay.a);
     bike.kept = true; bike.settle(this.world, 0); cars.push(bike);
     this.job = { ...offer, bike, bay, ridden: false }; this.offered = this.led = null;
     const { top, sleeve, legs, shoes, extra, parts } = this.interiors.staff(v); dress({ top, sleeve, legs, shoes, extra, parts });
@@ -142,6 +143,7 @@ export class Courier {
   update(dt: number, p: Player, car: Vehicle | null) {
     if ((this.noted -= dt) <= 0) this.note = "";
     const j = this.job;
+    if ((this.idle -= dt) <= 0) { this.idle = 2; this.restock(p); }
     if (!j) return;
     const { bike, bay } = j;
     if (bike.wreck || !this.traffic.cars.includes(bike)) { this.end("Sin moto no hay paga"); return; }
@@ -154,7 +156,19 @@ export class Courier {
     const { pay } = j;
     this.end(`Turno terminado: cobras ${pay} €`); this.loot.gain(pay);
   }
-  private wait = 0;
+  private wait = 0; private idle = 0;
+  /** Cada local tiene su moto de reparto aparcada a la puerta. Se repone cuando no hay nadie delante. */
+  private restock(p: { x: number; z: number }) {
+    const { cars } = this.traffic;
+    for (const v of VENUES) {
+      const kind = FIRMS[v.id], d = Math.hypot(v.corner[0] - p.x, v.corner[1] - p.z);
+      if (!kind || d < 70 || d > 150 || cars.some((c) => c.kind === kind)) continue;
+      const at = this.bay(v, true);
+      if (!at) continue;
+      const bike = new Vehicle(kind, 0, at.x, at.z, at.a).shut();
+      bike.settle(this.world, 0); cars.push(bike);
+    }
+  }
 
   /** Va a pie, con las manos libres y cerca del cliente: lleva el pedido en brazos. */
   carrying(p: { x: number; z: number }, free: boolean) { const j = this.job, g = this.goal; return !!j && free && this.left > 0 && j.ridden && Math.hypot(g!.x - p.x, g!.z - p.z) < CARRY; }
