@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { finished } from "../actors/fleet";
-import { type Humans, type Look, randomLook } from "../actors/humans";
+import { type Hold, type Humans, type Look, randomLook } from "../actors/humans";
 import { Shape, type V3 } from "../actors/shape";
 import type { Walls } from "./collision";
 import { type Bake, burger, cup, fill, frame, DISPLAY, paco, pepe, pizza, planks, Prints, tiles, TEXT, words } from "./prints";
 import { mercao } from "./mercao";
-import { axis, panes, toWorld, type Venue, VENUES } from "./venues";
+import { axis, panes, toWorld, type Venue, venueAt, VENUES } from "./venues";
 
 /** Hasta dónde se dibuja un interior: lo que alcanza a verse por el escaparate. */
 const SEEN = 90, PEOPLE = 40;
@@ -249,9 +249,9 @@ export class Interiors {
   readonly group = new THREE.Group();
   /** Sombra de quien anda por dentro: la luz fija del local no la daría. */
   private shade: THREE.Mesh;
-  private rooms: { v: Venue; group: THREE.Group; guests: (Guest & { wx: number; wz: number; a: number })[]; clerk: Look; cx: number; cz: number; near: THREE.Mesh[]; shut: THREE.Mesh }[];
+  private rooms: { /** Persiana, cuánto ha bajado y barreras de las puertas; local cerrado; gente con las manos arriba. */ shutter: THREE.Group; drop: number; gates: number[]; closed: boolean; held: boolean;  v: Venue; group: THREE.Group; guests: (Guest & { wx: number; wz: number; a: number })[]; clerk: Look; cx: number; cz: number; near: THREE.Mesh[]; shut: THREE.Mesh }[];
 
-  constructor(walls: Walls) {
+  constructor(private walls: Walls) {
     const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = c.height = 64;
     const soft = g.createRadialGradient(32, 32, 4, 32, 32, 32); soft.addColorStop(0, "rgba(0,0,0,.5)"); soft.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = soft; g.fillRect(0, 0, 64, 64);
     this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
@@ -265,28 +265,67 @@ export class Interiors {
       const shut = new THREE.Mesh(dim.build(), finished(false)), glass = new THREE.Mesh(r.glass.build(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false })), front = new THREE.Mesh(r.outside.build(), finished(false)), prints = r.prints.mesh();
       glass.renderOrder = 1; front.receiveShadow = true;
       const room = new THREE.Mesh(lit, new THREE.MeshBasicMaterial({ vertexColors: true }));
-      group.add(room, prints, front, glass, shut);
+      const shutter = roller(v), gates = v.fronts.flatMap((f, k) => f.doors.map(([a, b]) => { const p = k ? toWorld(v, 0.05, a) : toWorld(v, a, 0.05), q = k ? toWorld(v, 0.05, b) : toWorld(v, b, 0.05), id = walls.add(p.x, p.z, q.x, q.z); walls.open(id, true); return id; }));
+      group.add(room, prints, front, glass, shut, shutter);
       // los ejes siguen las dos fachadas reales, que no llegan a formar un ángulo recto
       group.matrixAutoUpdate = false; group.matrix.set(ux, 0, wx, v.corner[0], 0, 1, 0, v.level, uz, 0, wz, v.corner[1], 0, 0, 0, 1);
       this.group.add(group);
       const mid = toWorld(v, v.size[0] / 2, v.size[1] / 2), place = (g: Guest) => { const at = toWorld(v, g.x, g.z), [dx, dz] = WAY[g.to]; return { ...g, wx: at.x, wz: at.z, a: Math.atan2(-(ux * dx + wx * dz), -(uz * dx + wz * dz)) }; };
-      return { v, group, near: [room, glass], shut, guests: r.guests.map(place), cx: mid.x, cz: mid.z, clerk: { skin: 0xd8a078, hair: 0x1d1510, top: shirt, legs: 0x26262a, shoes: 0x1c1a19, tall: 0.98, sleeve: 0xd8a078, extra: cap, parts: 1 << 1, girth: 1 } };
+      return { shutter, gates, drop: 0, closed: false, held: false, v, group, near: [room, glass], shut, guests: r.guests.map(place), cx: mid.x, cz: mid.z, clerk: { skin: 0xd8a078, hair: 0x1d1510, top: shirt, legs: 0x26262a, shoes: 0x1c1a19, tall: 0.98, sleeve: 0xd8a078, extra: cap, parts: 1 << 1, girth: 1 } };
     });
   }
 
+  private of(v: Venue) { return this.rooms.find((r) => r.v === v)!; }
+  /** Ropa de quien atiende. */
+  staff(v: Venue) { return this.of(v).clerk; }
+  /** Todos con las manos en alto. */
+  scare(v: Venue, on: boolean) { this.of(v).held = on; }
+  /** Echa el cierre, o abre. */
+  close(v: Venue, on: boolean) { const r = this.of(v); r.closed = on; if (!on) { r.drop = 0; for (const id of r.gates) this.walls.open(id, true); } }
+  isClosed(v: Venue) { return this.of(v).closed; }
+  /** Local cerrado ante cuya puerta está quien se encuentra en ese punto. */
+  shutAt(x: number, z: number) { return this.rooms.find(({ v, closed }) => closed && v.fronts.some((f, k) => f.doors.some(([a, b]) => { const p = k ? toWorld(v, 0, (a + b) / 2) : toWorld(v, (a + b) / 2, 0); return Math.hypot(p.x - x, p.z - z) < 3.5; })))?.v ?? null; }
+
+  /** Baja la persiana de los que cierran, cuando ya no queda nadie dentro. */
+  update(dt: number, people: { x: number; z: number; dead?: number }[]) {
+    for (const r of this.rooms) {
+      if (!r.closed || r.drop === 1 || (!r.drop && people.some((p) => !p.dead && [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].some(([x, z]) => venueAt(p.x + x, p.z + z) === r.v)))) continue;
+      if (!r.drop) for (const id of r.gates) this.walls.open(id, false);
+      r.drop = Math.min(1, r.drop + dt / 1.6);
+    }
+  }
+
   /** Local en cuyo mostrador está quien se encuentra en ese punto. */
-  serving(x: number, z: number) { return VENUES.find((v) => { const o = toWorld(v, ...v.order); return Math.hypot(o.x - x, o.z - z) < 1.5; }) ?? null; }
+  serving(x: number, z: number) { return VENUES.find((v) => { const r = this.of(v); if (r.closed || r.held) return false; const o = toWorld(v, ...v.order); return Math.hypot(o.x - x, o.z - z) < 1.5; }) ?? null; }
 
   draw(h: Humans, eye: { x: number; z: number }, who: { x: number; z: number }, indoors: Venue | null) {
     this.shade.visible = !!indoors;
     if (indoors) this.shade.position.set(who.x, indoors.level + 0.02, who.z);
-    for (const { v, group, near, shut, guests, clerk, cx, cz } of this.rooms) {
+    for (const { v, group, near, shut, guests, clerk, cx, cz, shutter, drop, closed, held } of this.rooms) {
       const d = Math.hypot(cx - eye.x, cz - eye.z);
-      group.visible = d < 450; shut.visible = d >= SEEN; for (const m of near) m.visible = d < SEEN;
-      if (d > PEOPLE) continue;
-      for (const g of guests) h.draw(g.wx, v.level, g.wz, g.a, g.look, g.stands ? "walk" : "sit");
+      group.visible = d < 450; shut.visible = d >= SEEN || drop === 1; for (const m of near) m.visible = !shut.visible;
+      shutter.visible = drop > 0 && d < 250; shutter.children.forEach((o) => { o.scale.y = Math.max(0.02, drop); });
+      if (d > PEOPLE || closed) continue;
+      for (const g of guests) h.draw(g.wx, v.level, g.wz, g.a, g.look, g.stands ? "walk" : "sit", 0, 0, 0, held ? UP : undefined);
       const c = toWorld(v, ...v.clerk), o = toWorld(v, ...v.order), t = Math.hypot(who.x - c.x, who.z - c.z) < 7 ? who : o;
-      h.draw(c.x, v.level, c.z, Math.atan2(-(t.x - c.x), -(t.z - c.z)), clerk, "walk");
+      h.draw(c.x, v.level, c.z, Math.atan2(-(t.x - c.x), -(t.z - c.z)), clerk, "walk", 0, 0, 0, held ? UP : undefined);
     }
   }
+}
+const UP: Hold = { grip: "up", aim: 0, pitch: 0, kick: 0, swing: 0, reload: 0 };
+
+/** Persiana metálica de cada puerta, con su cartel. Cuelga del dintel: al encogerla en vertical, sube. */
+function roller(v: Venue) {
+  const group = new THREE.Group(), top = v.sign[0], s = new Shape(), c = document.createElement("canvas"), g = c.getContext("2d")!;
+  c.width = 512; c.height = 256; g.textAlign = "center"; g.textBaseline = "middle"; fill("#f4efe2")(g, 512, 256); g.fillStyle = "#b8202c"; g.fillRect(0, 0, 512, 160); words(g, "CERRADO", 256, 86, 84, "#fff", DISPLAY, 470); words(g, "Disculpen las molestias", 256, 208, 50, "#2a2118", TEXT, 470);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const sheet = new THREE.MeshLambertMaterial({ map });
+  v.fronts.forEach((f, k) => { for (const [a, b] of f.doors) {
+    const put = (s0: number, s1: number, y0: number, y1: number, d0: number, d1: number, color: number) => (k ? s.box(d1 - d0, y1 - y0, s1 - s0, (d0 + d1) / 2, (y0 + y1) / 2 - top, (s0 + s1) / 2, [color, 0, 0.35]) : s.box(s1 - s0, y1 - y0, d1 - d0, (s0 + s1) / 2, (y0 + y1) / 2 - top, (d0 + d1) / 2, [color, 0, 0.35]));
+    for (let y = 0; y < top - 0.01; y += 0.12) put(a, b, y, Math.min(top, y + 0.112), y % 0.24 < 0.12 ? -0.005 : -0.015, 0.05, y < 0.1 ? 0x5d6266 : 0x9a9fa2);
+    const sign = new THREE.PlaneGeometry(1.1, 0.55), m = (a + b) / 2; sign.rotateY(k ? -Math.PI / 2 : Math.PI); sign.translate(k ? -0.03 : m, 1.5 - top, k ? m : -0.03);
+    const mesh = new THREE.Mesh(sign, sheet); mesh.position.y = top; group.add(mesh);
+  } });
+  const slats = new THREE.Mesh(s.build(), finished(false)); slats.position.y = top; group.add(slats); group.visible = false;
+  return group;
 }

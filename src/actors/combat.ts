@@ -83,6 +83,8 @@ export class Combat {
   get gun() { return !["fist", "melee"].includes(WEAPONS[this.index].grip); }
   /** Lleva en la mano algo que mata a distancia. */
   get deadly() { return this.gun && !WEAPONS[this.index].stun && this.ready; }
+  /** Encañona a quien tiene delante: vale cualquier arma que se apunte, no las que se lanzan. */
+  get threat() { return this.gun && WEAPONS[this.index].grip !== "throw" && this.aim > 0.5; }
   get ready() { return this.aim > 0.3 || this.hot > 0; }
   get busy() { return this.swing > 0; }
 

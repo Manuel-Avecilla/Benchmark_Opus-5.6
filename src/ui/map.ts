@@ -16,7 +16,10 @@ const COLORS = ["#c3b189", "#f4f0e6", "#d6cbb5", "#93ab66", "#dcc7a4", "#b06a4c"
 /** Símbolo del documento, para dibujarlo en un lienzo. */
 const shape = (id: string) => new Path2D([...document.querySelectorAll(`#${id} path`)].map((p) => p.getAttribute("d")).join(""));
 /** Lugares y vehículos que se señalan en el mapa. */
-export interface Pin { x: number; z: number; icon: "i-caravana" | "i-blindado" | "i-pizza" | "i-burger" | "i-mercao"; /** Si queda fuera del radar, se ve en el borde. */ far?: boolean }
+export interface Pin { x: number; z: number; icon: "i-caravana" | "i-blindado" | "i-pizza" | "i-burger" | "i-mercao" | "i-caja" | "i-moto"; /** Cerrado: se ve apagado. */ off?: boolean; /** Si queda fuera del radar, se ve en el borde. */ far?: boolean }
+
+/** Las entregas llevan su propia señal: la del destino la taparía. */
+const marked = (pins: Pin[], t: { x: number; z: number }) => pins.some((p) => (p.icon === "i-caja" || p.icon === "i-moto") && Math.hypot(p.x - t.x, p.z - t.z) < 2);
 
 /** Plano cenital común al radar y al mapa de pausa. */
 export class MapView {
@@ -65,10 +68,10 @@ export class MapView {
     for (const p of pins) {
       const dx = (p.x - x) * scale, dz = (p.z - z) * scale, d = Math.hypot(dx, dz) || 1, k = d > 86 ? 86 / d : 1;
       if (k < 1 && !p.far) continue;
-      this.pin(g, R + (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * k, R + (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * k, 10, p.icon);
+      this.pin(g, R + (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * k, R + (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * k, 10, p);
     }
     const t = this.gps.target;
-    if (t) { const dx = (t.x - x) * scale, dz = (t.z - z) * scale, k = Math.min(1, 88 / (Math.hypot(dx, dz) || 1)); this.goal(g, R + (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * k, R + (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * k, 7); }
+    if (t && !marked(pins, t)) { const dx = (t.x - x) * scale, dz = (t.z - z) * scale, k = Math.min(1, 88 / (Math.hypot(dx, dz) || 1)); this.goal(g, R + (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * k, R + (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * k, 7); }
     lettering(g, "N", R + Math.sin(yaw) * 84, R - Math.cos(yaw) * 84, `400 17px ${DISPLAY}`, "#fff");
     g.save(); g.translate(R, R); g.rotate(marker); this.arrow(g, 9); g.restore();
   }
@@ -77,10 +80,10 @@ export class MapView {
   /** Señal del destino. */
   private goal(g: CanvasRenderingContext2D, x: number, y: number, r: number) { g.beginPath(); g.moveTo(x, y - r * 1.35); g.lineTo(x + r * 1.35, y); g.lineTo(x, y + r * 1.35); g.lineTo(x - r * 1.35, y); g.closePath(); g.fillStyle = "#b44cf0"; g.strokeStyle = "#000"; g.lineWidth = r * 0.7; g.lineJoin = "round"; g.stroke(); g.fill(); g.beginPath(); g.arc(x, y, r * 0.42, 0, 7); g.fillStyle = "#fff"; g.fill(); }
   private icons = new Map<string, Path2D>();
-  private pin(g: CanvasRenderingContext2D, x: number, y: number, r: number, icon: Pin["icon"]) {
+  private pin(g: CanvasRenderingContext2D, x: number, y: number, r: number, { icon, off }: Pin) {
     let path = this.icons.get(icon);
     if (!path) this.icons.set(icon, (path = shape(icon)));
-    g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = icon === "i-blindado" ? "#f6c500" : "#f4f0e6"; g.strokeStyle = "#000"; g.lineWidth = r * 0.22; g.fill(); g.stroke();
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = off ? "#8a8378" : icon === "i-caja" || icon === "i-moto" ? "#f29a3a" : icon === "i-blindado" ? "#f6c500" : "#f4f0e6"; g.strokeStyle = "#000"; g.lineWidth = r * 0.22; g.fill(); g.stroke();
     g.save(); g.translate(x, y); g.scale(r / 15, r / 15); g.translate(-12, -12); g.fillStyle = "#1b1710"; g.fill(path, "evenodd"); g.restore();
   }
   private arrow(g: CanvasRenderingContext2D, s: number) {
@@ -146,8 +149,8 @@ export class MapView {
       if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
       label(e.n, sx(p.x), sy(p.z), a, "#2a2118");
     }
-    for (const p of this.pins) this.pin(g, sx(p.x), sy(p.z), 15, p.icon);
-    if (this.gps.target) this.goal(g, sx(this.gps.target.x), sy(this.gps.target.z), 11);
+    for (const p of this.pins) this.pin(g, sx(p.x), sy(p.z), 15, p);
+    if (this.gps.target && !marked(this.pins, this.gps.target)) this.goal(g, sx(this.gps.target.x), sy(this.gps.target.z), 11);
     g.save(); g.translate(sx(this.me.x), sy(this.me.z)); g.rotate(-this.me.a); this.arrow(g, 11); g.restore();
   }
 }

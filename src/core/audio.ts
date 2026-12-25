@@ -251,7 +251,7 @@ export class Sound {
   click() { this.burst(0.14, 3800, 0.025, { type: "bandpass", q: 2 }); }
   /** Portazo: el de un vehículo grande es más hueco; a las motos se les pone la pata. */
   door(kind?: string) {
-    if (kind && ["bicicleta", "patinete", "moto", "escuter", "ciclomotor"].includes(kind)) { this.burst(0.18, 2200, 0.04, { type: "bandpass", q: 4 }); this.tone(0.06, 900, 700, 0.06, { type: "triangle" }); return; }
+    if (kind && ["bicicleta", "patinete", "moto", "escuter", "pepemoto", "pacomoto", "ciclomotor"].includes(kind)) { this.burst(0.18, 2200, 0.04, { type: "bandpass", q: 4 }); this.tone(0.06, 900, 700, 0.06, { type: "triangle" }); return; }
     const big = kind && ["camion", "autobus", "furgoneta", "furgon", "blindado"].includes(kind) ? 0.7 : 1;
     this.burst(0.16, 1800, 0.03, { type: "bandpass", q: 3 }); this.burst(0.42, 420 * big, 0.14, { delay: 0.06 }); this.tone(0.35, 130 * big, 55, 0.13, { delay: 0.06 });
   }

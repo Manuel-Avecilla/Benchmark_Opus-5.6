@@ -49,6 +49,8 @@ export class Hud {
     $("stars").hidden = !stars; $("stars").classList.toggle("search", searching);
     [...$("stars").children].forEach((s, i) => s.classList.toggle("on", i < stars));
   }
+  /** Lo que queda del reparto. */
+  job(text: string, back: boolean) { $("job").hidden = !text; if (text) { icon($("job"), back ? "moto" : "caja"); write($("job").lastElementChild!, text); } }
   /** Al subir se anuncia el modelo. */
   boarded(v: Vehicle) { $("car").textContent = v.spec.name; this.named = 3.5; }
 

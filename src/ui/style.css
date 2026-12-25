@@ -59,6 +59,8 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 .4em; border-radius: 3
 #route { position: absolute; left: 50%; top: 28px; transform: translateX(-50%); margin: 0; padding: 8px 16px; background: rgba(20,14,26,.86); color: #fff; font-size: 20px; border: 2px solid #000; pointer-events: none; white-space: nowrap; }
 #fed { display: flex; align-items: center; gap: 8px; font-size: 20px; text-shadow: var(--outline); }
 #fed svg { width: 40px; height: 20px; fill: var(--sun); stroke: #000; stroke-width: 2; paint-order: stroke fill; overflow: visible; }
+#job { display: flex; align-items: center; gap: 8px; font-size: 20px; text-shadow: var(--outline); }
+#job .icon { font-size: 26px; color: #f29a3a; stroke: #000; stroke-width: 3; paint-order: stroke fill; overflow: visible; }
 #shop li b { font-size: 18px; text-shadow: none; }
 #shop li svg { width: 68px; height: 34px; fill: currentColor; }
 #shop .dear, #shop .mine { color: rgb(255 255 255 / .5); }

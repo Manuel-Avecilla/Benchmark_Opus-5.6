@@ -10,6 +10,8 @@ Montequinto (Dos Hermanas, Sevilla) en 3D y en el navegador, con el aire de los 
 - **Vida en la calle:** tráfico, peatones que pasean, se sientan o sacan al perro, palomas y ciclo de día y noche. Algunos vecinos se defienden si les pegas.
 - **GPS:** abre el mapa con M, haz clic en tu destino y sigue la ruta del radar.
 - **Comida:** entra andando en PepePizza, PacoBurger o el supermercado Mercao y pide en el mostrador o en la caja. Pizza, hamburguesa y refresco suben tu salud y tu estamina durante un rato.
+- **Atracos:** apunta a quien atiende un local, coge el dinero y huye: el local cierra cinco minutos.
+- **Reparto:** trabaja para PepePizza o PacoBurger con su uniforme y su moto. Cobras al terminar las entregas y devolverla.
 - **Armas:** diez, en una rueda de selección. Empiezas con las manos vacías: se compran en seis autocaravanas aparcadas en descampados a las afueras.
 - **Coches cerrados:** se rompe la ventanilla y se hace el puente, con riesgo de alarma. Con la ganzúa se abren sin ruido y también se fuerzan los maleteros.
 - **Choques:** quitan vida y, a gran velocidad, el conductor sale despedido.
@@ -44,7 +46,7 @@ Abre la dirección que aparece en la terminal.
 | Mayús | Correr o pedalear fuerte |
 | Espacio | Saltar o freno de mano |
 | Clic / clic derecho | Disparar o golpear / apuntar |
-| E | Comprar; robar por la espalda o forzar un maletero (mantener) |
+| E | Comprar, trabajar o entregar; robar por la espalda o forzar un maletero (mantener) |
 | Tab / R | Rueda de armas / recargar |
 | H | Claxon o timbre |
 | T | Adelantar una hora |

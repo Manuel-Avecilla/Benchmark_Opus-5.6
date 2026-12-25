@@ -170,7 +170,7 @@ export class Traffic {
       this.parkedEdges.delete(id);
     }
     // vehículos abandonados lejos
-    for (let i = this.cars.length - 1; i >= 0; i--) { const v = this.cars[i]; if (v !== focus && !v.driver && gone(v.x, v.z, FAR + 60)) this.cars.splice(i, 1); }
+    for (let i = this.cars.length - 1; i >= 0; i--) { const v = this.cars[i]; if (v !== focus && !v.driver && !v.kept && gone(v.x, v.z, FAR + 60)) this.cars.splice(i, 1); }
 
     const near = streets.near(px, pz, 150);
     for (const e of near) if (!this.parkedEdges.has(e.id)) this.park(e, px, pz);

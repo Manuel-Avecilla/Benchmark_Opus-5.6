@@ -45,6 +45,8 @@ export class Vehicle {
   /** Segundos que le quedan a la alarma, y si algo lo acaba de golpear. */
   alarm = 0; rattled = false;
   touched = false;
+  /** No desaparece por lejos que quede. */
+  kept = false;
   private offsets: number[];
   impact = 0; // golpe del último paso, para sonido y daños
 

@@ -8,7 +8,7 @@ import type { VenueId } from "../world/venues";
 import { euros } from "./hud";
 
 /** Algo que se vende: `note`, lo que hace; `owned`, si ya no se puede comprar otra; `units`, cuántas tiene. */
-interface Good { id: string; name: string; price: number; note?: string; owned?: () => boolean; units?: () => number; take: () => void }
+export interface Good { id: string; name: string; price: number; note?: string; owned?: () => boolean; units?: () => number; take: () => void; /** Lo que se lee en vez del precio. */ tag?: string }
 export interface Menu { title: string; goods: Good[] }
 
 /** Lo que venden las autocaravanas. */
@@ -58,7 +58,7 @@ export class Shop {
   buy() {
     const g = this.menu.goods[this.at];
     if (g.owned?.()) return;
-    if (this.loot.pay(g.price)) g.take();
+    if (!g.price || this.loot.pay(g.price)) g.take();
     else { const row = this.rows[this.at]; row.classList.remove("no"); void row.offsetWidth; row.classList.add("no"); }
     if (this.open) this.draw();
   }
@@ -68,7 +68,7 @@ export class Shop {
     this.menu.goods.forEach((g, k) => {
       const li = this.rows[k], mine = !!g.owned?.(), n = g.units?.();
       li.classList.toggle("on", k === this.at); li.classList.toggle("dear", !mine && g.price > this.loot.money); li.classList.toggle("mine", mine);
-      li.lastElementChild!.textContent = mine ? "Comprada" : euros(g.price) + (n ? ` (tienes ${n})` : "");
+      li.lastElementChild!.textContent = mine ? "Comprada" : g.tag ? g.tag : euros(g.price) + (n ? ` (tienes ${n})` : "");
     });
   }
 }

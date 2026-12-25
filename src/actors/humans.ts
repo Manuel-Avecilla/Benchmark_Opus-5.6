@@ -12,7 +12,7 @@ export type Pose = "walk" | "air" | "drive" | "ride" | "pedal" | "scoot" | "fall
  * Lo que hacen los brazos con un arma, por encima de la postura: `aim` y `kick` de 0 a 1 (con los puños, `aim` es la guardia),
  * `pitch` en radianes, `swing` de 1 (empieza el golpe) a 0, `reload` de 0 a 1 mientras recarga y `blow`, el golpe que toca: derecha, izquierda o patada.
  */
-export interface Hold { grip: "fist" | "melee" | "one" | "two" | "shoulder" | "throw" | "phone" | "bound" | "cuff"; aim: number; pitch: number; kick: number; swing: number; reload: number; blow?: number }
+export interface Hold { grip: "fist" | "melee" | "one" | "two" | "shoulder" | "throw" | "phone" | "bound" | "cuff" | "up" | "carry"; aim: number; pitch: number; kick: number; swing: number; reload: number; blow?: number }
 const MAX = 60, COLORS = 8, WIDTH = BONES * 3 + COLORS;
 
 const TOPS = [0xb23a2e, 0x2e5fa3, 0xeae6da, 0x3f7a4c, 0xd9a531, 0x5b4a7d, 0x333333, 0xd98a9a, 0x7fa8c4, 0x8c2f45, 0xc9c0ad, 0x2f6f73, 0xe07b45, 0x55603a];
@@ -73,6 +73,9 @@ function armed(h: Hold, right: boolean, free: { a: number; b: number }) {
   // esposado, las manos a la espalda; y quien esposa, las manos por delante
   if (h.grip === "bound") return { a: -0.62, b: 0.3, in: -0.62 };
   if (h.grip === "cuff") return { a: 0.72, b: 0.62, in: 0.32 };
+  // manos arriba; y con una caja en brazos
+  if (h.grip === "up") return { a: 2.1, b: 0.95, in: -0.15 };
+  if (h.grip === "carry") return { a: 0.5, b: 1.12, in: 0.12 };
   if (h.reload > 0) {
     // la izquierda baja a por el cargador, lo encaja y monta el arma
     const l = h.reload;

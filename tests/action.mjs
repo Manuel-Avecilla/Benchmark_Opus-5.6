@@ -106,7 +106,7 @@ const result = await page.evaluate(async () => {
     g.begin({ ...s, a: 0 }); g.running = false; g.traffic.people.length = g.traffic.cars.length = 0; walk(v, enter); r.in = g.indoors?.id; walk(v, mid, v.order); r.floor = Math.abs(g.player.y - v.level) < 0.02;
     g.combat.owned.fill(true); g.combat.index = W.indexOf("pistola"); g.combat.mags[g.combat.index] = 9; g.input.down.add("Mouse0"); g.simulate(0.5); g.input.down.clear(); r.quiet = g.combat.mags[g.combat.index] === 9; g.combat.index = 0;
     g.police.heat = 0; g.running = true; g.loot.money = 0; g.player.hp = 40; press("KeyE"); press("Enter"); r.poor = g.player.hp < 45 && g.shop.open; g.loot.money = 20; press("Enter"); r.paid = 20 - g.loot.money; r.max = g.player.maxHp; r.hp = g.player.hp; r.stamina = g.player.stamina; r.eating = g.meal.eating && !g.shop.open; r.hud = !document.getElementById("fed").hidden;
-    press("KeyE"); press("ArrowUp"); press("Enter"); r.drink = g.player.maxStamina; g.running = false; g.player.fed.hpFor = g.player.fed.staminaFor = 0.1; g.simulate(8); r.after = [g.player.hp, g.player.stamina, g.player.maxHp];
+    press("KeyE"); press("ArrowDown"); if (v.id === "mercao") press("ArrowDown"); press("Enter"); r.drink = g.player.maxStamina; g.running = false; g.player.fed.hpFor = g.player.fed.staminaFor = 0.1; g.simulate(8); r.after = [g.player.hp, g.player.stamina, g.player.maxHp];
     // la barra y los muebles paran el paso
     walk(v, v.clerk); r.barred = Math.hypot(g.player.x - on(v, ...v.clerk).x, g.player.z - on(v, ...v.clerk).z) > 1.2;
     walk(v, v.order); g.police.heat = 28; g.running = true; press("KeyE"); r.refused = !g.shop.open; g.running = false;
@@ -114,6 +114,32 @@ const result = await page.evaluate(async () => {
     walk(v, mid); g.police.send = () => {}; g.foes.onArrest = () => { r.caught = true; }; const cop = g.traffic.spawn({ ...s, y: terrain.height(s.x, s.z), a: 0, e: near.e, dir: 1, side: 1, s: near.s, look: window.copLook(5), v: 0 }); cop.foe = g.foes.make(true, "porra"); g.player.safe = 1e9;
     for (let i = 0; i < 24 && !r.near; i++) { g.police.heat = 28; g.simulate(0.5); r.near = Math.hypot(cop.x - g.player.x, cop.z - g.player.z) < 1.8; }
     delete g.police.send; g.player.safe = 0; g.foes.onArrest = (by) => g.taken(by); g.police.reset(); g.traffic.people.length = 0; g.running = true; tick(1 / 60); g.running = false; g.sound.chase(false, false, 9); walk(v, enter, outside); r.out = g.indoors === null; return r;
+  });
+  // atraco: encañonar a quien atiende, coger el dinero, y el local cierra con el jugador fuera y vuelve a abrir
+  const stand = { pepepizza: [8.6, 3.2], pacoburger: [5.6, 11], mercao: [2.2, 12.6] };
+  out.heists = V.map((v) => {
+    const [outside, enter] = doors[v.id], r = { id: v.id }, c = on(v, ...v.clerk), q = on(v, ...stand[v.id]);
+    g.begin({ ...on(v, ...outside), a: 0 }, true); g.running = false; g.police.active = true; g.traffic.people.length = g.traffic.cars.length = 0; g.player.place(q.x, q.z, 0, g.world, v.level); g.combat.owned.fill(true); g.combat.index = W.indexOf("pistola"); g.simulate(0.2);
+    const point = (s) => { for (let t = 0; t < s && !g.heist.done; t += 0.1) { const e = g.camera.position, dx = c.x - e.x, dy = v.level + 1.2 - e.y, dz = c.z - e.z; g.yaw = Math.atan2(-dx, -dz); g.pitch = -Math.atan2(dy, Math.hypot(dx, dz)); g.simulate(0.1); g.follow(0.1); } };
+    point(1.5); r.calm = !g.heist.scene; g.input.down.add("Mouse2"); point(1.5); r.held = g.heist.scene?.id === v.id && g.heist.fear > 0.1 && g.heist.fear < 1; r.noStars = g.police.stars;
+    point(6); g.input.down.clear(); r.done = g.heist.done; r.stars = g.police.stars; const own = g.loot.money + g.loot.wads.reduce((n, w) => n + w.amount, 0); r.haul = own;
+    g.police.send = () => {}; g.player.safe = 1e9; g.combat.index = 0; for (const w of [...g.loot.wads]) { g.player.x = w.x; g.player.z = w.z; g.simulate(1); } r.got = g.loot.money === own; r.stay = !g.interiors.isClosed(v);
+    const o = on(v, ...outside); g.traffic.people.length = 0; g.player.place(o.x, o.z, 0, g.world); g.simulate(3); r.closed = g.interiors.isClosed(v) && !g.interiors.serving(on(v, ...v.order).x, on(v, ...v.order).z) && g.pins.some((p) => p.off);
+    walk(v, enter); r.sign = (g.hint() ?? [])[1] ?? ""; r.barred = !g.indoors; g.heist.closed.set(v.id, 0.1); g.simulate(0.3); walk(v, outside, enter); r.open = g.indoors?.id === v.id; delete g.police.send; g.player.safe = 0; g.police.reset(); g.traffic.people.length = 0; return r;
+  });
+  // reparto: uniforme, moto, cuatro entregas en aceras de calles con nombre, y se cobra al devolver la moto
+  g.police.active = false;
+  out.jobs = V.filter((v) => g.courier.hires(v)).map((v) => {
+    const r = { id: v.id, plans: 0, bad: 0 }, take = () => { const q = on(v, ...v.order); g.player.place(q.x, q.z, 0, g.world, v.level); g.simulate(0.1); const m = g.counter(); g.shop.show(m); g.shop.at = m.goods.length - 1; g.shop.buy(); return g.courier.job; };
+    g.begin({ ...on(v, ...doors[v.id][0]), a: 0 }, true); g.running = false; g.combat.index = 0;
+    for (let i = 0; i < 12; i++) { g.courier.offered = null; const o = g.courier.offer(v); if (!o) continue; r.plans++; if (o.stops.length !== 4 || o.stops.some((s) => !s.street || !streets.inside(s.x, s.z) || terrain.surface(s.x, s.z) === 1 || g.world.walls.push({ x: s.x, z: s.z }, 0.4, terrain.height(s.x, s.z)))) r.bad++; }
+    const j = take(), b = j.bike, money = g.loot.money; r.near = Math.hypot(b.x - on(v, ...doors[v.id][1]).x, b.z - on(v, ...doors[v.id][1]).z); r.wear = g.interiors.staff(v).top; r.pins = g.pins.filter((p) => p.icon === "i-caja").length; r.led = Math.hypot(g.gps.target.x - j.stops[0].x, g.gps.target.z - j.stops[0].z) < 1;
+    g.player.place(b.x + 1, b.z, 0, g.world); g.useDoor(); r.rides = g.car === b; r.dressed = b.driver?.top === r.wear && !!b.driver.parts;
+    b.y = terrain.height(b.x, b.z); g.input.down.add("KeyW"); g.simulate(1); g.input.down.clear(); r.moves = Math.hypot(b.x - j.bay.x, b.z - j.bay.z) > 1; r.early = g.loot.money === money;
+    for (const s of j.stops) { b.x = s.x + Math.sin(s.a) * -4; b.z = s.z + Math.cos(s.a) * -4; b.vf = b.vl = 0; g.simulate(0.1); g.leave(b); g.player.place(s.x - Math.sin(s.a) * 1.5, s.z - Math.cos(s.a) * 1.5, 0, g.world); g.running = true; tick(1 / 60); press("KeyE"); g.running = false; r.unpaid = (r.unpaid ?? true) && g.loot.money === money; g.board(b); }
+    r.done = g.courier.left === 0 && g.pins.some((p) => p.icon === "i-moto" && p.far); b.x = j.bay.x; b.z = j.bay.z; b.vf = b.vl = 0; g.simulate(0.1); r.riding = g.loot.money === money; g.leave(b); g.simulate(0.3); r.paid = g.loot.money - money === j.pay && j.pay > 0; r.bare = b.driver === null && !g.courier.job; g.board(b); r.plain = b.driver.top !== r.wear && !b.driver.parts; g.leave(b);
+    // caer, perder la moto o atracar a quien paga acaban el turno sin cobrar
+    const cash = g.loot.money; take(); g.courier.job.bike.wreck = true; g.simulate(0.1); r.lost = !g.courier.job; take(); g.courier.fired(v); r.fired = !g.courier.job; take(); g.begin({ x: -193, z: 18 }); g.running = false; r.fell = !g.courier.job; r.none = g.loot.money === cash; return r;
   });
   out.brands = g.world.info.signs.filter((s) => /telepizza|burger king|mercadona/i.test(s.n)).length + g.world.info.words.filter((s) => /mercadona/i.test(s.t)).length; g.combat.disarm(); g.loot.money = 0; g.police.active = false;
   // GPS: se marca pulsando en el mapa, la ruta va por calles sin ir en contra, se rehace al salirse y termina al llegar
@@ -191,6 +217,8 @@ const checks = {
   "se entra en PepePizza, PacoBurger y Mercao": result.venues.every((v) => v.in === v.id && v.floor && v.barred && v.out), "dentro no se disparan armas": result.venues.every((v) => v.quiet),
   "la comida cuesta y sube salud y estamina": result.venues.every((v) => v.poor && v.eating && v.hud && v.drink === 150) && result.venues[0].paid === 9 && result.venues[0].max === 150 && result.venues[0].hp === 150 && result.venues[1].paid === 7 && result.venues[1].max === 130 && result.venues[1].stamina >= 130 && result.venues[2].paid === 4 && result.venues[2].max === 120, "el efecto se pasa": result.venues.every((v) => v.after.every((n) => n === 100)),
   "no atienden con la policía detrás, y los agentes entran": result.venues.every((v) => v.refused && v.near), "sin marcas originales en los locales": result.brands === 0,
+  "atraco: se encañona, suelta el dinero y viene la policía": result.heists.every((r) => r.calm && r.held && !r.noStars && r.done && r.stars >= 2 && r.haul >= 180 && r.got), "el local atracado cierra un rato y vuelve a abrir": result.heists.every((r) => r.stay && r.closed && r.barred && /cerrado por robo/.test(r.sign) && r.open),
+  "reparto: uniforme, moto y entregas en el mapa": result.jobs.length === 2 && result.jobs.every((r) => r.plans === 12 && !r.bad && r.near < 16 && r.pins === 4 && r.led && r.rides && r.dressed && r.moves), "reparto: se cobra al devolver la moto": result.jobs.every((r) => r.early && r.unpaid && r.done && r.riding && r.paid && r.bare && r.plain), "reparto: sin moto o sin trabajo, no hay paga": result.jobs.every((r) => r.lost && r.fired && r.fell && r.none),
   "GPS: rutas sin ir en contra": result.gps.found === result.gps.tried && result.gps.bad === 0 && result.gps.long === 0 && !result.gps.outside, "GPS: se rehace y termina al llegar": result.gps.kept && result.gps.again && result.gps.shown && result.gps.arrived, "GPS: se marca y se quita en el mapa": result.gps.click && result.gps.unclick && result.gps.right,
   "comprar armas": result.shop.open && result.shop.poor && result.shop.bought && result.shop.once && result.shop.still && result.shop.units === 2 && result.shop.shut && result.shop.kept,
   "robar por la espalda": result.lift.back >= 15 && result.lift.front === 0 && result.lift.twice === 0, "los muertos sueltan dinero": result.wads > 0 && result.cash >= 15,

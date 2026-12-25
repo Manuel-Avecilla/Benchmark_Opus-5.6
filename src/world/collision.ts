@@ -28,7 +28,16 @@ export class Walls {
       const cell = this.grid.get(k);
       if (cell) cell.push(id); else this.grid.set(k, [id]);
     }
+    return id;
   }
+
+  /** Quita de en medio un segmento o lo vuelve a poner: para lo que se abre y se cierra. */
+  open(id: number, yes: boolean) {
+    const was = this.away.get(id);
+    if (yes === !!was) return;
+    if (was) { was.forEach((v, i) => (this.seg[id + i] = v)); this.away.delete(id); } else { this.away.set(id, this.seg.slice(id, id + 4)); this.seg.fill(1e9, id, id + 4); }
+  }
+  private away = new Map<number, number[]>();
 
   private near(x: number, z: number, r: number, visit: (id: number) => void) {
     for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++)

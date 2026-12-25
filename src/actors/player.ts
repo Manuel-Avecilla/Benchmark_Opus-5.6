@@ -5,6 +5,9 @@ import { cadence, flinch, type Look, shock } from "./humans";
 
 /** Protagonista: hombre con cazadora ocre, original del juego. */
 export const HERO: Look = { skin: 0xc98f66, hair: 0x20160f, top: 0x8a5a24, legs: 0x2b3448, shoes: 0x4a2f1d, tall: 1.02 };
+const PLAIN = { ...HERO };
+/** Le pone un uniforme, o le devuelve su ropa. */
+export function dress(uniform: Partial<Look> = {}) { Object.assign(HERO, { sleeve: undefined, extra: undefined, parts: undefined }, PLAIN, uniform); }
 const R = 0.34;
 
 export class Player {
