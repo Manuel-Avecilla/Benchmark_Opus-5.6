@@ -142,7 +142,7 @@ export class Traffic {
   /** Los coches de relleno a menos de WAKE metros pasan a ser vehículos; al alejarse, los que siguen en su plaza vuelven a ser decorado. */
   private wake(px: number, pz: number, focus: Vehicle | null) {
     for (const s of this.parked.near(px, pz, WAKE)) {
-      if (this.woken.has(s.id) || this.cars.some((c) => Math.hypot(c.x - s.x, c.z - s.z) < 2.1)) continue;
+      if (this.woken.has(s.id) || this.cars.some((c) => Math.hypot(c.x - s.x, c.z - s.z) < 1.7)) continue;
       this.rouse(s);
     }
     for (const [id, v] of this.woken) {

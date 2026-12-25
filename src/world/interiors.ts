@@ -9,6 +9,7 @@ import { damas } from "./damas";
 import { lacaka } from "./lacaka";
 import { lili } from "./lili";
 import { menos } from "./menos";
+import { menos2 } from "./menos2";
 import { mercao } from "./mercao";
 import { axis, type Facing, panes, toWorld, type Venue, venueAt, type VenueId, VENUES, WAY } from "./venues";
 
@@ -246,7 +247,7 @@ function pacoburger(v: Venue, walls: Walls) {
 }
 
 /** Qué monta cada local y cómo viste quien atiende: camisa y, si lleva, gorra. */
-const DESIGN: Record<VenueId, (v: Venue, walls: Walls) => { r: Room; shirt: number; cap?: number }> = { pepepizza, pacoburger, mercao, beibi, lacaka, lili, menos, damas };
+const DESIGN: Record<VenueId, (v: Venue, walls: Walls) => { r: Room; shirt: number; cap?: number }> = { pepepizza, pacoburger, mercao, beibi, lacaka, lili, menos, menos2, damas };
 
 /** Locales en los que se puede entrar: su interior, quien los atiende y la clientela. */
 export class Interiors {

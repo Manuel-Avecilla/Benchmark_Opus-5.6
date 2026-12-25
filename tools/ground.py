@@ -175,7 +175,7 @@ def lanes(roads, asphalt):
         groups.setdefault((k, v), []).append(r["line"].buffer(r["w"] / 2 + 0.4, cap_style="flat", quad_segs=3))
     out, left = [], asphalt
     for (_, v), geoms in sorted(groups.items()):
-        zone = shapely.union_all(geoms)
+        zone = shapely.union_all(geoms).buffer(1.5, quad_segs=2).buffer(-1.5, quad_segs=2)  # sin cuñas en las curvas, entre un tramo y el siguiente
         out.append((v, left.intersection(zone)))
         left = left.difference(zone)
     return out + [(0, left)]

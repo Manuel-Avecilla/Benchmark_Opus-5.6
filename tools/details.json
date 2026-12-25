@@ -28,6 +28,7 @@
 ],
 "gaps": [[80.5,336.5,5.5]],
 "trees": [
+ {"_": "centro comercial de Condequinto: palmeral junto a la autovía y palmeras de la glorieta", "kind": 3, "radius": 2, "points": [[-132.2, -798.6], [-128.6, -795.4], [-130.6, -791.4], [-126.6, -792.2], [-124.6, -793.4], [-128.6, -788.2], [-125.4, -789.0], [-122.6, -789.4], [-124.2, -785.8], [-121.0, -786.6], [-122.2, -782.6], [-120.2, -783.4], [-126.6, -785.8], [-121.0, -789.0]]},
  {"_": "calle Genciana ante el Menos: jacarandas ya sin flor, a ojo de melia", "kind": 9, "radius": 1.75, "points": [[-271.1, 1391.8], [-281.6, 1396.0], [-299.1, 1403.2], [-308.3, 1407.0], [-317.1, 1410.6]]},
  {"_": "la joven de la puerta", "kind": 8, "radius": 1.1, "points": [[-287.8, 1398.3]]},
  {"kind": 9, "radius": 2.2, "points": [[-326.0, 1413.9], [-263.2, 1390], [-346, 1421], [-354, 1424.7]]},
@@ -71,6 +72,7 @@
  {"_": "matas redondas al pie de la torre verde", "kind": 11, "radius": 1.7, "points": [[-303, -450.5], [-299, -449.5], [-294, -448], [-290, -445.5]]},
  {"_": "ficus al pie de la torre burdeos", "kind": 0, "radius": 4.6, "points": [[-245, -436], [-233, -424], [-220, -418.5]]}],
 "species": [
+ {"_": "en la glorieta de Condequinto solo hay palmeras", "kind": 3, "from": [0, 1, 2, 5, 6, 9, 13], "r": [[-63, -799], [-59, -787], [-50, -784], [-40, -787], [-36, -797], [-40, -810], [-50, -816], [-62, -811]]},
  {"_": "esquina de Genciana con Lúpulo: no hay palmeras", "kind": 9, "from": [3, 14], "r": [[-275, 1335], [-232, 1335], [-212, 1426], [-275, 1426]]},
  {"_": "parque de Venecia: copas ligeras, sin jacarandas", "kind": 9, "from": [2,5,6,0], "r": [[196,-222],[240,-300],[330,-220],[285,-170]]},
  {"_": "borde de San José de Calasanz: melias y alguna palmera", "kind": 9, "from": [2,5,4], "r": [[262,-340],[300,-345],[400,-240],[400,-205],[375,-215]]},
@@ -100,14 +102,14 @@
  {"_": "murales de autoría propia sobre la pantalla: solo se imita que hay murales", "a": [366,-284.5], "b": [383,-268]}, {"a": [383,-268], "b": [397,-252]}, {"a": [397,-252], "b": [405,-242.5]}, {"a": [441,-209], "b": [449,-196]}, {"a": [449,-196], "b": [461,-175.5]}, {"a": [461,-175.5], "b": [474,-160]}
 ],
 "_signs_out": "locales con interior propio y nombre parodiado (src/world/venues.ts), y un duplicado que caía encima",
-"signs_out": ["MAS", "Mas Olivares", "ACCIONA Charging Station", "BBVA", "Domino's Pizza", "Lidl", "Mercadona", "Telepizza", "Telepizza Montequinto", "Burger King", "Aromas Perfumerías - Montequinto"],
+"signs_out": ["MAS", "M.A.S.", "Mas Olivares", "ACCIONA Charging Station", "BBVA", "Domino's Pizza", "Lidl", "Mercadona", "Telepizza", "Telepizza Montequinto", "Burger King", "Aromas Perfumerías - Montequinto"],
 "_crossings": "pasos de peatones que se ven en la ortofoto y faltan en OSM: esquina de la avenida de los Pinos con la calle del banco",
 "crossings": [[-70.9,-57.2],[-63.4,-40.5]],
 "_paved": "asfalto que se ve en la ortofoto y OSM no recoge: la batería de la calle Numa ante Los Lili y la de la avenida de Europa ante Damas Pizza",
 "paved": [[[-629.6,-663],[-632,-641],[-637,-607.5],[-628,-605],[-622,-663]], [[560.4,662.8],[563.2,661.8],[595.0,687.6],[594.6,690.5],[594.2,690.9],[560.1,663.2]]],
 "_nudges": "nudos que OSM pone a un lado de donde los muestran la ortofoto o las capturas, como la parada ante Damas Pizza: [nudo cercano, sitio]",
 "nudges": [[[-631.7,-596.1],[-629.7,-595.2]], [[584.0,682.5],[573.9,671.7]]],
-"signs": {"Mökai Mascotas": [-298.2, 1399.9], "SanTomás": [-276.5,1370], "De Ferro": [-388,88.4], "Golden Burger Montequinto": [-394.5,87.4], "Golden Pizza & Burger": [-401,86.4], "Clínica Luces": [-353.1,64], "Aula Big Bang": [-352.4,58], "Artimarket": [-45.5,-41], "Clínica Dental RM": [-409.5,-828], "Bodega Luciana": [-416,-826]},
+"signs": {"GRUPO CIS": [-117,-796], "Mökai Mascotas": [-298.2, 1399.9], "SanTomás": [-276.5,1370], "De Ferro": [-388,88.4], "Golden Burger Montequinto": [-394.5,87.4], "Golden Pizza & Burger": [-401,86.4], "Clínica Luces": [-353.1,64], "Aula Big Bang": [-352.4,58], "Artimarket": [-45.5,-41], "Clínica Dental RM": [-409.5,-828], "Bodega Luciana": [-416,-826]},
 "spots": [
  {"_": "parque infantil y bicis junto al Menos", "k": "juegos", "at": [[-262, 1366.5]], "a": 1.2},
  {"k": "aparcabicis", "at": [[-262.8, 1377.4]], "a": -0.4},
@@ -183,6 +185,7 @@
 "_no_bays": "zonas donde la ortofoto engaña y no hay coches en batería",
 "no_bays": [[[-275,1395],[-268,1338],[-236,1338],[-236,1395]]],
 "rows": [
+ {"_": "en línea ante el Menos de Condequinto", "along": 1, "line": [[-65.3, -819.2], [-69, -812.4], [-71.6, -808], [-73.2, -803], [-73.6, -797], [-73.2, -789]]},
  {"_": "en línea ante el Menos y en la calle Lúpulo", "along": 1, "line": [[-266.5, 1391.6], [-334.1, 1419.2]]},
  {"along": 1, "line": [[-261.6, 1343.3], [-253.4, 1363.8]]},
  {"along": 1, "line": [[-252.2, 1343.6], [-241.4, 1370.6]]},

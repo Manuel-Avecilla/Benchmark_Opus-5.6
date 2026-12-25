@@ -127,3 +127,7 @@
 | D-123 | Alrededor se añaden las tres pistas de tenis y la de albero del club, el parque infantil, la terraza, los árboles y los coches en línea | OSM no los recoge y se ven en la ortofoto y en las capturas | Tomada |
 | D-124 | El suelo bajo la nave se nivela a 76,38 m | El relieve suavizado subía medio metro dentro del local y la calle es llana | Tomada |
 | D-125 | Se quitan los rótulos «MAS» de todo el mapa, también el de Condequinto, y el del punto de recarga, que caía sobre la fachada | Marca parodiada; el filtro va por nombre | Tomada |
+| D-126 | Segundo Menos, en la curva del centro comercial de Condequinto, con el aspecto de la captura de septiembre de 2026: fachada blanca con jambas verde lima. Los carteles del costado norte salen de la de junio de 2024. Interior inventado y distinto: autocobro, taquillas, fruta en la entrada | Petición del usuario, con cuatro capturas; entre dos fechas se sigue la más reciente | Tomada |
+| D-127 | Los 12 m del frente se hacen rectos, a menos de medio metro de la curva real. La sala (24 × 16 m) sigue por detrás de los locales vecinos | Los locales con interior necesitan un frente recto | Tomada |
+| D-128 | El edificio pasa de lamas marrones a losas grises con ventana corrida, montantes y baranda de cables. Alturas a ojo. La academia, el buzón y el contenedor de ropa llevan nombres inventados | Capturas del usuario | Tomada |
+| D-129 | Una corrección de sitio por nombre (`signs`) solo vale para el local que esté a menos de 200 m | Hay dos SanTomás y se movían los dos al mismo punto | Tomada |

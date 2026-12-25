@@ -12,7 +12,7 @@ export const enum Tex {
   Solar, Ribbon, Louvre, Colonnade, PairWin, Pilaster, Curtain, Slits, Panel, BrickWall, Gate,
   BlockUpB, BlockUpC, HouseUpD, ShopE, ShopF,
   SidewalkB, SidewalkC, SidewalkD, AsphaltB, AsphaltC, PlazaB, PlazaC, DryGrass,
-  Stone, StoneWin, Banded, Porthole, GreenWin, GreyStone, SidewalkE, YardTile, YardPlain, Barred, Granite, BrickDark, SteelBay, Ribbed, Count,
+  Stone, StoneWin, Banded, Porthole, GreenWin, GreyStone, SidewalkE, YardTile, YardPlain, Barred, Granite, BrickDark, SteelBay, Ribbed, SlabBand, Count,
 }
 /** Metros que cubre cada repetición de las capas de suelo. */
 const GROUND_SCALE: Partial<Record<Tex, number>> = {
@@ -377,6 +377,14 @@ const PAINTERS: Painter[] = [
   },
   // chapa nervada en vertical, con remate oscuro
   (g, rnd, f) => { wall(g, rnd, f); for (let x = 0; x < S; x += 8) { g.fillStyle = "rgba(40,38,34,.34)"; g.fillRect(x, 0, 2, S); g.fillStyle = "rgba(255,255,255,.22)"; g.fillRect(x + 2, 0, 1, S); } g.fillStyle = "#4a4c4e"; g.fillRect(0, 0, S, 3); f.push([0, 0, S, 3]); },
+  // dos bandas de losas de piedra con la ventana corrida entre ellas, tras lamas, y montantes oscuros
+  (g, rnd, f) => {
+    noise(g, rnd, 240, 20, 1);
+    for (const y0 of [0, 42]) for (let y = 0; y < 22; y += 11) for (let x = 0; x < S; x += 16) { g.fillStyle = `rgba(${rnd() < 0.5 ? "30,28,24" : "255,255,250"},${rnd() * 0.14})`; g.fillRect(x, y0 + y, 16, 11); g.fillStyle = "rgba(50,48,44,.3)"; g.fillRect(x, y0 + y, 16, 1); g.fillRect(x, y0 + y, 1, 11); }
+    g.fillStyle = "#39444c"; g.fillRect(0, 22, S, 20); for (let k = 0; k < 4; k++) if (rnd() < 0.7) { g.fillStyle = "#aeb4b4"; g.fillRect(k * 16 + 2, 23, 13, 6 + rnd() * 12); }
+    for (let y = 23; y < 42; y += 3) { g.fillStyle = "#8b9092"; g.fillRect(0, y, S, 1); } g.fillStyle = "#4b4a47"; g.fillRect(0, 21, S, 1); g.fillRect(0, 42, S, 1);
+    for (const x of [0, 32]) { g.fillStyle = "#45443f"; g.fillRect(x, 0, 2, S); } f.push([0, 21, S, 22], [0, 0, 2, S], [32, 0, 2, S]);
+  },
 ];
 function shade(g: Ctx, y: number, h: number) { g.fillStyle = "rgba(70,55,45,.28)"; g.fillRect(0, y, S, h); }
 function brick(g: Ctx, rnd: () => number) {

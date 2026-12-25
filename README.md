@@ -9,7 +9,7 @@ Montequinto (Dos Hermanas, Sevilla) en 3D y en el navegador, con el aire de los 
 - **Veintitrés vehículos**, todos conducibles: coches, motos, autobús, camión, patrullas, bicicleta y patinete, cada uno con su motor y su claxon, y con abolladuras, fuego y explosiones.
 - **Vida en la calle:** tráfico, peatones que pasean, se sientan o sacan al perro, palomas y ciclo de día y noche. Algunos vecinos se defienden si les pegas.
 - **GPS:** abre el mapa con M, haz clic en tu destino y sigue la ruta del radar.
-- **Comida:** entra andando en PepePizza, PacoBurger, Damas Pizza o los supermercados Mercao, Los Lili y Menos y pide en el mostrador o en la caja. La comida y el refresco suben tu salud y tu estamina durante un rato.
+- **Comida:** entra andando en PepePizza, PacoBurger, Damas Pizza o los supermercados Mercao, Los Lili y Menos (en Genciana y en Condequinto) y pide en el mostrador o en la caja. La comida y el refresco suben tu salud y tu estamina durante un rato.
 - **Atracos:** apunta a quien atiende un local, coge el dinero y huye: el local cierra cinco minutos.
 - **Bancos Beibi y La Caka:** roba la ventanilla o revienta a tiros los cajeros automáticos, los de dentro y los de la calle.
 - **Reparto:** trabaja para PepePizza, PacoBurger o Damas Pizza con su uniforme y su moto. Cobras al terminar las entregas y devolverla.

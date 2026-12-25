@@ -1,6 +1,6 @@
 /** Un frente a la calle, en metros desde la esquina: pilares de obra, puertas y, entre medias, escaparate. */
 export interface Front { piers: [number, number][]; doors: [number, number][] }
-export type VenueId = "pepepizza" | "pacoburger" | "mercao" | "beibi" | "lacaka" | "lili" | "menos" | "damas";
+export type VenueId = "pepepizza" | "pacoburger" | "mercao" | "beibi" | "lacaka" | "lili" | "menos" | "menos2" | "damas";
 export type Facing = "+x" | "-x" | "+z" | "-z";
 export const WAY: Record<Facing, [number, number]> = { "+x": [1, 0], "-x": [-1, 0], "+z": [0, 1], "-z": [0, -1] };
 /**
@@ -38,6 +38,9 @@ export const VENUES: Venue[] = [
   // x sigue la calle Genciana desde la esquina de la terraza, y z el costado; la nave sigue más allá, con otros locales
   { id: "menos", name: "Menos", corner: [-268.7, 1388.9], along: [[-336.8, 1416.7], [-280.7, 1359.6]], size: [28, 17], level: 76.52, ceiling: 3.6, sign: [3.3, 3.5], top: 3.55, brick: "#b5c71f", plain: true,
     fronts: [{ piers: [[0, 16.9], [20.9, 21.7], [25.8, 28]], doors: [[22.6, 24.4]] }, { piers: [[0, 17]], doors: [] }], order: [16.1, 3.1], clerk: [14.25, 3] },
+  // en la curva del centro comercial de Condequinto: x va de la entrada hacia el sur; la sala sigue tras los locales vecinos
+  { id: "menos2", name: "Menos Condequinto", corner: [-83.8, -816], along: [[-87.2, -804.3], [-99.2, -820.5]], size: [24, 16], level: 29.1, ceiling: 3.2, sign: [2.5, 3.6], top: 3.68, brick: "#f2f1ec", plain: true,
+    fronts: [{ piers: [[0, 0.97], [4.2, 5.1], [7.9, 8.8], [11.4, 24]], doors: [[1.8, 3.4], [9.3, 10.9]] }, { piers: [[0, 16]], doors: [] }], order: [7, 3.1], clerk: [8.85, 3] },
   // a mitad de fachada en la avenida de Europa: x va de la puerta hacia la esquina del parque
   { id: "damas", name: "Damas Pizza", corner: [586.16, 676.62], along: [[563.5, 658.2], [591.84, 669.64]], size: [13.6, 9], level: 60.58, ceiling: 2.95, sign: [2.55, 3.2], top: 3.55, brick: "#b9684d",
     fronts: [{ piers: [[0, 0.5], [4.4, 6.9], [9.2, 13.6]], doors: [[2.9, 4.4]] }, { piers: [[0, 9]], doors: [] }], order: [3.7, 3.65], clerk: [3.7, 5.4], bar: [1, 4.15] },

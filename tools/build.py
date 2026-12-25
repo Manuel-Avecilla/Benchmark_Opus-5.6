@@ -94,7 +94,8 @@ def signs(osm, places, items, playable):
     for name, e, n, cat, rank in sorted(found, key=lambda f: -f[4]):
         if name in details.DATA["signs"]:
             x, z = details.DATA["signs"][name]
-            e, n = x + OX, OZ - z
+            if np.hypot(x + OX - e, OZ - z - n) < 200:  # puede haber otro local con el mismo nombre
+                e, n = x + OX, OZ - z
         p = Point(e, n)
         if name in details.DATA["signs_out"] or not playable.contains(p) or any(s[0] == name.lower() or p.distance(s[1]) < 4 for s in seen):
             continue

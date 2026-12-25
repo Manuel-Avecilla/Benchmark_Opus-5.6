@@ -4,7 +4,7 @@ import { Tex } from "./textures";
 export interface Look {
   /** Colores de muro; con varios, cada portal o casa toma uno. */
   wall: string[];
-  win: Tex; step: number;
+  win: Tex; step: number; /** Alto de todo lo que va sobre la planta baja, si no son plantas corrientes. */ rise?: number;
   bay?: Tex; bayWall?: string; every?: number; /** Solo terrazas en las esquinas. */ corners?: boolean; /** Vuelo de la terraza en metros. */ out?: number;
   /** Testeros ciegos (caras norte y sur) con franja de celosía. */
   side?: string[];
@@ -113,7 +113,7 @@ export const LOOKS: Record<string, Look> = {
   mayor_naranja: { wall: ["#cf7a42", "#d58a4c"], win: Tex.WinSmall, step: 4, bay: Tex.OpenBay, every: 2, ground: Tex.PairWin },
   dialisis: { wall: ["#ead8bf"], win: Tex.PairWin, step: 5, ground: Tex.PairWin, trim: "#b0564a" },
   galeria_teja: { wall: ["#c8724c"], win: Tex.Louvre, step: 5, ground: Tex.DarkBase, shops: true },
-  galeria_lamas: { wall: ["#6d5d54"], win: Tex.Louvre, step: 5, ground: Tex.DarkBase, groundWall: "#c8724c", shops: true, trim: "#c8724c" },
+  galeria_losas: { wall: ["#c6c3bb"], win: Tex.SlabBand, step: 3.4, rise: 4.6, ground: Tex.DarkBase, groundWall: "#c8724c", shops: true, trim: "#b9b6ae" },
   galeria_gris: { wall: ["#b2b1ac"], win: Tex.Plain, step: 6, ground: Tex.Plain },
   mas_golf: { wall: ["#eae7de"], win: Tex.Plain, step: 6, ground: Tex.Plain, trim: "#b9b5a9" },
   club_blanco: { wall: ["#f4f3ef"], win: Tex.Slits, step: 5, ground: Tex.Slits },

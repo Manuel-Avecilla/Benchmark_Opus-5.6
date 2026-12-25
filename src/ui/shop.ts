@@ -20,7 +20,7 @@ export const arms = (combat: Combat, locks: Locks): Menu => ({
   ].sort((a, b) => a.price - b.price),
 });
 
-const CARTA: Record<VenueId, Food[]> = { pepepizza: [FOODS.pizza, FOODS.refresco], pacoburger: [FOODS.hamburguesa, FOODS.refresco], mercao: [FOODS.bocadillo, FOODS.manzana, { ...FOODS.refresco, price: 1 }], lili: [FOODS.napolitana, FOODS.manzana, { ...FOODS.refresco, price: 1 }], menos: [FOODS.gazpacho, FOODS.manzana, { ...FOODS.refresco, price: 1 }], damas: [FOODS.pizza, FOODS.fichas, FOODS.refresco], beibi: [], lacaka: [] };
+const CARTA: Record<VenueId, Food[]> = { pepepizza: [FOODS.pizza, FOODS.refresco], pacoburger: [FOODS.hamburguesa, FOODS.refresco], mercao: [FOODS.bocadillo, FOODS.manzana, { ...FOODS.refresco, price: 1 }], lili: [FOODS.napolitana, FOODS.manzana, { ...FOODS.refresco, price: 1 }], menos: [FOODS.gazpacho, FOODS.manzana, { ...FOODS.refresco, price: 1 }], menos2: [FOODS.napolitana, FOODS.gazpacho, { ...FOODS.refresco, price: 1 }], damas: [FOODS.pizza, FOODS.fichas, FOODS.refresco], beibi: [], lacaka: [] };
 const effect = (f: Food) => `${f.hp ? (f.hp === f.stamina ? `Salud y estamina +${f.hp}` : `Salud +${f.hp}, estamina +${f.stamina}`) : `Estamina +${f.stamina}`}, ${f.seconds / 60} min`;
 /** La carta de un local. */
 export const carta = (id: VenueId, title: string, eat: (f: Food) => void): Menu => ({ title, goods: CARTA[id].map((f) => ({ id: f.id, name: f.name, price: f.price, note: effect(f), take: () => eat(f) })) });

@@ -257,7 +257,7 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
   // la planta baja llega hasta el suelo aunque haya desnivel
   const floors = Math.max(1, b.f);
   const pitched = ridge !== null || !!b.q, eave = b.t - (pitched ? 0.2 : parapet);
-  const upperBase = b.b ? y0 : Math.max(y0 + 1, eave - (floors - 1) * FLOOR);
+  const upperBase = b.b ? y0 : Math.max(y0 + 1, eave - (look?.rise ?? (floors - 1) * FLOOR));
 
   let first = 0;
   for (const ring of rings) {

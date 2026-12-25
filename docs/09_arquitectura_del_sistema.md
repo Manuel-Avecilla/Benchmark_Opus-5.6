@@ -49,7 +49,8 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 | `world/dealers.ts`, `ui/shop.ts` | Autocaravanas; tienda común a las armas y la comida |
 | `world/venues.ts`, `world/interiors.ts`, `world/prints.ts` | Locales con interior: sitio y medidas, montaje de la sala, y suelos, carteles y logotipos dibujados en una textura |
 | `world/damas.ts` | Sala, fachada y terraza de Damas Pizza |
-| `world/mercao.ts`, `world/lili.ts`, `world/menos.ts`, `world/market.ts` | Sala, fachada y carteles de cada supermercado, y las piezas que comparten |
+| `world/mercao.ts`, `world/lili.ts`, `world/menos.ts`, `world/menos2.ts`, `world/menosKit.ts`, `world/market.ts` | Sala, fachada y carteles de cada supermercado; marca y muebles de los dos Menos (`menosKit`) y piezas comunes a todos (`market`) |
+| `world/wing.ts` | Tramos de fachada en ángulo con la del local |
 | `world/beibi.ts`, `world/lacaka.ts`, `world/bank.ts` | Sala, fachada y carteles de cada banco, y las piezas que comparten |
 | `world/route.ts`, `ui/gps.ts` | Cálculo de rutas por el callejero; destino, avisos y trazo |
 | `actors/meal.ts` | Comidas, sus efectos y el gesto de comer |
