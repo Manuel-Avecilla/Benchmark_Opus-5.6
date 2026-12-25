@@ -99,6 +99,11 @@ class Mesh10:
         e, n = np.meshgrid(E0 + np.arange(self.nx) * self.CELL, N1 - np.arange(self.ny) * self.CELL)
         self.h = np.round(terrain.smooth(e.ravel(), n.ravel()).reshape(self.ny, self.nx) * 100) / 100
 
+    def level(self, area, top):
+        """Rebaja a `top` los nudos que caen dentro."""
+        e, n = np.meshgrid(E0 + np.arange(self.nx) * self.CELL, N1 - np.arange(self.ny) * self.CELL)
+        self.h = np.where(shapely.contains_xy(area, e, n), np.minimum(self.h, top), self.h)
+
     def height(self, e, n):
         u = np.clip((np.asarray(e, float) - E0) / self.CELL, 0, self.nx - 1.0001)
         v = np.clip((N1 - np.asarray(n, float)) / self.CELL, 0, self.ny - 1.0001)

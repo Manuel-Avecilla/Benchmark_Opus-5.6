@@ -130,8 +130,13 @@ def paint(osm):
     for fix in details.DATA["pitch_colors"]:
         if "inner" in fix:  # la zona de juego, de otro color que el marco
             f = plain(*geoms[int(tree.nearest(Point(details.utm([fix["at"]])[0])))])
-            o, u, v = f[:3]
-            inner.append(([o + u * a + v * b for a, b in ((-12.6, -6.2), (12.6, -6.2), (12.6, 6.2), (-12.6, 6.2))], tuple(fix["inner"]), 0.127))
+            o, u, v, la, lb = f
+            n = max(1, round(la / 17.5)) if la > 27 and lb > 25 else 1  # las mismas pistas que en `layout`
+            wide, deep = (6.2, 12.6) if n > 1 else (12.6, 6.2)
+            for k in range(n):
+                c = o + u * ((k + 0.5 - n / 2) * la / n)
+                area = Polygon([c + u * a + v * b for a, b in ((-wide, -deep), (wide, -deep), (wide, deep), (-wide, deep))])
+                inner += [(q, tuple(fix["inner"]), 0.127) for q in details.drape(area)]
     return inner + [(q, (236, 236, 230), 0.135) for g in draw(osm)[0] for q in details.ribbon(shapely.segmentize(g, 8), LINE * 1.3)]
 
 

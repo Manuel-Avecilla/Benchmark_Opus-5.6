@@ -1,7 +1,7 @@
 import type { V3 } from "../actors/shape";
 import type { Walls } from "./collision";
 import { Room } from "./interiors";
-import { board, crate, goods, hang, seeded, shelf, trolley } from "./market";
+import { belt, board, crate, goods, hang, seeded, shelf, till, trolley } from "./market";
 import { DISPLAY, fill, TEXT, words } from "./prints";
 import { toLocal, type Venue } from "./venues";
 
@@ -36,16 +36,8 @@ export function lili(v: Venue, walls: Walls) {
   r.panel("+z", 19.6, 0, 0.33, 20.6, H, p.cell(300, 72, band));
 
   // cajas: cintas hacia la salida
-  const load = p.cell(56, 170, (g, w, h) => { fill("#1f2022")(g, w, h); const rnd = seeded(37); for (let i = 0; i < 15; i++) { g.fillStyle = [RED, SUN, "#2a72b8", "#f4f2ea", "#3f9a4a", "#e87a22"][i % 6]; g.fillRect(4 + rnd() * 26, i * 11 + rnd() * 4, 12 + rnd() * 10, 7 + rnd() * 4); } });
-  const TILLS = [10.5, 13.05, 15.6];
-  for (const [i, x] of TILLS.entries()) {
-    r.box(x - 0.36, x + 0.36, 0, 0.84, 1.9, 5, 0x8d9296); r.box(x - 0.37, x + 0.37, 0.1, 0.34, 1.88, 5.02, NAVY); r.box(x - 0.38, x + 0.38, 0.84, 0.88, 1.86, 5.04, STEEL); p.quad([x - 0.27, 0.885, 4.95], [0.54, 0, 0], [0, 0, -1.75], load);
-    r.box(x + 0.02, x + 0.34, 0.88, 0.94, 2.75, 3.1, 0x111316); r.box(x + 0.2, x + 0.25, 0.88, 1.4, 2.5, 2.55, DARK); r.box(x + 0.05, x + 0.4, 1.25, 1.52, 2.46, 2.5, DARK); r.box(x - 0.34, x - 0.18, 0.88, 1.08, 2.4, 2.5, DARK);
-    solid.tube([x + 0.3, 0.88, 4.9], [x + 0.3, 2.3, 4.9], 0.02, [STEEL, 0, 0.4], 6); hang(r, false, x + 0.3, 2.2, 4.9, 0.44, 0.44, p.cell(64, 64, (g, w, h) => { fill(i ? "#8a8f92" : SUN)(g, w, h); words(g, String(i + 1), w / 2, h / 2 + 2, 40, i ? "#fff" : INK); }), 1);
-    r.block(x - 0.38, x + 0.38, 1.86, 5.04);
-    // puesto de quien cobra, cerrado por los dos lados
-    r.box(x + 0.38, x + 1.36, 0, 0.9, 4.96, 5.02, 0x8d9296); r.block(x + 0.38, x + 1.36, 4.9, 5.04); r.box(x + 1.34, x + 1.38, 0, 1.15, 1.9, 5.02, 0xc9ccce); r.block(x + 1.3, x + 1.4, 1.86, 5.04); r.box(x + 0.38, x + 1.36, 0, 0.9, 1.88, 1.94, 0x8d9296); r.block(x + 0.38, x + 1.36, 1.86, 1.96);
-  }
+  const load = p.cell(56, 170, belt([RED, SUN, "#2a72b8", "#f4f2ea", "#3f9a4a", "#e87a22"]));
+  [10.5, 13.05, 15.6].forEach((x, i) => till(r, x, 1, NAVY, load, p.cell(64, 64, (g, w, h) => { fill(i ? "#8a8f92" : SUN)(g, w, h); words(g, String(i + 1), w / 2, h / 2 + 2, 40, i ? "#fff" : INK); })));
   r.guest(14.05, 3, "-x", 411, true, POLO); r.guest(12.35, 3.7, "+x", 416, true); r.guest(12.3, 4.9, "-z", 419, true);
   // la pared de las ofertas y la mesa de embolsar
   r.box(10, 17, 0.84, 0.9, 0.34, 0.78, WOOD); for (const x of [10.1, 13.4, 16.8]) r.box(x, x + 0.08, 0, 0.84, 0.36, 0.74, DARK); r.block(10, 17, 0.3, 0.8);

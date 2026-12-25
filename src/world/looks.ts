@@ -115,7 +115,7 @@ export const LOOKS: Record<string, Look> = {
   galeria_teja: { wall: ["#c8724c"], win: Tex.Louvre, step: 5, ground: Tex.DarkBase, shops: true },
   galeria_lamas: { wall: ["#6d5d54"], win: Tex.Louvre, step: 5, ground: Tex.DarkBase, groundWall: "#c8724c", shops: true, trim: "#c8724c" },
   galeria_gris: { wall: ["#b2b1ac"], win: Tex.Plain, step: 6, ground: Tex.Plain },
-  mas_golf: { wall: ["#ece8da"], win: Tex.Curtain, step: 6, ground: Tex.Curtain, trim: "#b9c456" },
+  mas_golf: { wall: ["#eae7de"], win: Tex.Plain, step: 6, ground: Tex.Plain, trim: "#b9b5a9" },
   club_blanco: { wall: ["#f4f3ef"], win: Tex.Slits, step: 5, ground: Tex.Slits },
   nave_ocre: { wall: ["#cb8457"], win: Tex.Pilaster, step: 6, ground: Tex.Pilaster, trim: "#d9d4c8" },
   metroquinto: { wall: ["#b9714f"], win: Tex.Ribbon, step: 5, ground: Tex.BrickPortal, shops: true, trim: "#d9834f" },

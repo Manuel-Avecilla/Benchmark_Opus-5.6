@@ -1,5 +1,8 @@
 {"_": "Detalles de calle leídos en capturas a pie de calle aportadas por el usuario y colocados sobre la ortofoto PNOA (CC BY 4.0 scne.es). Metros locales, z hacia el sur. Tipos de cerramiento: orden de street.py. Posición aproximada donde lo dice la nota.",
 "fences": [
+ {"_": "pistas del club Olivar de Quinto: seto al norte, malla entre el tenis y el albero", "k": 5, "line": [[-365.6, 1345.6], [-313.8, 1324.6], [-281, 1310.6]]},
+ {"k": 0, "line": [[-365.4, 1346.9], [-313.5, 1326], [-280.9, 1312], [-267.3, 1345.7]]},
+ {"k": 0, "line": [[-313.5, 1326], [-301.8, 1359.3]]},
  {"_":"cierre de la comunidad, a la derecha de la verja amarilla","k":9,"line":[[-199.6,-405],[-184,-398.6],[-168,-392.4]]},
  {"_":"tapia de hormigón y reja negra del centro infantil","k":4,"line":[[-79,-321.4],[-64.5,-315.6],[-62.6,-313.4]]},
  {"k":1,"line":[[-98.5,-331],[-79,-321.4]]},
@@ -18,12 +21,20 @@
  {"_": "setos de la glorieta de Los Pinos", "k": 5, "line": [[-117.4,221],[-114.6,219.4],[-111.6,222.4]]}, {"k": 5, "line": [[-116.4,225],[-113.6,229.6]]}
 ],
 "restyle": [
+ {"_": "pistas del club Olivar de Quinto: muro blanco con malla encima", "from": [0, 1], "to": 10, "r": [[-354, 1384], [-352, 1379.5], [-261, 1343], [-258, 1347]]},
  {"_": "colegio de Los Pinos: verja verde sobre ladrillo con banda blanca", "from": [1,2,4], "to": 9, "r": [[-108,20],[20,66],[16,110],[-10,220],[-36,256],[-106,224]]},
  {"_": "colegio de Condequinto: malla verde sobre muro de piedra", "from": [0,1,4], "to": 10, "r": [[-402,-835],[-340,-790],[-350,-690],[-412,-700]]},
  {"_": "parque de Venecia: malla verde baja", "from": [1], "to": 11, "r": [[196,-222],[240,-300],[322,-215],[285,-170]]}
 ],
 "gaps": [[80.5,336.5,5.5]],
 "trees": [
+ {"_": "calle Genciana ante el Menos: jacarandas ya sin flor, a ojo de melia", "kind": 9, "radius": 1.75, "points": [[-271.1, 1391.8], [-281.6, 1396.0], [-299.1, 1403.2], [-308.3, 1407.0], [-317.1, 1410.6]]},
+ {"_": "la joven de la puerta", "kind": 8, "radius": 1.1, "points": [[-287.8, 1398.3]]},
+ {"kind": 9, "radius": 2.2, "points": [[-326.0, 1413.9], [-263.2, 1390], [-346, 1421], [-354, 1424.7]]},
+ {"_": "el árbol grande de hoja parda y los del parque infantil", "kind": 13, "radius": 3.8, "points": [[-256.6, 1384]]},
+ {"kind": 5, "radius": 3.4, "points": [[-261, 1350.6]]},
+ {"kind": 0, "radius": 3, "points": [[-254.8, 1366.8]]},
+ {"_": "pantalla de árboles al norte de las pistas", "kind": 0, "radius": 3, "points": [[-361, 1341], [-354, 1338.5], [-347, 1335.6], [-340, 1333], [-333, 1330], [-326, 1327.4], [-319, 1324.4], [-312, 1321.6], [-304, 1318]]},
  {"_": "acera de Damas Pizza", "kind": 9, "radius": 1.7, "points": [[572.6,668.6],[588.0,681.1]]}, {"kind": 8, "radius": 1, "points": [[578.4,673.4]]},
  {"_": "naranjo podado en bola delante del banco", "kind": 1, "radius": 1.9, "points": [[-68.4,-54.2]]},
  {"_": "palmeras de abanico con la falda seca", "kind": 14, "radius": 2.3, "points": [[-127,-731],[-124.5,-727],[-121,-722.5],[-115.5,-718],[-112.5,-715.5]]},
@@ -60,6 +71,7 @@
  {"_": "matas redondas al pie de la torre verde", "kind": 11, "radius": 1.7, "points": [[-303, -450.5], [-299, -449.5], [-294, -448], [-290, -445.5]]},
  {"_": "ficus al pie de la torre burdeos", "kind": 0, "radius": 4.6, "points": [[-245, -436], [-233, -424], [-220, -418.5]]}],
 "species": [
+ {"_": "esquina de Genciana con Lúpulo: no hay palmeras", "kind": 9, "from": [3, 14], "r": [[-275, 1335], [-232, 1335], [-212, 1426], [-275, 1426]]},
  {"_": "parque de Venecia: copas ligeras, sin jacarandas", "kind": 9, "from": [2,5,6,0], "r": [[196,-222],[240,-300],[330,-220],[285,-170]]},
  {"_": "borde de San José de Calasanz: melias y alguna palmera", "kind": 9, "from": [2,5,4], "r": [[262,-340],[300,-345],[400,-240],[400,-205],[375,-215]]},
  {"_": "en la glorieta de Messina no hay palmeras", "kind": 0, "from": [1, 2, 3, 5, 6, 9, 14], "r": [[-159.0, -219.0], [-161.0, -211.5], [-166.5, -206.0], [-174.0, -204.0], [-181.5, -206.0], [-187.0, -211.5], [-189.0, -219.0], [-187.0, -226.5], [-181.5, -232.0], [-174.0, -234.0], [-166.5, -232.0], [-161.0, -226.5]]}],
@@ -88,15 +100,18 @@
  {"_": "murales de autoría propia sobre la pantalla: solo se imita que hay murales", "a": [366,-284.5], "b": [383,-268]}, {"a": [383,-268], "b": [397,-252]}, {"a": [397,-252], "b": [405,-242.5]}, {"a": [441,-209], "b": [449,-196]}, {"a": [449,-196], "b": [461,-175.5]}, {"a": [461,-175.5], "b": [474,-160]}
 ],
 "_signs_out": "locales con interior propio y nombre parodiado (src/world/venues.ts), y un duplicado que caía encima",
-"signs_out": ["BBVA", "Domino's Pizza", "Lidl", "Mercadona", "Telepizza", "Telepizza Montequinto", "Burger King", "Aromas Perfumerías - Montequinto"],
+"signs_out": ["MAS", "Mas Olivares", "ACCIONA Charging Station", "BBVA", "Domino's Pizza", "Lidl", "Mercadona", "Telepizza", "Telepizza Montequinto", "Burger King", "Aromas Perfumerías - Montequinto"],
 "_crossings": "pasos de peatones que se ven en la ortofoto y faltan en OSM: esquina de la avenida de los Pinos con la calle del banco",
 "crossings": [[-70.9,-57.2],[-63.4,-40.5]],
 "_paved": "asfalto que se ve en la ortofoto y OSM no recoge: la batería de la calle Numa ante Los Lili y la de la avenida de Europa ante Damas Pizza",
 "paved": [[[-629.6,-663],[-632,-641],[-637,-607.5],[-628,-605],[-622,-663]], [[560.4,662.8],[563.2,661.8],[595.0,687.6],[594.6,690.5],[594.2,690.9],[560.1,663.2]]],
 "_nudges": "nudos que OSM pone a un lado de donde los muestran la ortofoto o las capturas, como la parada ante Damas Pizza: [nudo cercano, sitio]",
 "nudges": [[[-631.7,-596.1],[-629.7,-595.2]], [[584.0,682.5],[573.9,671.7]]],
-"signs": {"De Ferro": [-388,88.4], "Golden Burger Montequinto": [-394.5,87.4], "Golden Pizza & Burger": [-401,86.4], "Clínica Luces": [-353.1,64], "Aula Big Bang": [-352.4,58], "Artimarket": [-45.5,-41], "Clínica Dental RM": [-409.5,-828], "Bodega Luciana": [-416,-826]},
+"signs": {"Mökai Mascotas": [-298.2, 1399.9], "SanTomás": [-276.5,1370], "De Ferro": [-388,88.4], "Golden Burger Montequinto": [-394.5,87.4], "Golden Pizza & Burger": [-401,86.4], "Clínica Luces": [-353.1,64], "Aula Big Bang": [-352.4,58], "Artimarket": [-45.5,-41], "Clínica Dental RM": [-409.5,-828], "Bodega Luciana": [-416,-826]},
 "spots": [
+ {"_": "parque infantil y bicis junto al Menos", "k": "juegos", "at": [[-262, 1366.5]], "a": 1.2},
+ {"k": "aparcabicis", "at": [[-262.8, 1377.4]], "a": -0.4},
+ {"k": "banco", "at": [[-257.2, 1373.6]], "a": 1.2},
  {"_":"glorieta Tácito: tres setos recortados en bola","k":"seto","at":[[-351.6,110.3],[-339.8,108.8],[-342,116.5]],"a":0},
  {"_":"glorieta Tácito: medias esferas e hitos entre el carril bici y la calzada","k":"media_esfera","at":[[-362.7,103.6],[-361.9,102.2],[-360.0,99.6],[-358.9,98.4],[-357.7,97.3],[-355.0,95.5],[-353.6,94.8]],"a":0},
  {"k":"hito","at":[[-361.0,100.9],[-356.4,96.4]],"a":0},
@@ -122,6 +137,8 @@
  {"t": "I.E.S. MARIANA DE PINEDA", "a": [-274.95,-265.15], "b": [-272.3,-258.65], "y": 3.3, "h": 0.5, "c": "#f2efe8"}
 ],
 "pitches": [
+ {"_": "club Olivar de Quinto, detrás del Menos: tres pistas de tenis y las dos de albero", "sport": "tennis", "open": 1, "c": [112, 132, 118], "r": [[-365.4, 1346.9], [-313.5, 1326], [-301.8, 1359.3], [-352.2, 1380.7]]},
+ {"sport": "none", "open": 1, "c": [196, 172, 124], "r": [[-313.5, 1326], [-280.9, 1312], [-267.3, 1345.7], [-301.8, 1359.3]]},
  {"_":"campo de Escolapios","sport":"soccer","c":[52,84,66],"r":[[-569.5,-984.5],[-532,-981],[-537,-929.5],[-575,-932.5]]},
  {"sport":"soccer","c":[50,82,62],"r":[[-531,-981],[-496,-979],[-503,-928],[-536,-929.5]]},
  {"sport":"padel","c":[76,120,96],"r":[[-526,-1003],[-505,-1003],[-505,-983],[-526,-984]]},
@@ -141,11 +158,17 @@
  {"sport": "none", "open": 1, "c": [134, 70, 66], "r": [[-153.5, -261], [-152.5, -278.5], [-148, -277], [-144.6, -272], [-145, -267], [-148, -262.5]]},
  {"_": "placita redonda", "sport": "none", "open": 1, "c": [146, 142, 136], "r": [[-134, -241.4], [-138.8, -243.2], [-141, -248.2], [-139, -253], [-134.2, -255.2], [-129.4, -253.2], [-127.2, -248.4], [-129.2, -243.4]]}],
 "pitch_colors": [
+ {"at": [-333.6, 1353.4], "c": [112, 132, 118], "inner": [176, 98, 98]},
  {"_": "pistas que la mediana de la foto deja de un color que no es", "at": [388,130], "c": [104,140,104], "inner": [172,72,70]},
  {"_": "tenis de Edificio España: rojo con marco verde", "at": [-214.7, -74.5], "c": [84, 118, 100], "inner": [166, 90, 84]},
  {"at": [-212.5, -93], "c": [130, 70, 66]},
  {"at": [-242.6, -87.6], "c": [130, 70, 66]}],
 "fills": [
+ {"_": "parque infantil: suelo de caucho y senda rosa", "up": 1, "c": [86, 120, 108], "r": [[-268.3, 1360.3], [-265, 1359], [-258.6, 1361], [-257.8, 1370.6], [-263.5, 1373.2], [-266, 1368]]},
+ {"up": 1, "c": [176, 144, 138], "r": [[-272.2, 1360.4], [-269.6, 1359.4], [-262.6, 1375.6], [-265.2, 1376.8]]},
+ {"up": 2, "c": [172, 84, 70], "r": [[-261.1, 1359.6], [-261.42, 1360.8], [-262.3, 1361.68], [-263.5, 1362.0], [-264.7, 1361.68], [-265.58, 1360.8], [-265.9, 1359.6], [-265.58, 1358.4], [-264.7, 1357.52], [-263.5, 1357.2], [-262.3, 1357.52], [-261.42, 1358.4]]},
+ {"up": 2, "c": [172, 84, 70], "r": [[-262.9, 1365.0], [-263.09, 1365.7], [-263.6, 1366.21], [-264.3, 1366.4], [-265.0, 1366.21], [-265.51, 1365.7], [-265.7, 1365.0], [-265.51, 1364.3], [-265.0, 1363.79], [-264.3, 1363.6], [-263.6, 1363.79], [-263.09, 1364.3]]},
+ {"up": 2, "c": [172, 84, 70], "r": [[-259.7, 1369.6], [-259.9, 1370.35], [-260.45, 1370.9], [-261.2, 1371.1], [-261.95, 1370.9], [-262.5, 1370.35], [-262.7, 1369.6], [-262.5, 1368.85], [-261.95, 1368.3], [-261.2, 1368.1], [-260.45, 1368.3], [-259.9, 1368.85]]},
  {"_": "plazas reservadas de Los Lili", "c": [58,104,164], "r": [[-649.0,-645.0],[-646.7,-644.4],[-647.8,-640.2],[-650.1,-640.8]]}, {"c": [58,104,164], "r": [[-645.9,-644.2],[-643.6,-643.6],[-644.7,-639.4],[-647.0,-640.0]]},
  {"_": "pintura verde junto a la gasolinera", "c": [104,176,150], "r": [[-225,-805],[-222.5,-803.5],[-211,-794.6],[-212.5,-791.8],[-224.5,-799]]},
  {"c": [104,176,150], "r": [[-245.5,-819],[-240,-826.5],[-236,-825],[-235,-816.5]]}
@@ -155,7 +178,14 @@
 "yellow": [[[575.4,670.5],[590.2,682.5],[588.9,684.0],[574.2,672.0]]],
 "_strokes": "zona de carga y descarga ante Damas Pizza, en amarillo",
 "strokes": [[[576.8,673.0],[575.9,678.1]],[[575.5,677.8],[576.3,678.4]],[[575.9,678.1],[579.0,674.8]],[[579.0,674.8],[578.2,679.9]],[[577.8,679.6],[578.6,680.2]],[[578.2,679.9],[581.3,676.6]],[[581.3,676.6],[580.4,681.8]],[[580.0,681.4],[580.8,682.1]],[[580.4,681.8],[583.5,678.5]],[[583.5,678.5],[582.7,683.6]],[[582.3,683.3],[583.1,683.9]],[[582.7,683.6],[585.8,680.3]],[[585.8,680.3],[584.9,685.4]],[[584.5,685.1],[585.3,685.7]],[[584.9,685.4],[588.0,682.1]],[[588.0,682.1],[587.2,687.2]],[[586.8,686.9],[587.6,687.6]]],
+"_pads": "suelos que el relieve suavizado deja en cuesta y en la calle son llanos: [polígono, cota máxima]",
+"pads": [[[[-270.0, 1388.4], [-335.7, 1415.2], [-346.9, 1387.9], [-281.2, 1361.0]], 76.38]],
+"_no_bays": "zonas donde la ortofoto engaña y no hay coches en batería",
+"no_bays": [[[-275,1395],[-268,1338],[-236,1338],[-236,1395]]],
 "rows": [
+ {"_": "en línea ante el Menos y en la calle Lúpulo", "along": 1, "line": [[-266.5, 1391.6], [-334.1, 1419.2]]},
+ {"along": 1, "line": [[-261.6, 1343.3], [-253.4, 1363.8]]},
+ {"along": 1, "line": [[-252.2, 1343.6], [-241.4, 1370.6]]},
  {"_": "batería en ángulo de la avenida de Europa", "line": [[574.2,673.8],[562.5,664.2]], "skew": 30}, {"line": [[593.5,689.5],[588.4,685.4]], "skew": 30},
  [[-626.2,-661.5],[-629,-638],[-632.6,-609.5]],
  [[-679.8,-651.5],[-651,-643.2]],

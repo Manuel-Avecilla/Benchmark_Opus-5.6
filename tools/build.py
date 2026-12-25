@@ -140,6 +140,8 @@ def main():
     playable = Polygon(PLAYABLE)
     shapely.prepare(playable)
     osm, terrain, image = Osm(), Mesh10(Terrain()), ortho.load()
+    for area, top in details.DATA["pads"]:
+        terrain.level(shapely.Polygon(details.utm(area)), top)
     osm.drawn += courts.missing()
     raw = looks.open_courts(looks.move(overture_buildings()))
     items, aerial = looks.extend(sites.extend(raw)), sites.aerial(raw)

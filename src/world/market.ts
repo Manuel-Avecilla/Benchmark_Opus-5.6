@@ -55,3 +55,15 @@ export const shelf = (r: Room, k: 0 | 1, from: number, to: number, at: number, s
   const w = (to - from) / cells.length; cells.forEach((c, i) => { const m = from + (i + 0.5) * w, d = at + s * 0.36; if (k) r.panel(s > 0 ? "+x" : "-x", d, 0.16, m, w, 1.72, c, glow); else r.panel(s > 0 ? "+z" : "-z", m, 0.16, d, w, 1.72, c, glow); });
   for (let j = 0; j < 4; j++) { const y = 0.13 + j * 0.43, a = Math.min(at + s * 0.3, at + s * 0.48), b = a + 0.18; if (k) r.box(a, b, y, y + 0.035, from, to, 0xd8d8d4); else r.box(from, to, y, y + 0.035, a, b, 0xd8d8d4); }
 };
+/** Compra puesta en la cinta de la caja. */
+export const belt = (hues: string[]) => (g: G, w: number, h: number) => { fill("#1f2022")(g, w, h); const rnd = seeded(37); for (let i = 0; i < 15; i++) { g.fillStyle = hues[i % hues.length]; g.fillRect(4 + rnd() * 26, i * 11 + rnd() * 4, 12 + rnd() * 10, 7 + rnd() * 4); } };
+/** Caja con la cinta a lo largo de z, junto a la fachada. Quien cobra se pone al lado `s` de `x`, cerrado por los dos lados. */
+export const till = (r: Room, x: number, s: 1 | -1, stripe: number, load: number[], lamp: number[]) => {
+  const DARK = 0x2b2e33, STEEL = 0xb4b9bc, GREY = 0x8d9296, { solid } = r, span = (a: number, b: number): [number, number] => (s > 0 ? [x + a, x + b] : [x - b, x - a]);
+  const box = (a: number, b: number, y0: number, y1: number, z0: number, z1: number, c: number) => r.box(...span(a, b), y0, y1, z0, z1, c), block = (a: number, b: number, z0: number, z1: number) => r.block(...span(a, b), z0, z1);
+  box(-0.36, 0.36, 0, 0.84, 1.9, 5, GREY); box(-0.37, 0.37, 0.1, 0.34, 1.88, 5.02, stripe); box(-0.38, 0.38, 0.84, 0.88, 1.86, 5.04, STEEL); r.prints.quad([x - 0.27, 0.885, 4.95], [0.54, 0, 0], [0, 0, -1.75], load);
+  box(0.02, 0.34, 0.88, 0.94, 2.75, 3.1, 0x111316); box(0.2, 0.25, 0.88, 1.4, 2.5, 2.55, DARK); box(0.05, 0.4, 1.25, 1.52, 2.46, 2.5, DARK); box(-0.34, -0.18, 0.88, 1.08, 2.4, 2.5, DARK);
+  const post = x + s * 0.3; solid.tube([post, 0.88, 4.9], [post, 2.3, 4.9], 0.02, [STEEL, 0, 0.4], 6); hang(r, false, post, 2.2, 4.9, 0.44, 0.44, lamp, 1);
+  block(-0.38, 0.38, 1.86, 5.04);
+  box(0.38, 1.36, 0, 0.9, 4.96, 5.02, GREY); block(0.38, 1.36, 4.9, 5.04); box(1.34, 1.38, 0, 1.15, 1.9, 5.02, 0xc9ccce); block(1.3, 1.4, 1.86, 5.04); box(0.38, 1.36, 0, 0.9, 1.88, 1.94, GREY); block(0.38, 1.36, 1.86, 1.96);
+};

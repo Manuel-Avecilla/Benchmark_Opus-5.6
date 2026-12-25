@@ -122,3 +122,8 @@
 | D-118 | Ante el local, acera más estrecha, plazas en ángulo, zona amarilla de carga y poste de la parada, movidos o añadidos según las capturas y la ortofoto | OSM no recoge el aparcamiento y pone la parada ante el portal | Tomada |
 | D-119 | Las paradas que OSM marca sin marquesina (`shelter=no`) son solo un poste, en todo el mapa | Dato real que no se usaba | Tomada |
 | D-120 | Cada local de reparto tiene una moto aparcada cerca de la puerta. Se puede robar con un puente y se repone al alejarse | Se ve en las capturas | Tomada |
+| D-121 | Menos, parodia de MAS, en su sitio real: calle Genciana, 20. Logotipo propio: carro vacío con un signo menos. Interior inventado, con bromas sobre el nombre: un lineal vacío, dos cajas cerradas, un jamón de menos | Petición del usuario, con cuatro capturas y sin fotos del interior | Tomada |
+| D-122 | La nave se rehace con su huella alineada a la fachada. Chapado verde solo en los 28 m del supermercado; el resto, blanco. Placas solares, lucernarios y chimeneas, sobre la ortofoto; alturas a ojo | La ortofoto muestra más placas que las capturas aéreas: se sigue la ortofoto, que es la fuente del mapa | Tomada |
+| D-123 | Alrededor se añaden las tres pistas de tenis y la de albero del club, el parque infantil, la terraza, los árboles y los coches en línea | OSM no los recoge y se ven en la ortofoto y en las capturas | Tomada |
+| D-124 | El suelo bajo la nave se nivela a 76,38 m | El relieve suavizado subía medio metro dentro del local y la calle es llana | Tomada |
+| D-125 | Se quitan los rótulos «MAS» de todo el mapa, también el de Condequinto, y el del punto de recarga, que caía sobre la fachada | Marca parodiada; el filtro va por nombre | Tomada |

@@ -15,7 +15,7 @@ import ortho
 import sites
 from config import OX, OZ
 
-DEPTH, PITCH = 4.8, 2.5
+DEPTH, PITCH, ALONG = 4.8, 2.5, 5.7
 SKIP = ("motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link", "secondary_link", "tertiary_link")
 STEP = 0.5
 
@@ -78,6 +78,7 @@ def unbuilt(r, tree):
 def bays(osm, roads, items, image):
     """Bandas en batería: lista de (vía, lado, s0, s1). Se descartan parques, pistas, piscinas y jardines de chalés, que también dan rayas."""
     taken = lots(osm) + [g for g, _ in osm.areas(lambda t: t.get("leisure") in ("pitch", "swimming_pool", "park", "playground", "garden") or t.get("landuse") == "grass")]
+    taken += [Polygon(sites.utm(r)) for r in details.DATA["no_bays"]]
     taken += [b["geom"].buffer(9, quad_segs=1) for b in items if b.get("lone")] + [bridge().buffer(4)]
     grey = image.mean(2, dtype=np.float32)
     green = image[..., 1] - (image[..., 0].astype(np.float32) + image[..., 2]) / 2
@@ -154,6 +155,10 @@ def stalls(osm, roads, bands, asphalt, items):
     rows = [r if isinstance(r, dict) else {"line": r} for r in details.DATA["rows"]]
     marked = [LineString(sites.utm(r["line"])) for r in rows]
     for row, r in zip(marked, rows):
+        if r.get("along"):  # en línea, sin rayas
+            _, p, t, n = rail(row, [0], ALONG)
+            out += [(q[0], b, a, False, 0.9) for q, a, b in zip(p, t, n)]
+            continue
         k = np.radians(r.get("skew", 0))  # en ángulo: el morro, girado hacia donde avanza la fila
         _, p, t, n = rail(row, [0], PITCH / np.cos(k))
         t, n = t * np.cos(k) - n * np.sin(k), n * np.cos(k) + t * np.sin(k)

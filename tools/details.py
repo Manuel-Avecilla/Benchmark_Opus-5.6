@@ -9,7 +9,7 @@ import shapely
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import substring
 
-from config import OX, OZ, ROOT
+from config import E0, N1, OX, OZ, ROOT
 
 DATA = json.loads((ROOT / "tools" / "details.json").read_text())
 WHITE, YELLOW, BLACK, RED, BRICK = (255, 255, 255), (226, 176, 44), (44, 44, 46), (176, 62, 58), (172, 98, 82)
@@ -33,7 +33,7 @@ def soft():
 
 def paved():
     """Asfalto que falta en OSM."""
-    return [Polygon(utm(r)) for r in DATA["paved"]]
+    return [Polygon(utm(r)) for r in DATA["paved"]] + [LineString(utm(r["line"])).buffer(1.05, cap_style="flat") for r in DATA["rows"] if isinstance(r, dict) and r.get("along")]
 
 
 def fences(found):
@@ -84,6 +84,19 @@ def ribbon(line, width):
         if l > 0.05:
             s = np.array([-d[1], d[0]]) / l * width / 2
             yield [a - s, b - s, b + s, a + s]
+
+
+def drape(area, cell=10):
+    """Triángulos de un polígono partidos por la malla del relieve, para que ninguno se hunda entre dos nudos."""
+    w, s, e, n = area.bounds
+    out = []
+    for x in np.arange(E0 + (w - E0) // cell * cell, e, cell):
+        for y in np.arange(N1 - np.ceil((N1 - s) / cell) * cell, n, cell):
+            for half in ([(x, y), (x + cell, y + cell), (x, y + cell)], [(x, y), (x + cell, y), (x + cell, y + cell)]):
+                for g in shapely.get_parts(area.intersection(Polygon(half))):
+                    if g.geom_type == "Polygon" and g.area > 0.001:
+                        out += [shapely.get_coordinates(t)[:3] for t in shapely.get_parts(shapely.constrained_delaunay_triangles(g))]
+    return [[*t, t[2]] for t in out]
 
 
 def paint(roads, paths, osm, classes, near):
@@ -138,9 +151,8 @@ def paint(roads, paths, osm, classes, near):
         area = Polygon(utm(b["r"])).intersection(asphalt)
         out += hatch(area, 2.2, 0.16, YELLOW, (0.7854, 2.3562)) + [(q, YELLOW, FLAT) for g in shapely.get_parts(area) for q in ribbon(g.exterior, 0.18)]
     for f in DATA["fills"]:
-        for g in shapely.get_parts(shapely.constrained_delaunay_triangles(Polygon(utm(f["r"])).intersection(asphalt))):
-            c = shapely.get_coordinates(g)[:3]
-            out.append(([*c, c[2]], tuple(f["c"]), FLAT))
+        area, up = Polygon(utm(f["r"])), f.get("up", 0)  # con `up`, sobre la acera, y por capas
+        out += [(q, tuple(f["c"]), 0.12 + 0.012 * up if up else FLAT) for q in drape(area if up else area.intersection(asphalt))]
     for s in DATA["strokes"]:
         out += [(q, YELLOW, FLAT) for q in ribbon(LineString(utm(s)), 0.14)]
     for h in DATA["humps"]:
