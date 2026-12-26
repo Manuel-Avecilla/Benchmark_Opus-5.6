@@ -2,13 +2,20 @@ import * as THREE from "three";
 import { random } from "../core/math";
 import { Surface, type Terrain } from "./data";
 
-const REACH = 46, STEP = 1.15, MAX = 3600, MOVE = 5;
+const REACH = 46, STEP = 1.15, MAX = 5200, MOVE = 5;
+/** La textura de las matas es neutra: este es el tono de las secas. */
+const DRY = new THREE.Color().setRGB(1, 0.86, 0.56, THREE.SRGBColorSpace), LEAF = new THREE.Color();
 
-/** Hierba seca de los descampados: matas bajas alrededor de la cámara, siempre las mismas en cada sitio. */
+/** Hierba: seca y a manchas en los descampados, tupida donde se ha plantado. Matas bajas alrededor de la cámara, siempre las mismas en cada sitio. */
 export class Scrub {
   readonly mesh: THREE.InstancedMesh;
   private at = new THREE.Vector2(Infinity, 0);
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private p = new THREE.Vector3(); private s = new THREE.Vector3(); private c = new THREE.Color();
+
+  /** Color que se ha pedido para el suelo de un punto, si es otro. */
+  tone: (x: number, z: number) => [number, number, number] | null = () => null;
+  /** El suelo ha cambiado: se vuelve a plantar. */
+  refresh() { this.at.x = Infinity; }
 
   constructor(private terrain: Terrain) {
     const canvas = document.createElement("canvas"), rnd = random(31);
@@ -16,7 +23,7 @@ export class Scrub {
     const g = canvas.getContext("2d")!;
     for (let i = 0; i < 46; i++) {
       const x = 6 + rnd() * 52, h = 9 + rnd() * 21, lean = (rnd() - 0.5) * 12, v = 165 + rnd() * 75;
-      g.strokeStyle = `rgb(${v | 0},${v * 0.86 | 0},${v * 0.56 | 0})`; g.lineWidth = 1.5;
+      g.strokeStyle = `rgb(${v | 0},${v | 0},${v | 0})`; g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(x, 32); g.quadraticCurveTo(x, 32 - h * 0.6, x + lean, 32 - h); g.stroke();
     }
     const map = new THREE.CanvasTexture(canvas);
@@ -35,6 +42,9 @@ export class Scrub {
     this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.count = 0;
   }
 
+  /** Hay hierba plantada, o descampados con otro color: solo entonces se mira punto a punto. */
+  lush = false;
+
   draw(eye: THREE.Vector3) {
     if (Math.hypot(eye.x - this.at.x, eye.z - this.at.y) < MOVE) return;
     this.at.set(eye.x, eye.z);
@@ -43,12 +53,18 @@ export class Scrub {
       const rnd = random((i * 73856093) ^ (j * 19349663)), x = (i + rnd()) * STEP, z = (j + rnd()) * STEP, d = Math.hypot(x - eye.x, z - eye.z);
       // a manchas: claros de tierra entre la hierba
       const patch = Math.sin(x * 0.11 + Math.sin(z * 0.07) * 2) + Math.sin(z * 0.13 + Math.sin(x * 0.05) * 2);
-      if (d > REACH || rnd() * 2.6 - 1.1 > patch || this.terrain.surface(x, z) !== Surface.Wild) continue;
+      if (d > REACH) continue;
+      const bare = rnd() * 2.6 - 1.1 > patch, kind = bare && !this.lush ? Surface.Base : this.terrain.surface(x, z), full = kind === Surface.Meadow || kind === Surface.Straw;
+      if (!full && (bare || kind !== Surface.Wild)) continue;
       // al borde del radio salen más bajas, para que no aparezcan de golpe
       const size = 0.55 + rnd() * 0.75, tall = size * (0.6 + rnd() * 0.5) * Math.min(1, (REACH - d) / 8);
       this.m.compose(this.p.set(x, this.terrain.height(x, z) - 0.02, z), this.q.setFromEuler(this.e.set(0, rnd() * 6.28, 0)), this.s.set(size * 1.3, tall, size * 1.3));
       this.mesh.setMatrixAt(n, this.m);
-      this.mesh.setColorAt(n++, this.c.setHSL(0.1 + rnd() * 0.05, 0.3, 0.62 + rnd() * 0.28));
+      const own = this.lush ? this.tone(x, z) : null, a = rnd(), b = rnd();
+      if (own) this.c.copy(LEAF.setRGB(own[0] / 255, own[1] / 255, own[2] / 255, THREE.SRGBColorSpace)).multiplyScalar(1.2 + b * 0.8);
+      else if (kind === Surface.Meadow) this.c.setHSL(0.21 + a * 0.07, 0.52, 0.27 + b * 0.17);
+      else this.c.setHSL(0.1 + a * 0.05, 0.3, 0.62 + b * 0.28).multiply(DRY);
+      this.mesh.setColorAt(n++, this.c);
     }
     this.mesh.count = n; this.mesh.visible = n > 0;
     this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor!.needsUpdate = true;

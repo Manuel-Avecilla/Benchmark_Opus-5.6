@@ -1,8 +1,9 @@
-import { BAYS, lotPlan } from "../map/bays";
+import { BAYS, lotPlan, spotIn, type Space } from "../map/bays";
 import { GROUNDS, isClosed, type Facade, type Feature, type Road, type Street, type Zone } from "../map/edits";
 import { along, areaOf, mitres, square, sweptBy, triangles, type Pt } from "../map/shapes";
 import type { Building } from "../world/data";
 import type { Editor, Section } from "./editor";
+import { ringsOf } from "../world/reshape";
 import { edges, tall } from "./pick";
 
 const SUN = "#f2b134", WHITE = "#fff", INK = "rgba(20,14,26,.9)", RED = "#ef5a3c", TEXT = '600 15px "Barlow Condensed", "Arial Narrow", sans-serif';
@@ -23,16 +24,22 @@ export class Overlay {
     const f = ed.view(), { tool, draft, cursor } = ed;
     // lo cambiado a mano que no se distingue a simple vista
     if (tool === "zona" || tool === "aparcar" || (tool === "elegir" && !f)) for (const o of ed.doc.now.add) if ((o.t === "borrado" && !o.r) || o.t === "recinto") this.shape(o, "rgba(255,255,255,.35)", 1.5);
+    if (tool === "edificio" || f?.t === "edificio") this.ruins();
+    if (tool === "calle") this.joints();
+    if (tool === "calle" || tool === "elegir") this.knots();
+    if (ed.striking) this.slots();
     if (tool === "borrar") { if (ed.hover && !ed.press) this.doomed(ed.hover); }
     else if (ed.hover?.t === "edificio") { if (!(ed.sel?.t === "edificio" && ed.building === ed.hover.o)) this.house(ed.hover.o, ed.style ? SUN : WHITE, 2); }
     else if (ed.hover && !ed.temp) { if (ed.hover.t === "coche") this.ring(ed.hover.o.x, ed.hover.o.z, 2.4, WHITE); else { const h = ed.viewOf(ed.hover); if (h && h.id + JSON.stringify(h) !== (f?.id ?? "") + JSON.stringify(f)) this.shape(h, WHITE, 2.5); } }
     if (ed.sel?.t === "coche") { const o = ed.world.scene.cars.find((k) => k.key === ed.sel!.key); if (o) this.ring(o.x, o.z, 2.4, SUN); }
-    if (ed.building) { this.house(ed.building, SUN, 2.5, ed.molding ? null : ed.walls(ed.building)); if (ed.temp?.t === "edificio") this.moved(ed.building); }
+    if (f?.t === "edificio" && f.gone) this.plot(ed.world.building(f.key)!, SUN);
+    else if (ed.building) { this.house(ed.building, SUN, 2.5, ed.molding ? null : ed.walls(ed.building)); if (ed.temp?.t === "edificio") { this.moved(ed.building); this.raised(ed.building); } }
     else if (f) {
       this.shape(f, SUN, 3);
       if (f.t === "calle" || f.t === "via") this.section(ed.section(f, ed.sel!.at), f); else if ("p" in f && ed.temp) this.sizes(f.p, isClosed(f));
     }
-    for (const { g: k, at, up } of ed.grips()) this.grip(at, k.k, (k.k === "punto" && k.i === ed.vertex) || (k.k === "esquina" && k.i === ed.vertex && k.ring === ed.ring), up);
+    if (ed.reach && f?.t === "calle") { const line = ed.axis(f), tip = line[ed.reach.end ? line.length - 1 : 0]; this.path([tip, ed.reach.to], false, SUN, 3, [8, 6]); this.sizes([tip, ed.reach.to], false); }
+    for (const { g: k, at, up } of ed.grips()) this.grip(at, k.k, (k.k === "punto" && k.i === ed.vertex) || (k.k === "esquina" && k.i === ed.vertex && k.ring === ed.ring), up, k.k === "punta" ? k.end : 0);
     if (tool === "zona" || tool === "suelo" || tool === "muro" || tool === "aparcar" || tool === "marca" || tool === "calle" || ed.cutting) this.sketch();
     if (ed.tip) this.rubber();
     if ((tool === "arbol" || tool === "objeto") && draft.length && cursor) this.path([draft[0], cursor], false, WHITE, 1.5, [5, 5]);
@@ -43,9 +50,44 @@ export class Overlay {
     }
   }
 
+  /** Plantas de los edificios quitados. */
+  private ruins() { for (const { key, gone } of this.ed.world.scene.dresses.values()) { const b = gone && this.ed.world.building(key); if (b) this.plot(b, "rgba(239,90,60,.8)"); } }
+  private plot(b: Building, color: string) { for (const r of ringsOf(b.from ?? b)) this.path(r, true, color, 2, [6, 6]); }
+  /** Dónde se juntan las calles: un punto, un cruce; un aro rojo, una punta suelta; en amarillo, lo puesto a mano. */
+  private joints() {
+    const { ed, g } = this, { x, z, dist } = ed.orbit;
+    if (dist < 500) for (const j of ed.world.streets.joints.values()) {
+      if (Math.abs(j.x - x) > dist * 1.6 || Math.abs(j.z - z) > dist * 1.6) continue;
+      const q = ed.screen(j.x, j.z);
+      if (!q) continue;
+      g.beginPath(); g.arc(...q, j.n > 1 ? 4 : 5, 0, 7); g.lineWidth = 2;
+      if (j.n > 1) { g.fillStyle = "#8fc7ff"; g.strokeStyle = "#000"; g.fill(); } else g.strokeStyle = RED;
+      g.stroke();
+    }
+  }
+  /** Divisiones y uniones hechas a mano, y la unión que se está haciendo. */
+  private knots() {
+    const { ed } = this;
+    for (const f of ed.doc.now.add) if (f.t === "corte" || f.t === "union") this.knot([f.x, f.z], ed.sel?.id === f.id || (ed.hover?.t === "nudo" && ed.hover.o.id === f.id) ? WHITE : SUN);
+    const { hooked, cursor } = ed;
+    if (hooked) { if (cursor) this.path([hooked.at, cursor], false, SUN, 2.5, [8, 6]); this.knot(hooked.at, SUN); }
+  }
+  private knot([x, z]: Pt, color: string) { const q = this.ed.screen(x, z), { g } = this; if (!q) return; g.beginPath(); g.moveTo(q[0], q[1] - 9); g.lineTo(q[0] + 9, q[1]); g.lineTo(q[0], q[1] + 9); g.lineTo(q[0] - 9, q[1]); g.closePath(); g.fillStyle = color; g.strokeStyle = "#000"; g.lineWidth = 2; g.fill(); g.stroke(); }
+  /** Plazas quitadas, y la que se quitaría o devolvería ahora. */
+  private slots() {
+    const { ed } = this, { slot } = ed, { x, z, dist } = ed.orbit, back = ed.doc.now.add.find((f) => f.t === "plaza" && f.id === slot?.id);
+    for (const f of ed.doc.now.add) if (f.t === "plaza" && !f.car && Math.abs(f.x - x) < dist * 1.6 && Math.abs(f.z - z) < dist * 1.6) this.space(f, f === back ? SUN : "rgba(255,255,255,.7)", f === back ? 3 : 1.5, [5, 4]);
+    for (const f of ed.struck) this.space(f, RED, 3);
+    if (slot && !back && !ed.press?.moved) this.space(slot, RED, 3);
+  }
+  private space(s: Space, color: string, width: number, dash: number[] = []) {
+    const p = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => spotIn(s, (u * s.w) / 2, (v * s.l) / 2));
+    this.path(p, true, color, width, dash); this.path([p[0], p[2]], false, color, width * 0.6, dash); this.path([p[1], p[3]], false, color, width * 0.6, dash);
+  }
+
   /** Punta de la goma o del pincel, y lo que lleva recorrido. */
   private rubber() {
-    const { ed, g } = this, { cursor, draft, tool, tip: r, opt } = ed, k = opt.pincel.k, color = tool === "borrar" ? "#ef5a3c" : k === "original" ? "#78c8ff" : GROUNDS[k].swatch;
+    const { ed, g } = this, { cursor, draft, tool, tip: r, opt } = ed, k = opt.pincel.k, color = tool === "borrar" ? "#ef5a3c" : k === "original" ? "#78c8ff" : ed.tone(k).c ?? GROUNDS[k].swatch;
     const line = draft.length ? draft : ed.straight ? [ed.last!, cursor!] : [], zone = tool === "pincel" && line.length ? ed.painted(line) : null, free = tool === "borrar" || !ed.figure;
     if (line.length && (zone || tool === "borrar")) {
       // el ancho del trazo cambia con la distancia a la cámara: se dibuja tramo a tramo
@@ -65,11 +107,17 @@ export class Overlay {
     const { ed } = this, f = ed.temp, m = f?.t === "edificio" ? f.move : undefined, q = b.r[0], at = ed.screen(q[0] / 10, q[1] / 10, b.t - ed.world.terrain.bare(q[0] / 10, q[1] / 10));
     if (at && ed.press?.act === "mover" && m) this.tag(`${num(Math.hypot(...m))} m desde su sitio`, at[0], at[1] - 22);
   }
+  /** Alto que va a tener un edificio mientras se cambia. */
+  private raised(b: Building) {
+    const { ed } = this, f = ed.temp, q = ringsOf(b)[0][0], at = ed.screen(...q, b.t - ed.world.terrain.bare(...q));
+    if (at && f?.t === "edificio" && !ed.press) this.tag(`${num(ed.tallness(b))} m, ${b.f === 1 ? "una planta" : `${b.f} plantas`}`, at[0], at[1] - 22);
+  }
   /** Lo que se llevaría un clic de la goma. */
   private doomed(h: NonNullable<Editor["hover"]>) {
     const { ed } = this, row = ed.doomed(h);
     if (row) { for (const c of row) this.ring(c.x, c.z, 1.7, RED, 2.5); if (row.length > 1) { const q = ed.screen(...(ed.cursor ?? [row[0].x, row[0].z])); if (q) this.tag(`${row.length} coches y sus rayas`, q[0], q[1] - 26); } }
     else if (h.t === "coche") this.ring(h.o.x, h.o.z, 2.4, RED);
+    else if (h.t === "edificio") this.house(h.o, RED, 3);
     else if (h.t === "muro" && ed.opt.goma.tramo && ed.cursor) { const [, , a, b] = ed.stretch(h.o, ed.cursor); this.path([a, b], false, RED, 4); }
     else { const f = ed.viewOf(h); if (f) this.shape(f, RED, 3.5); }
   }
@@ -124,9 +172,11 @@ export class Overlay {
   private dot([x, z]: Pt, color: string, r = 4) { const q = this.ed.screen(x, z); if (!q) return; const { g } = this; g.beginPath(); g.arc(...q, r, 0, 7); g.fillStyle = color; g.strokeStyle = "#000"; g.lineWidth = 1.5; g.fill(); g.stroke(); }
   private ring(x: number, z: number, r: number, color: string, width = 3) { this.path(Array.from({ length: 24 }, (_, i): Pt => [x + Math.cos((i / 24) * 6.283) * r, z + Math.sin((i / 24) * 6.283) * r]), true, color, width); }
   private tag(text: string, x: number, y: number) { const { g } = this, w = g.measureText(text).width + 12; g.fillStyle = INK; g.fillRect(x - w / 2, y - 10, w, 20); g.fillStyle = WHITE; g.fillText(text, x, y + 1); }
-  private grip(at: Pt, kind: string, on: boolean, up?: number) {
+  private grip(at: Pt, kind: string, on: boolean, up?: number, end = 0) {
     const q = this.ed.screen(...at, up), { g } = this;
     if (!q) return;
+    // las dos puntas de una calle, con su nombre
+    if (kind === "punta") { g.beginPath(); g.arc(...q, 9, 0, 7); g.fillStyle = SUN; g.strokeStyle = "#000"; g.lineWidth = 2; g.fill(); g.stroke(); this.tag(end ? "Final" : "Principio", q[0], q[1] - 22); return; }
     g.beginPath(); g.fillStyle = on ? SUN : WHITE; g.strokeStyle = "#000"; g.lineWidth = 2;
     if (kind === "punto" || kind === "esquina") g.rect(q[0] - 5, q[1] - 5, 10, 10); else if (kind === "eje") { g.moveTo(q[0], q[1] - 10); g.lineTo(q[0] + 10, q[1]); g.lineTo(q[0], q[1] + 10); g.lineTo(q[0] - 10, q[1]); g.closePath(); } else g.arc(...q, kind === "medio" ? 3.5 : kind === "pared" ? 5 : 7, 0, 7);
     if (kind === "medio") g.globalAlpha = 0.8;
@@ -150,6 +200,8 @@ export class Overlay {
       }
       case "calle": case "via": this.road(f, color, width); break;
       case "edificio": break;
+      case "corte": case "union": this.knot([f.x, f.z], color); break;
+      case "plaza": this.space(f, color, width); break;
       default: this.path(f.p, false, color, width);
     }
   }
@@ -183,7 +235,8 @@ export class Overlay {
         const m = ed.world.composer.profile(ed.world.composer.lane(f.key)!);
         const off = f.shift ? ed.world.composer.offsets(f, ed.doc.now.add.filter((o): o is Road => o.t === "calle")) : null;
         let run: Pt[] = [];
-        m.cuts[side > 0 ? 0 : 1].forEach((c, i, all) => { if (!c.cross && c.out > s.w / 2 + 0.3 + (off ? off[i] * side : 0)) run.push([m.line[i][0] + m.right[i][0] * c.out * side, m.line[i][1] + m.right[i][1] * c.out * side]); if ((c.cross || i === all.length - 1) && run.length) { if (run.length > 1) this.path(run, false, color, 1.5, [2, 5]); run = []; } });
+        const [head, tail] = f.ends ?? [0, 0], last = m.cum.length - 1;
+        m.cuts[side > 0 ? 0 : 1].forEach((c, i, all) => { if (!c.cross && m.cum[i] >= head && m.cum[i] <= m.cum[last] - tail && c.out > s.w / 2 + 0.3 + (off ? off[i] * side : 0)) run.push([m.line[i][0] + m.right[i][0] * c.out * side, m.line[i][1] + m.right[i][1] * c.out * side]); if ((c.cross || i === all.length - 1) && run.length) { if (run.length > 1) this.path(run, false, color, 1.5, [2, 5]); run = []; } });
       }
     }
     // sentido de la marcha

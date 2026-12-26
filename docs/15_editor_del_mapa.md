@@ -16,18 +16,18 @@ Los cambios se guardan solos en tu navegador, pero **solo en ese navegador**. Pa
 ## Herramientas
 | Tecla | Herramienta | Qué hace |
 |---|---|---|
-| 1 | Seleccionar | Mover, dar forma, cambiar de tipo, duplicar o borrar cualquier muro, árbol, mueble o zona. Los coches sueltos solo se borran. Un edificio abre su ficha |
-| G | Borrar | Un clic quita lo que se marca en rojo: un muro entero o solo su tramo, un coche o toda su fila con las rayas, un árbol, un mueble o una zona. Arrastrando se pasa una goma del ancho que elijas, que corta los muros por donde toca |
-| 2 | Calles | Mover la calle a un lado, anchura de la calzada, acera y aparcamiento de cada lado (A y B), sentido, quitar la calle o trazar una nueva. «Aplicar a toda la calle» copia las medidas a los demás tramos |
-| B | Pincel | Pinta el suelo a mano, en línea recta, en rectángulo o solo su perímetro, con punta redonda o cuadrada: acera, asfalto, césped y los demás, con el modelo de baldosa que elijas. «Original» devuelve el suelo del mapa |
+| 1 | Seleccionar | Mover, dar forma, cambiar de tipo, duplicar o borrar cualquier muro, árbol, mueble o zona. De un coche se puede quitar la plaza, solo el coche o la fila. Un edificio abre su ficha |
+| G | Borrar | Un clic quita lo que se marca en rojo: un muro entero o solo su tramo, una plaza o toda su fila con las rayas, un árbol, un mueble o una zona; si lo activas, también calles y edificios. Arrastrando se pasa una goma del ancho que elijas, que corta los muros por donde toca |
+| 2 | Calles | Mover la calle a un lado, anchura de la calzada, acera y aparcamiento de cada lado (A y B), sentido, cambiar dónde empieza y acaba, dividirla, unirla con otra, quitarla o trazar una nueva. «Aplicar a toda la calle» copia las medidas a los demás tramos |
+| B | Pincel | Pinta el suelo a mano, en línea recta, en rectángulo o solo su perímetro, con punta redonda o cuadrada: acera, asfalto, césped, hierba, hierba seca y los demás, con el tono y el modelo de baldosa que elijas. «Original» devuelve el suelo del mapa |
 | 3 | Suelo | Pinta una zona, o una franja de ancho fijo, de acera, asfalto, césped, albero, plaza, carril bici… |
-| 4 | Muros | Diecisiete cerramientos, con puertas y portones |
+| 4 | Muros | Diecisiete cerramientos, con puertas y portones, de 0,3 a 8 metros de alto |
 | 5 | Abrir hueco | Quita el trozo de muro entre dos clics |
-| 6 | Aparcar | Fila en línea, en batería o en ángulo sobre un bordillo, o explanada entera |
+| 6 | Aparcar | Fila en línea, en batería o en ángulo sobre un bordillo, o explanada entera. «Quitar plazas» las quita de una en una |
 | 7 | Árboles | Quince especies, de una en una o en hilera |
 | 8 | Mobiliario | Contenedores, farolas, bancos, señales, juegos… |
 | 9 | Marcas viales | Líneas y pasos de peatones |
-| T | Edificios | Pone a un edificio, o a una sola pared, otra fachada, ventanas, bajo, terrazas, colores o cubierta de las que ya hay en el juego. También lo mueve, le da otra forma o lo recorta |
+| T | Edificios | Pone a un edificio, o a una sola pared, otra fachada, ventanas, bajo, terrazas, colores o cubierta de las que ya hay en el juego. También lo mueve, le da otra altura o forma, lo recorta o lo quita |
 | 0 | Limpiar zona | Vacía lo que elijas dentro de un contorno, o lo devuelve al original |
 
 ## Pincel
@@ -35,12 +35,28 @@ Los cambios se guardan solos en tu navegador, pero **solo en ese navegador**. Pa
 - **Punta:** redonda o cuadrada. La cuadrada deja las esquinas en ángulo recto.
 - **Lados según:** la punta cuadrada y los rectángulos se alinean con la calle más próxima o con la vista.
 
+- **Tono:** cada suelo, sea descampado, agua, asfalto o cualquier otro, tiene varios tonos y «Otro» para elegir uno libre. Se recuerda para cada suelo hasta que pulses «Tono de serie». En un suelo ya puesto se cambia desde su ficha.
+- **Hierba y hierba seca:** además del color del suelo, llevan matas que se ven de cerca.
+
 ## Mover una calle
 - Selecciona la calle y arrastra el rombo del centro, o usa el mando «Mover»: positivo hacia el lado A, negativo hacia el B, hasta 8 metros.
 - **Todo el tramo / Solo aquí:** mueve la calle entera entre dos cruces, o solo unos 18 metros a cada lado del punto elegido.
 - **Las aceras se ajustan / Van con ella:** la acera de un lado gana lo que pierde la del otro, o las dos conservan su ancho y se desplazan.
 - Si la calle continúa tras el cruce, vuelve poco a poco a su sitio para enlazar. Si la continuación también se ha movido, se encuentran a medias.
 - El tráfico, las marcas viales, los coches aparcados y el mobiliario y los árboles de la acera van con la calle, salvo en los cruces.
+
+## Largo, división y unión de calles
+![Calle con su principio y su final](img/editor_calles.jpg)
+
+- **Principio y final:** son los dos círculos amarillos. Hacia dentro acortan la calle; hacia fuera, crean un tramo nuevo con las mismas medidas. En la ficha se puede escribir cuántos metros se quitan de cada punta y qué suelo queda en su lugar.
+- **Dividir por aquí:** parte la calle por el punto donde hiciste clic. Cada parte se elige, se cambia o se quita por separado. «Juntar con la otra parte» lo deshace y conserva las medidas de la primera.
+- **Unir:** pulsa «Unir dos calles» y haz clic en una y luego en la otra. Si se cruzan o casi se tocan, se crea un cruce; si no, un tramo nuevo entre las dos. El tráfico y el GPS lo usan.
+- **Puntos del mapa:** azul, un cruce; aro rojo, una punta suelta; rombo amarillo, una división o unión hecha a mano, que se elige y se quita con Supr.
+
+## Plazas de aparcamiento
+![Plazas quitadas de una fila](img/editor_plazas.jpg)
+
+En «Aparcar», elige «Quitar plazas». Un clic quita la plaza con su coche y sus rayas, y otro clic la devuelve. Arrastrando se quitan varias. Vale para las plazas del mapa y para las que hayas puesto tú.
 
 ## Edificios
 ![Cambio de fachada de un bloque](img/editor_fachadas.jpg)
@@ -51,9 +67,11 @@ Los cambios se guardan solos en tu navegador, pero **solo en ese navegador**. Pa
 - **Copiar a otros:** cada clic pone el mismo aspecto a otro edificio, hasta pulsar Esc.
 - **Aplicar a la promoción:** lo mismo, de una vez, a todas las casas que comparten estilo.
 
-### Sitio y forma
+### Alto, sitio y forma
 ![Recorte de un edificio](img/editor_forma.jpg)
 
+- **Alto:** con el mando o de planta en planta. Lo que tenga encima sube o baja con él, y las ventanas se reparten de nuevo.
+- **Quitar el edificio:** o Supr. Eliges qué suelo queda. Su planta sigue marcada con una línea discontinua: haz clic en ella y pulsa «Recuperar el edificio».
 - **Mover:** arrastra el edificio. Con Mayús va en la dirección de sus muros. Los áticos y volúmenes que tiene encima van con él.
 - **Deformar:** arrastra un cuadrado para llevar una esquina, o un círculo para llevar la pared entera en paralelo. Con «Crean una esquina», los círculos añaden una. Supr borra la esquina elegida.
 - **Recortar con una línea:** márcala punto a punto sobre la cubierta, de una pared a otra. Se quita el trozo pequeño, marcado en rojo; «Quedarse con el otro trozo» lo cambia.
@@ -73,7 +91,9 @@ Los cambios se guardan solos en tu navegador, pero **solo en ese navegador**. Pa
 | Deshacer / rehacer / guardar | Ctrl+Z / Ctrl+Y / Ctrl+S |
 
 ## Límites
-- No se cambia la altura de los edificios ni el texto de sus rótulos, y no se pueden quitar.
+- No se cambia el texto de los rótulos. Un edificio con local interior no se puede quitar.
+- Una calle no puede quedar en menos de 4 metros, ni dividirse a menos de esa distancia de una punta.
+- Las plazas del mapa se reconocen por sus rayas. En las filas en línea, sin rayas entre plazas, solo se reconoce la que tiene coche.
 - El editor no toca los interiores: si mueves o recortas un edificio que tiene uno, el interior se queda donde estaba y su entrada puede quedar tapada.
 - Una línea de recorte no puede pasar por un patio.
 - Mover un edificio o una calle no aparta lo que haya en su sitio nuevo: muros, mobiliario u otros edificios. Para eso están las demás herramientas.

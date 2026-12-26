@@ -1,10 +1,10 @@
 import type { Intersection } from "three";
 import type { Barrier, Car, Plant, Thing } from "../map/compose";
 import { BAYS } from "../map/bays";
-import { isClosed, type Feature, type Lot, type Road, type Row, type Stroke, type Wipe, type Zone } from "../map/edits";
+import { isClosed, type Feature, type Joint, type Lot, type Road, type Row, type Split, type Stroke, type Wipe, type Zone } from "../map/edits";
 import { near } from "../map/section";
 import { areaOf, lengthOf, project, within, type Pt } from "../map/shapes";
-import { KINDS } from "../world/fences";
+import { sizeOf } from "../world/fences";
 import { SIZES } from "../world/props";
 import { buildingKey } from "../world/buildings";
 import type { Building } from "../world/data";
@@ -16,7 +16,8 @@ import type { Orbit } from "./camera";
 /** Lo que se puede señalar: elementos sueltos, zonas añadidas y calles. */
 export type Pick =
   | { t: "muro"; o: Barrier } | { t: "arbol"; o: Plant } | { t: "objeto"; o: Thing } | { t: "coche"; o: Car }
-  | { t: "edificio"; o: Building; /** Pared señalada; −1, la cubierta. */ edge: number } | { t: "zona"; o: Zone | Row | Lot | Stroke | Wipe } | { t: "calle"; o: Lane; /** Calle nueva: su cambio. */ id?: string };
+  | { t: "edificio"; o: Building; /** Pared señalada; −1, la cubierta. */ edge: number } | { t: "zona"; o: Zone | Row | Lot | Stroke | Wipe } | { t: "calle"; o: Lane; /** Calle nueva: su cambio. */ id?: string }
+  | { t: "nudo"; o: Split | Joint };
 export type Kind = Pick["t"];
 
 export const linePoints = (p: number[]): Pt[] => Array.from({ length: p.length / 2 }, (_, i): Pt => [p[2 * i] / 10, p[2 * i + 1] / 10]);
@@ -54,7 +55,7 @@ export class Finder {
     if (kinds.has("objeto")) for (const o of scene.things) if (close(o.x, o.z)) offer(post(o.x, o.z, o.k === "farola" ? 6 : 1.6) - 3, 11, { t: "objeto", o });
     if (kinds.has("arbol")) for (const o of scene.trees) if (close(o.x, o.z)) { const y = tall(o), a = up(o.x, o.z, y * 0.5), b = up(o.x, o.z, y); if (!a || !b) continue; const side = up(o.x + Math.cos(orbit.yaw) * o.r, o.z - Math.sin(orbit.yaw) * o.r, y * 0.5), wide = side ? Math.hypot(side[0] - a[0], side[1] - a[1]) * 0.7 : 8; offer(Math.max(0, project(sx, sy, a, b).d - wide) + 2, 9, { t: "arbol", o }); }
     if (kinds.has("muro")) for (const o of scene.fences) {
-      const p = o.p, high = KINDS[o.k].h;
+      const p = o.p, high = sizeOf(o).h;
       for (let i = 2; i < p.length; i += 2) {
         const ax = p[i - 2] / 10, az = p[i - 1] / 10, bx = p[i] / 10, bz = p[i + 1] / 10;
         if (Math.max(ax, bx) < ground[0] - reach || Math.min(ax, bx) > ground[0] + reach || Math.max(az, bz) < ground[1] - reach || Math.min(az, bz) > ground[1] + reach) continue;
@@ -65,7 +66,8 @@ export class Finder {
       }
     }
     const [x, z] = ground;
-    if (kinds.has("coche")) for (const o of scene.cars) if (close(o.x, o.z) && !o.id) { const dx = o.x - x, dz = o.z - z, s = Math.sin(o.a), c = Math.cos(o.a); if (Math.abs(dx * s + dz * c) < 2.3 && Math.abs(dx * c - dz * s) < 1) offer(6, 9, { t: "coche", o }); }
+    if (kinds.has("coche")) for (const o of scene.cars) if (close(o.x, o.z)) { const dx = o.x - x, dz = o.z - z, s = Math.sin(o.a), c = Math.cos(o.a); if (Math.abs(dx * s + dz * c) < 2.3 && Math.abs(dx * c - dz * s) < 1) offer(6, 9, { t: "coche", o }); }
+    if (kinds.has("nudo")) for (const o of features) if ((o.t === "corte" || o.t === "union") && close(o.x, o.z)) { const q = up(o.x, o.z, 0.15); if (q) offer(Math.hypot(q[0] - sx, q[1] - sy), 13, { t: "nudo", o }); }
     if (best) return (best as { p: Pick }).p;
     if (front && kinds.has("edificio") && front.distance < Math.hypot(x - eye.x, terrain.bare(x, z) - eye.y, z - eye.z) - 0.2) return this.house(front);
     if (!seen(x, z)) return null;
@@ -86,6 +88,7 @@ export class Finder {
       if (extra && extra.d < extra.lane.w / 2 + 3 && (!base || extra.d <= base.d)) return { t: "calle", o: extra.lane, id: extra.id };
       if (base && base.d < base.e.w / 2 + 3) return { t: "calle", o: base.e };
     }
+    if (kinds.has("edificio")) { const [b] = this.world.ruins(x, z); if (b) return { t: "edificio", o: b, edge: -1 }; }
     return null;
   }
 }

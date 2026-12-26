@@ -31,6 +31,9 @@ export const groundLayer = (cls: number, variant: number) => PAVING[cls]?.[varia
 const S = 64;
 type Ctx = CanvasRenderingContext2D;
 
+/** Color medio de cada capa, para saber cuánto hay que teñirla si se pide un color concreto. */
+export const MEAN: number[][] = [];
+
 export function buildTextureArray(): THREE.DataArrayTexture {
   const data = new Uint8Array(S * S * 4 * Tex.Count);
   const canvas = document.createElement("canvas");
@@ -49,6 +52,7 @@ export function buildTextureArray(): THREE.DataArrayTexture {
       const row = S - 1 - y;
       data[d + 3] = fixed.some(([a, b, w, h]) => x >= a && x < a + w && row >= b && row < b + h) ? 0 : 255;
     }
+    MEAN[layer] = [0, 1, 2].map((k) => { let sum = 0; for (let i = k; i < px.length; i += 4) sum += px[i]; return sum / (S * S); });
   }
   const tex = new THREE.DataArrayTexture(data, S, S, Tex.Count);
   tex.colorSpace = THREE.SRGBColorSpace;

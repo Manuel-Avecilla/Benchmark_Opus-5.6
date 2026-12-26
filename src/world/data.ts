@@ -6,6 +6,8 @@ export interface Building {
   r: number[][]; g: number; t: number; f: number; k: number; c: [number, number, number]; s: number; e: number; b?: number; n?: string;
   /** Por arista: 1 medianera, 2 fachada a un patio interior, 3 medianera que ha quedado a la vista. */
   p?: number[];
+  /** Medianeras levantadas desde el suelo: él o un vecino ya no tienen el alto que tenían. */
+  bare?: 1;
   /** De un edificio cambiado de forma o de sitio: su clave y cómo era. */
   key?: string; from?: Building;
   /** Estilo compartido por toda la promoción. */
@@ -68,7 +70,7 @@ export async function loadGround(ix: number, iy: number): Promise<GroundData> {
 export const loadBuildings = (ix: number, iy: number) => json<Building[]>(`b_${ix}_${iy}.bin`);
 
 const RAISE = 0.12;
-export const enum Surface { Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water, Track, Cycle, Rail, /** Marcas viales y canto del bordillo: solo en la malla. */ Paint, Kerb, /** Descampado con hierba seca. */ Wild = 12, /** Patio o terraza junto a una casa. */ Yard }
+export const enum Surface { Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water, Track, Cycle, Rail, /** Marcas viales y canto del bordillo: solo en la malla. */ Paint, Kerb, /** Descampado con hierba seca. */ Wild = 12, /** Patio o terraza junto a una casa. */ Yard, /** Hierba alta, verde o seca: en la malla, césped. */ Meadow, Straw }
 
 /** Altura y tipo de suelo en cualquier punto. Interpola igual que la malla generada. */
 export class Terrain {

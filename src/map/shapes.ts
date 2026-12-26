@@ -32,6 +32,18 @@ export function project(x: number, z: number, a: Pt, b: Pt) {
 
 export const lengthOf = (p: Pt[]) => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 
+/** Trozo de una línea entre dos distancias. */
+export function slice(p: Pt[], from: number, to: number): Pt[] {
+  const out: Pt[] = [];
+  let s = 0;
+  for (let i = 1; i < p.length; i++) {
+    const l = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]), at = (d: number): Pt => [p[i - 1][0] + ((p[i][0] - p[i - 1][0]) * d) / l, p[i - 1][1] + ((p[i][1] - p[i - 1][1]) * d) / l];
+    if (l > 1e-6 && s + l > from && s < to) { if (!out.length) out.push(at(Math.max(0, from - s))); out.push(at(Math.min(l, to - s))); }
+    s += l;
+  }
+  return out;
+}
+
 /** Corta un polígono en triángulos, todos con el mismo giro. */
 export function triangles(p: Pt[], holes: Pt[][] = []): Pt[][] {
   const clean = (r: Pt[]) => r.filter((q, i) => { const o = r[(i + 1) % r.length]; return Math.hypot(q[0] - o[0], q[1] - o[1]) > 1e-3; }), rings = [clean(p), ...holes.map(clean)], all = rings.flat();

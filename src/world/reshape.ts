@@ -89,9 +89,18 @@ export const planOf = (b: Building, s: Shape): Pt[][] => s.plan ?? ringsOf(b.fro
 /** ¿Se puede levantar un edificio con esa planta? */
 export const sound = (plan: Pt[][]) => plan.every((r) => simple(r)) && plan.slice(1).every((c) => c.every((q) => within(plan[0], ...q)) && !wallsOf([c]).some((w) => wallsOf([plan[0]]).some((o) => crossing(w.a, w.b, o.a, o.b))));
 
-/** Un edificio del mapa con otra planta o en otro sitio. Conserva su clave, y con ella su aspecto. */
+/** Alto de una planta de pisos. */
+const STOREY = 3;
+/** Lo más bajo que se deja un edificio. */
+export const LOWEST = 2.2;
+/** Un edificio con más o menos alto. Gana o pierde plantas de tres metros; lo que no llega a una se lo queda el bajo. */
+function resize(b: Building, { high = 0, lift = 0 }: Shape): Partial<Building> {
+  const base = b.b ?? b.g, by = Math.max(high, (b.b === undefined ? LOWEST : 0.3) - (b.t - base));
+  return { t: b.t + by + lift, f: Math.max(1, b.f + Math.round(by / STOREY)), ...(b.b === undefined ? {} : { b: b.b + lift }) };
+}
+/** Un edificio del mapa con otra planta, otro alto o en otro sitio. Conserva su clave, y con ella su aspecto. */
 export function reshape(b: Building, key: string, s: Shape, bare: (x: number, z: number) => number): Building {
-  const [dx, dz] = s.move ?? [0, 0], from = ringsOf(b), out: Building = { ...b, key, from: b }, plan = planOf(b, s);
+  const [dx, dz] = s.move ?? [0, 0], from = ringsOf(b), out: Building = { ...b, ...(s.high || s.lift ? resize(b, s) : {}), key, from: b }, plan = planOf(b, s);
   // el giro de los contornos dice qué cara de la pared da a la calle
   const rings = plan.map((r, i) => (areaOf(r) > 0 === areaOf(from[Math.min(i, from.length - 1)]) > 0 ? r : [...r].reverse()));
   if (s.plan) {

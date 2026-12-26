@@ -24,6 +24,8 @@ export const KINDS: { h: number; solid: number; thick: number; span: number; ope
   { h: 3, solid: 0, thick: 0, span: 1.2, open: true }, // puerta de malla de una pista
   { h: 2, solid: 0, thick: 0, span: 1.2, open: true }, // puerta de reja de un recinto, de una o más hojas
 ];
+/** Medidas de un cerramiento. Si se le cambia el alto, la parte de obra crece con él. */
+export const sizeOf = ({ k, h }: Pick<Barrier, "k" | "h">) => { const o = KINDS[k], by = h ? h / o.h : 1; return h ? { ...o, h, solid: o.solid * by } : o; };
 const S = 64, CHUNK = 200;
 
 function texture() {
@@ -83,15 +85,15 @@ export function fenceLayer(terrain: Terrain, walls: Solid) {
   const points = ({ p }: Barrier) => Array.from({ length: p.length / 2 }, (_, i): [number, number] => [p[2 * i] / 10, p[2 * i + 1] / 10]);
   return new Layer<Barrier>(walls, zone, points, (list, wall) => {
     const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
-    for (const { k: kind, p } of list) {
-      const k = KINDS[kind];
+    for (const f of list) {
+      const { k: kind, p } = f, k = sizeOf(f);
       let run = 0;
       for (let i = 0; i + 3 < p.length; i += 2) {
         const x0 = p[i] / 10, z0 = p[i + 1] / 10, dx = p[i + 2] / 10 - x0, dz = p[i + 3] / 10 - z0, len = Math.hypot(dx, dz);
         if (len < 0.05) continue;
         const g0 = terrain.bare(x0, z0), g1 = terrain.bare(x0 + dx, z0 + dz);
         // con tope de altura: la pasarela y los puentes cruzan por encima
-        if (!k.open) wall(x0, z0, x0 + dx, z0 + dz, Math.min(g0, g1) - 2, Math.max(g0, g1) + 2, (g0 + g1) / 2 + k.solid);
+        if (!k.open) wall(x0, z0, x0 + dx, z0 + dz, Math.min(g0, g1) - 2, Math.max(g0, g1) + Math.max(2, f.h ?? 0), (g0 + g1) / 2 + k.solid);
         const n = Math.ceil(len / 8), nx = -dz / len, nz = dx / len;
         for (let s = 0; s < n; s++) {
           const ax = x0 + (dx * s) / n, az = z0 + (dz * s) / n, bx = x0 + (dx * (s + 1)) / n, bz = z0 + (dz * (s + 1)) / n;

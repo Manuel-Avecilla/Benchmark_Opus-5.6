@@ -16,11 +16,11 @@ export class Footprints {
     this.prints.set(of, f);
     for (const k of this.cells(f.b)) { const l = this.grid.get(k); if (l) l.push(f); else this.grid.set(k, [f]); }
   }
-  /** Cambia un edificio por otro. */
-  swap(old: Building, now: Building) {
+  /** Cambia un edificio por otro, o por ninguno. */
+  swap(old: Building, now?: Building) {
     const f = this.prints.get(old);
     if (f) { this.prints.delete(old); for (const k of this.cells(f.b)) this.grid.set(k, this.grid.get(k)!.filter((o) => o !== f)); }
-    this.add(now);
+    if (now) this.add(now);
   }
   box(of: Building) { return this.prints.get(of)?.b; }
   /** Edificios que tocan un recuadro. */

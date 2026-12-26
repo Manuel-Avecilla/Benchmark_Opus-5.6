@@ -52,6 +52,8 @@ class Music {
 export class Intro {
   /** Mientras tapa el juego. */
   open = true;
+  /** Ya se está jugando o editando: al acabar no abre el menú. */
+  private passed = false;
   /** Ya se ve la primera lámina. */
   readonly shown: Promise<void>;
   private music = new Music();
@@ -129,7 +131,7 @@ export class Intro {
     $("intro").classList.remove("on");
     await wait(0.9);
     this.open = false;
-    menu();
+    if (!this.passed) menu();
     $("intro").classList.add("out");
     await wait(0.9);
     $("intro").remove();
@@ -139,5 +141,5 @@ export class Intro {
   cancel() { this.open = false; this.abort(); $("intro").remove(); void this.music.stop(); }
 
   /** Empieza la partida: la música se apaga. */
-  hush() { void this.music.stop(); }
+  hush() { this.passed = true; void this.music.stop(); }
 }

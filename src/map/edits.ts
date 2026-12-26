@@ -1,5 +1,5 @@
 import { Surface } from "../world/data";
-import { cleanDress, type Dress } from "../world/skins";
+import { cleanDress, HEX, type Dress } from "../world/skins";
 import { FARTHEST, type Stops } from "./shift";
 import type { Pt } from "./shapes";
 
@@ -11,30 +11,46 @@ export const EMPTY: Edits = { v: 1, drop: [], add: [] };
 export type Bay = "no" | "linea" | "bateria" | "angulo";
 /** Un lado de la calle. Lo que falta se queda como está en el mapa. */
 export interface Side { bay?: Bay; walk?: number }
-export type Ground = "acera" | "asfalto" | "hormigon" | "cesped" | "tierra" | "descampado" | "plaza" | "patio" | "carrilbici" | "pista" | "agua";
+export type Ground = "acera" | "asfalto" | "hormigon" | "cesped" | "hierba" | "hierbaseca" | "tierra" | "descampado" | "plaza" | "patio" | "carrilbici" | "pista" | "agua";
 export type Mark = "continua" | "discontinua" | "amarilla" | "cebra";
 
 interface Base { id: string }
-export interface Fence extends Base { t: "muro"; /** Tipo, en el orden de fences.ts. */ k: number; p: Pt[] }
+export interface Fence extends Base { t: "muro"; /** Tipo, en el orden de fences.ts. */ k: number; p: Pt[]; /** Alto, si no es el de su tipo. */ h?: number }
 export interface Tree extends Base { t: "arbol"; /** Especie, en el orden de props.ts. */ k: number; x: number; z: number; /** Radio de copa. */ r: number }
 export interface Item extends Base { t: "objeto"; k: string; x: number; z: number; a: number }
 /** Suelo de una zona. Con `r` es una pincelada: `p` es su recorrido y `r`, su radio. «original» devuelve el que había en el mapa. */
-export interface Zone extends Base { t: "suelo"; k: Ground | "original"; p: Pt[]; r?: number; /** Punta cuadrada, y lo que está girada. */ a?: number; /** Color de una pista. */ c?: string; /** Modelo de baldosa o de firme; sin él, el de la calle más próxima. */ m?: number }
+export interface Zone extends Base { t: "suelo"; k: Ground | "original"; p: Pt[]; r?: number; /** Punta cuadrada, y lo que está girada. */ a?: number; /** Tono, si no es el de serie. */ c?: string; /** Modelo de baldosa o de firme; sin él, el de la calle más próxima. */ m?: number }
 /** Cambios en una calle del mapa. */
-export interface Road extends Base { t: "calle"; key: string; w?: number; l?: Side; r?: Side; /** Sentido: 0 doble, 1 y −1 único. */ one?: 0 | 1 | -1; /** Apartada de su sitio. */ shift?: Stops; /** Las aceras van con ella en lugar de absorber la diferencia. */ carry?: 1; /** Calle quitada, y el suelo que queda en su lugar. */ gone?: Ground }
+export interface Road extends Base { t: "calle"; key: string; w?: number; l?: Side; r?: Side; /** Sentido: 0 doble, 1 y −1 único. */ one?: 0 | 1 | -1; /** Apartada de su sitio. */ shift?: Stops; /** Las aceras van con ella en lugar de absorber la diferencia. */ carry?: 1; /** Metros que se le quitan al principio y al final. */ ends?: [number, number]; /** Suelo que queda en los trozos quitados. */ rest?: Ground; /** Calle quitada, y el suelo que queda en su lugar. */ gone?: Ground }
 /** Calle nueva. */
 export interface Street extends Base { t: "via"; p: Pt[]; w: number; l: Side; r: Side; one: 0 | 1 | -1; n: string }
+/** Punto en que una calle del mapa se parte en dos: metros desde su principio, y dónde cae. */
+export interface Split extends Base { t: "corte"; key: string; s: number; x: number; z: number }
+/** Punto en que se juntan las calles que pasan por él. */
+export interface Joint extends Base { t: "union"; x: number; z: number; /** A qué distancia puede pasar una calle para que se junte. */ r: number }
+/** Plaza de aparcamiento quitada: centro, rumbo, ancho y fondo. */
+export interface Bare extends Base {
+  t: "plaza"; x: number; z: number; a: number; w: number; l: number;
+  /** Lados sin otra plaza pegada, cuya raya sobra: 1, el derecho; 2, el izquierdo; 3, los dos. */ side?: number;
+  /** Solo se va el coche: la plaza sigue, vacía. */ car?: 1; /** Suelo que se pone en su lugar. */ k?: Ground;
+}
 /** Fila de coches: la línea es el bordillo y las plazas salen hacia `side` (1, a la derecha de la marcha). */
 export interface Row extends Base { t: "fila"; p: Pt[]; k: Exclude<Bay, "no">; side: 1 | -1; /** Parte de las plazas que está ocupada. */ full: number }
 export interface Lot extends Base { t: "recinto"; p: Pt[]; full: number }
 export interface Stroke extends Base { t: "marca"; k: Mark; p: Pt[] }
 /** Zona en la que se borran las marcas viales; con `r`, una pasada de la goma. */
 export interface Wipe extends Base { t: "borrado"; p: Pt[]; r?: number }
-/** Planta y sitio de un edificio, si no son los del mapa. */
-export interface Shape { /** Contorno y patios, en el sitio original. */ plan?: Pt[][]; /** Lo que se ha movido. */ move?: Pt }
+/** Planta, sitio y alto de un edificio, si no son los del mapa. */
+export interface Shape {
+  /** Contorno y patios, en el sitio original. */ plan?: Pt[][]; /** Lo que se ha movido. */ move?: Pt;
+  /** Metros que ha crecido, o menguado. */ high?: number; /** Metros que sube entero, si está apoyado en otro que ha crecido. */ lift?: number;
+  /** Edificio quitado, y el suelo que queda en su lugar. */ gone?: Ground;
+}
+/** De un edificio, solo lo que toca a su forma. */
+export const formOf = ({ plan, move, high, lift, gone }: Shape): Shape => ({ ...(plan ? { plan } : {}), ...(move ? { move } : {}), ...(high ? { high } : {}), ...(lift ? { lift } : {}), ...(gone ? { gone } : {}) });
 /** Aspecto y forma de un edificio del mapa. */
 export interface Facade extends Base, Dress, Shape { t: "edificio"; key: string }
-export type Feature = Fence | Tree | Item | Zone | Road | Street | Row | Lot | Stroke | Wipe | Facade;
+export type Feature = Fence | Tree | Item | Zone | Road | Street | Row | Lot | Stroke | Wipe | Facade | Split | Joint | Bare;
 
 /** Se guarda como contorno, no como línea. */
 export const isClosed = (f: Feature) => (f.t === "suelo" && !f.r) || f.t === "recinto" || (f.t === "borrado" && !f.r);
@@ -47,6 +63,8 @@ export const GROUNDS: Record<Ground, { name: string; cls: Surface; floor?: Surfa
   plaza: { name: "Plaza", cls: Surface.Plaza, color: [153, 146, 136], variant: -1, swatch: "#dcc7a4" },
   patio: { name: "Patio", cls: Surface.Yard, color: [153, 145, 136], variant: 1, swatch: "#d3c8b2" },
   cesped: { name: "Césped", cls: Surface.Grass, color: [88, 114, 68], variant: 0, swatch: "#7f9f52" },
+  hierba: { name: "Hierba", cls: Surface.Grass, floor: Surface.Meadow, color: [84, 104, 58], variant: 0, swatch: "#6f8f3f" },
+  hierbaseca: { name: "Hierba seca", cls: Surface.Grass, floor: Surface.Straw, color: [148, 134, 104], variant: 0, swatch: "#c9b46c" },
   tierra: { name: "Albero", cls: Surface.Track, color: [153, 136, 119], variant: 0, swatch: "#cbb48c" },
   descampado: { name: "Descampado", cls: Surface.Base, floor: Surface.Wild, color: [154, 136, 119], variant: 0, swatch: "#bfb07a" },
   carrilbici: { name: "Carril bici", cls: Surface.Cycle, color: [155, 138, 122], variant: 0, swatch: "#a5533b" },
@@ -74,13 +92,16 @@ export function parse(data: unknown): Edits {
     const least = POINTS[f.t];
     const brush = (f as Zone).r;
     if (brush !== undefined && f.t !== "arbol" && f.t !== "calle" && f.t !== "via" && !(num(brush) && brush > 0 && isPoints((f as Fence).p, 1))) return false;
-    if (least) return isPoints((f as Fence).p, brush !== undefined ? 1 : least) && (f.t !== "suelo" || f.k in GROUNDS || f.k === "original") && (f.t !== "via" || (num(f.w) && !!f.l && !!f.r));
+    if (least) return isPoints((f as Fence).p, brush !== undefined ? 1 : least) && (f.t !== "suelo" || ((f.k in GROUNDS || f.k === "original") && (f.c === undefined || HEX.test(f.c)))) && (f.t !== "muro" || f.h === undefined || (num(f.h) && f.h > 0)) && (f.t !== "via" || (num(f.w) && !!f.l && !!f.r));
     if (f.t === "arbol") return num(f.x, f.z, f.r, f.k);
+    if (f.t === "union") return num(f.x, f.z, f.r) && f.r > 0;
+    if (f.t === "corte") return typeof f.key === "string" && num(f.x, f.z, f.s) && f.s > 0;
+    if (f.t === "plaza") return num(f.x, f.z, f.a, f.w, f.l) && f.w > 0 && f.l > 0 && (f.k === undefined || f.k in GROUNDS);
     if (f.t === "objeto") return num(f.x, f.z, f.a) && typeof f.k === "string";
-    if (f.t === "calle") return typeof f.key === "string" && (f.shift === undefined || (isPoints(f.shift, 1) && f.shift.every((s, i, l) => Math.abs(s[1]) <= FARTHEST * 2 && (!i || s[0] > l[i - 1][0]))));
+    if (f.t === "calle") return typeof f.key === "string" && (f.ends === undefined || (isPoints([f.ends], 1) && f.ends.every((v) => v >= 0))) && [f.rest, f.gone].every((g) => g === undefined || g in GROUNDS) && (f.shift === undefined || (isPoints(f.shift, 1) && f.shift.every((s, i, l) => Math.abs(s[1]) <= FARTHEST * 2 && (!i || s[0] > l[i - 1][0]))));
     return f.t === "edificio" && typeof f.key === "string";
   };
-  return { v: 1, drop: d.drop.filter((k) => typeof k === "string"), add: d.add.filter(good).map((f) => (f.t === "edificio" ? { id: f.id, t: f.t, key: f.key, ...cleanDress(f), ...(Array.isArray(f.plan) && f.plan.length && f.plan.every((r) => isPoints(r, 3)) ? { plan: f.plan } : {}), ...(isPoints([f.move], 1) ? { move: f.move } : {}) } : f)) };
+  return { v: 1, drop: d.drop.filter((k) => typeof k === "string"), add: d.add.filter(good).map((f) => (f.t === "edificio" ? { id: f.id, t: f.t, key: f.key, ...cleanDress(f), ...formOf({ plan: Array.isArray(f.plan) && f.plan.length && f.plan.every((r) => isPoints(r, 3)) ? f.plan : undefined, move: isPoints([f.move], 1) ? f.move : undefined, high: num(f.high) ? f.high : undefined, lift: num(f.lift) ? f.lift : undefined, gone: f.gone && f.gone in GROUNDS ? f.gone : undefined }) } : f)) };
 }
 
 /** Los cambios del proyecto y, si lo hay, el borrador de este navegador, que manda sobre ellos. */

@@ -1,5 +1,9 @@
 import { lotPlan } from "../map/bays";
-import { GROUNDS, type Bay, type Facade, type Feature, type Ground, type Road, type Side, type Street } from "../map/edits";
+import { SHORTEST } from "../map/graph";
+import { KINDS } from "../world/fences";
+import { trimmed } from "./roads";
+import { formOf, GROUNDS, type Bay, type Facade, type Feature, type Ground, type Road, type Side, type Street } from "../map/edits";
+import { LOWEST } from "../world/reshape";
 import { FARTHEST } from "../map/shift";
 import { lengthOf } from "../map/shapes";
 import { facade } from "../world/buildings";
@@ -8,7 +12,7 @@ import { COVERS, FACES, MODELS, type Dress } from "../world/skins";
 import { groundLayer, pavings } from "../world/textures";
 import type { Editor } from "./editor";
 import { portraits } from "./models";
-import { BAY_NAMES, COURTS, FENCES, FILL, icon, MARKS, TOOLS, TREES } from "./names";
+import { BAY_NAMES, COURTS, FENCES, FILL, icon, MARKS, TONES, TOOLS, TREES } from "./names";
 import type { Kind } from "./pick";
 import { Swatches } from "./swatches";
 import "./editor.css";
@@ -24,7 +28,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Omit<HT
 }
 const num = (v: number, d = 1) => v.toLocaleString("es-ES", { maximumFractionDigits: d });
 const LAYERS: [string, string, Kind[]][] = [["edificios", "Edificios", []], ["arboles", "Árboles", ["arbol"]], ["vallas", "Muros y vallas", ["muro"]], ["muebles", "Mobiliario", ["objeto"]], ["coches", "Coches", ["coche"]]];
-const NAMES: Record<Feature["t"] | "coche", string> = { muro: "Muro o valla", arbol: "Árbol", objeto: "Mobiliario", suelo: "Suelo", calle: "Calle", via: "Calle nueva", fila: "Fila de aparcamiento", recinto: "Explanada", marca: "Marca vial", borrado: "Marcas borradas", edificio: "Edificio", coche: "Coche aparcado" };
+const NAMES: Record<Feature["t"] | "coche", string> = { muro: "Muro o valla", arbol: "Árbol", objeto: "Mobiliario", suelo: "Suelo", calle: "Calle", via: "Calle nueva", fila: "Fila de aparcamiento", recinto: "Explanada", marca: "Marca vial", borrado: "Marcas borradas", edificio: "Edificio", corte: "División de una calle", union: "Unión de calles", plaza: "Plaza quitada", coche: "Coche aparcado" };
 
 /** Colores de fachada que ya salen en el juego. */
 const PAINTS = ["#f7f3ea", "#f4ecd9", "#e3d3b2", "#efe0bd", "#ecd9ac", "#ebb060", "#ead3ae", "#e0a88c", "#dda893", "#d3a184", "#cc8a70", "#b86f4c", "#a85f45", "#96383a", "#d5d6d3", "#a39d93", "#7b8084", "#4a3b35", "#3f9a62", "#1f7d60", "#7fc4cf"];
@@ -86,6 +90,17 @@ export class Panel {
     own.setAttribute("aria-label", `${label}: otro color`); own.title = "Otro color"; own.onchange = () => set(own.value);
     return h("div", { className: "field" }, h("span", {}, label), h("div", { className: "paints" }, ...list.map((c) => { const b = h("button", { onclick: () => set(c), style: `background:${c}`, className: c === now.toLowerCase() ? "on" : "", title: c, data: `${label}${c}` }); b.setAttribute("aria-label", `${label} ${c}`); b.setAttribute("aria-pressed", String(c === now.toLowerCase())); return b; }), h("label", { className: known ? "own" : "own on" }, own, h("span", {}, "Otro"))));
   }
+  /** Tono de un suelo: el de serie, uno del muestrario u otro cualquiera. */
+  private tones(k: Ground | "original", now: string | undefined, set: (c: string | undefined) => void) {
+    if (k === "original") return null;
+    if (k === "pista") return this.courts(now, set);
+    const box = this.paints("Tono", now ?? GROUNDS[k].swatch, TONES[k] ?? [], set);
+    if (!now) box.querySelectorAll(".on").forEach((e) => { e.classList.remove("on"); e.setAttribute("aria-pressed", "false"); });
+    box.append(this.button("", "Tono de serie", () => set(undefined), { on: !now }));
+    return box;
+  }
+  /** Alto de un muro. */
+  private rise(k: number, h: number | undefined, set: (v: number, done: boolean) => void) { return this.slider("Alto", h || KINDS[k].h, 0.3, 8, 0.05, "m", set); }
   private courts(now: string | undefined, set: (c: string) => void) { return this.choice("Color de la pista", COURTS, now ?? COURTS[0][0], set); }
 
   private shoot() {
@@ -143,11 +158,13 @@ export class Panel {
     const { ed } = this, { left, bad } = ed.photo.on ? ed.photo.status : { left: 0, bad: 0 };
     let text = this.message || ed.note || TOOLS.find((t) => t[0] === ed.tool)![2];
     if (ed.tool === "calle" && ed.opt.trazar) text = "Marca el eje de la calle punto a punto. Doble clic o Intro para terminar";
+    if (ed.tool === "calle" && ed.opt.unir) text = ed.hooked ? "Ahora, haz clic en la otra calle" : "Haz clic en la primera calle, donde deba salir la unión";
+    if (ed.striking && !this.message && !ed.note) text = "Haz clic en una plaza para quitarla, o arrastra por varias. En una quitada, la devuelve";
     if (ed.cutting) text = "Marca la línea de corte. Doble clic o Intro para cortar, Esc para dejarlo";
     else if (ed.style) text = "Haz clic en los edificios que deben quedar igual. Esc para terminar";
-    else if (ed.sel && ed.tool === "elegir" && !this.message && !ed.note) text = ed.sel.t === "calle" || ed.sel.t === "edificio" ? "Haz clic en otro elemento, o en el suelo para soltar este" : "Supr lo borra. Arrástralo para moverlo";
+    else if (ed.sel && ed.tool === "elegir" && !this.message && !ed.note) text = ed.sel.t === "calle" || ed.sel.t === "edificio" ? "Supr lo quita. Haz clic en otro elemento, o en el suelo para soltar este" : ed.sel.t === "coche" ? "Supr quita la plaza entera" : ed.sel.t === "corte" || ed.sel.t === "union" ? "Supr lo quita" : "Supr lo borra. Arrástralo para moverlo";
     if (bad) text = "La foto aérea no llega: el servicio del IGN no responde"; else if (left) text = "Cargando la foto aérea";
-    this.hint.replaceChildren(h("b", {}, text), h("span", {}, "Botón derecho: girar", h("i"), "Rueda: acercar", h("i"), "W A S D: moverse", ...(ed.cutting ? [] : ["elegir", "arbol", "objeto", "hueco", "borrar", "edificio"].includes(ed.tool) ? [] : ed.tool === "pincel" ? [h("i"), ed.opt.pincel.figura === "relleno" || ed.opt.pincel.figura === "borde" ? "Mayús: cuadrado" : "Mayús: recto"] : [h("i"), "Mayús: recto", h("i"), "Alt: sin ajustar"])));
+    this.hint.replaceChildren(h("b", {}, text), h("span", {}, "Botón derecho: girar", h("i"), "Rueda: acercar", h("i"), "W A S D: moverse", ...(ed.cutting || ed.striking || ed.opt.unir ? [] : ["elegir", "arbol", "objeto", "hueco", "borrar", "edificio"].includes(ed.tool) ? [] : ed.tool === "pincel" ? [h("i"), ed.opt.pincel.figura === "relleno" || ed.opt.pincel.figura === "borde" ? "Mayús: cuadrado" : "Mayús: recto"] : [h("i"), "Mayús: recto", h("i"), "Alt: sin ajustar"])));
   }
 
   private card(): Node[] {
@@ -159,23 +176,23 @@ export class Panel {
       case "calle": return [title, ...(opt.trazar ? [
         this.slider("Calzada", opt.via.w, 2.5, 24, 0.1, "m", (v) => { opt.via.w = v; }), this.slider("Aceras", opt.via.walk, 0, 15, 0.1, "m", (v) => { opt.via.walk = v; }),
         this.choice("Aparcamiento", BAY_NAMES, opt.via.bay, (v) => { opt.via.bay = v; again(); }), this.button("elegir", "Volver a elegir calles", () => { opt.trazar = false; ed.use("calle"); }),
-      ] : [h("p", {}, "Elige una calle del mapa. Verás su corte con las medidas de la calzada, el aparcamiento y las aceras."), this.button("mas", "Trazar una calle nueva", () => { opt.trazar = true; ed.use("calle"); })])];
-      case "borrar": { const { goma } = opt; return some(title, this.slider("Ancho de la goma", goma.r * 2, 0.3, 30, 0.1, "m", (v) => { goma.r = v / 2; }), h("h3", {}, "Qué borra"), ...BROOM.map(([k, name]) => this.check(name, goma.que[k], (v) => { goma.que[k] = v; again(); })), this.check("Calles enteras, solo con un clic", goma.calles, (v) => { goma.calles = v; again(); }),
-        h("h3", {}, "Al hacer clic"), goma.que.coches && this.choice("En un coche", [[1, "Toda la fila"], [0, "Solo ese"]], +goma.fila, (v) => { goma.fila = !!v; again(); }), goma.que.muros && this.choice("En un muro", [[0, "Muro entero"], [1, "Solo el tramo"]], +goma.tramo, (v) => { goma.tramo = !!v; again(); }), h("p", {}, "Lo marcado en rojo es lo que se va a borrar. Ctrl+Z lo recupera.")); }
+      ] : opt.unir ? [h("p", {}, "Elige un punto de cada calle. Si se tocan, se crea un cruce; si no, un tramo nuevo entre las dos. Cerca de una punta, la unión sale de ella."), this.button("salir", "Dejar de unir", () => { opt.unir = false; ed.use("calle"); })] : [h("p", {}, "Elige una calle del mapa. Verás su corte con las medidas de la calzada, el aparcamiento y las aceras."), this.button("mas", "Trazar una calle nueva", () => { opt.trazar = true; ed.use("calle"); }), this.button("unir", "Unir dos calles", () => ed.join()), h("p", {}, "Los puntos azules son cruces: ahí las calles están unidas. Un aro rojo es una punta suelta.")])];
+      case "borrar": { const { goma } = opt; return some(title, this.slider("Ancho de la goma", goma.r * 2, 0.3, 30, 0.1, "m", (v) => { goma.r = v / 2; }), h("h3", {}, "Qué borra"), ...BROOM.map(([k, name]) => this.check(name, goma.que[k], (v) => { goma.que[k] = v; again(); })), this.check("Calles enteras, solo con un clic", goma.calles, (v) => { goma.calles = v; again(); }), this.check("Edificios, solo con un clic", goma.edificios, (v) => { goma.edificios = v; again(); }),
+        h("h3", {}, "Al hacer clic"), goma.que.coches && this.choice("En un coche", [[1, "Toda la fila"], [0, "Solo esa plaza"]], +goma.fila, (v) => { goma.fila = !!v; again(); }), goma.que.muros && this.choice("En un muro", [[0, "Muro entero"], [1, "Solo el tramo"]], +goma.tramo, (v) => { goma.tramo = !!v; again(); }), h("p", {}, "Lo marcado en rojo es lo que se va a borrar. Ctrl+Z lo recupera.")); }
       case "pincel": { const { pincel } = opt, { k } = pincel; return some(title,
         this.choice("Qué pinta", [["libre", "A mano", "libre"], ["linea", "Línea", "linea"], ["relleno", "Rectángulo", "relleno"], ["borde", "Perímetro", "borde"]], pincel.figura, (v) => { pincel.figura = v; ed.last = null; again(); }),
         pincel.figura !== "relleno" && this.choice("Punta", [["redonda", "Redonda", "redonda"], ["cuadrada", "Cuadrada", "cuadrada"]], pincel.punta, (v) => { pincel.punta = v; again(); }),
         (pincel.figura === "relleno" || pincel.figura === "borde" || (pincel.punta === "cuadrada" && pincel.figura === "libre")) && this.choice("Lados según", [["calle", "La calle"], ["vista", "La vista"]], pincel.eje, (v) => { pincel.eje = v; again(); }),
-        pincel.figura !== "relleno" && this.slider("Ancho", pincel.r * 2, 0.3, 30, 0.1, "m", (v) => { pincel.r = v / 2; }), this.grounds(k, (v) => { pincel.k = v; again(); }, true), k === "pista" && this.courts(opt.pista, (c) => { opt.pista = c; again(); }), k !== "original" && this.slabs(k, pincel.m[k], (m) => { pincel.m[k] = m; again(); }),
-        h("p", {}, k === "original" ? "Devuelve el suelo que había en el mapa." : k === "asfalto" ? "Cambia el suelo, no el tráfico. Para que pasen coches, traza una calle en Calles." : { libre: "Con Mayús pintas en línea recta desde la última pincelada.", linea: "Arrastra de un extremo al otro. Con Mayús sale a escuadra.", relleno: "Arrastra de una esquina a la otra. Con Mayús sale un cuadrado.", borde: "Pinta solo el borde de un rectángulo. Arrastra de una esquina a la otra; con Mayús sale un cuadrado." }[pincel.figura]), pincel.figura !== "relleno" && h("p", {}, "Teclas + y −, o Mayús y rueda: cambiar el ancho.")); }
+        pincel.figura !== "relleno" && this.slider("Ancho", pincel.r * 2, 0.3, 30, 0.1, "m", (v) => { pincel.r = v / 2; }), this.grounds(k, (v) => { pincel.k = v; again(); }, true), this.tones(k, ed.tone(k).c, (c) => { this.dye(k as Ground, c); again(); }), k !== "original" && this.slabs(k, pincel.m[k], (m) => { pincel.m[k] = m; again(); }),
+        h("p", {}, k === "original" ? "Devuelve el suelo que había en el mapa." : k === "hierba" || k === "hierbaseca" ? "Las matas se ven de cerca." : k === "asfalto" ? "Cambia el suelo, no el tráfico. Para que pasen coches, traza una calle en Calles." : { libre: "Con Mayús pintas en línea recta desde la última pincelada.", linea: "Arrastra de un extremo al otro. Con Mayús sale a escuadra.", relleno: "Arrastra de una esquina a la otra. Con Mayús sale un cuadrado.", borde: "Pinta solo el borde de un rectángulo. Arrastra de una esquina a la otra; con Mayús sale un cuadrado." }[pincel.figura]), pincel.figura !== "relleno" && h("p", {}, "Teclas + y −, o Mayús y rueda: cambiar el ancho.")); }
       case "edificio": return some(title, ed.style ? h("p", {}, "Haz clic en los edificios que deben quedar igual.") : h("p", {}, "Elige un edificio. Podrás ponerle otra fachada del juego o cambiar por separado las ventanas, el bajo, los colores y la cubierta."), ed.style && this.button("salir", "Dejar de copiar", () => { ed.style = null; this.draw(); }));
-      case "suelo": return [title, this.grounds(opt.suelo, (k) => { opt.suelo = k; again(); }), opt.suelo === "pista" ? this.courts(opt.pista, (c) => { opt.pista = c; again(); }) : "" as unknown as Node,
+      case "suelo": return [title, this.grounds(opt.suelo, (k) => { opt.suelo = k; again(); }), this.tones(opt.suelo, ed.tone(opt.suelo).c, (c) => { this.dye(opt.suelo, c); again(); })!,
         this.choice("Forma", [["zona", "Contorno"], ["franja", "Franja"]], opt.forma, (v) => { opt.forma = v; ed.use("suelo"); }),
         ...(opt.forma === "franja" ? [this.slider("Ancho", opt.ancho, 0.3, 20, 0.1, "m", (v) => { opt.ancho = v; }), this.choice("Respecto a la línea", [[-1, "Izquierda"], [0, "Centrada"], [1, "Derecha"]], opt.lado, (v) => { opt.lado = v; again(); })] : [])].filter(Boolean);
-      case "muro": return [title, this.shelf(FENCES, opt.muro, "m", (k) => { opt.muro = k; again(); })];
+      case "muro": return [title, this.rise(opt.muro, opt.alto, (v) => { opt.alto = v; }), this.shelf(FENCES, opt.muro, "m", (k) => { opt.muro = k; opt.alto = 0; again(); })];
       case "hueco": return [title, h("p", {}, "Sirve para entradas y pasos. Para poner una puerta en el hueco, usa Muros con Puerta o Portón.")];
-      case "aparcar": return [title, this.choice("Forma de aparcar", [...BAY_NAMES.slice(1) as [Exclude<Bay, "no">, string][], ["recinto", "Explanada"]], opt.aparcar, (v) => { opt.aparcar = v; ed.use("aparcar"); }), this.slider("Plazas ocupadas", opt.llenas, 0, 1, 0.05, "%", (v) => { opt.llenas = v; }), opt.aparcar !== "recinto" && this.button("voltear", "Cambiar de lado", () => { opt.vuelta = !opt.vuelta; again(); }),
-        h("p", {}, opt.aparcar === "recinto" ? "Dentro del contorno se reparten filas dobles con sus calles." : "La línea que traces es el bordillo. Las plazas salen hacia un lado.")].filter(Boolean) as Node[];
+      case "aparcar": return [title, this.choice("Qué hacer", [...BAY_NAMES.slice(1) as [Exclude<Bay, "no">, string][], ["recinto", "Explanada"], ["quitar", "Quitar plazas"]], opt.aparcar, (v) => { opt.aparcar = v; ed.use("aparcar"); }, "Forma de aparcar"), ...(opt.aparcar === "quitar" ? [h("p", {}, "Se van la plaza, su coche y sus rayas, y queda el asfalto. Las demás de la fila siguen como están."), h("p", {}, "Para poner una acera o un jardín en el hueco, usa el Pincel.")] : []), opt.aparcar !== "quitar" && this.slider("Plazas ocupadas", opt.llenas, 0, 1, 0.05, "%", (v) => { opt.llenas = v; }), opt.aparcar !== "recinto" && opt.aparcar !== "quitar" && this.button("voltear", "Cambiar de lado", () => { opt.vuelta = !opt.vuelta; again(); }),
+        opt.aparcar !== "quitar" && h("p", {}, opt.aparcar === "recinto" ? "Dentro del contorno se reparten filas dobles con sus calles." : "La línea que traces es el bordillo. Las plazas salen hacia un lado.")].filter(Boolean) as Node[];
       case "arbol": return [title, this.shelf(TREES.map(([n], k): [number, string] => [k, n]), opt.arbol, "a", (k) => { opt.arbol = k; opt.copa = TREES[k][1]; again(); }), this.slider("Radio de copa", opt.copa, 0.4, 9, 0.1, "m", (v) => { opt.copa = v; }), this.slider("Separación en hilera", opt.paso, 1, 30, 0.5, "m", (v) => { opt.paso = v; })];
       case "objeto": return [title, ...CATALOGUE.flatMap(([name, list]) => [h("h3", {}, name), this.shelf(list, opt.objeto, "o", (k) => { opt.objeto = k; again(); })]), this.slider("Separación en fila", opt.hueco, 0.5, 30, 0.1, "m", (v) => { opt.hueco = v; })];
       case "marca": return [title, this.choice("Tipo", MARKS, opt.marca, (v) => { opt.marca = v; again(); }), h("p", {}, opt.marca === "cebra" ? "Haz clic en un bordillo y luego en el de enfrente." : "Para quitar las que ya hay, usa Borrar.")];
@@ -195,20 +212,25 @@ export class Panel {
   /** Ficha de lo seleccionado. */
   private inspect(): Node[] {
     const { ed } = this, sel = ed.sel!, f = ed.view(), lane = sel.t === "calle" ? ed.world.composer.lane(sel.key!) : null, title = h("h2", {}, lane?.n || NAMES[sel.t]);
-    const acts = (...more: Child[]) => h("div", { className: "acts" }, ...more, sel.t !== "calle" && sel.t !== "coche" && this.button("mas", "Duplicar", () => ed.copy(), { key: "Ctrl+D" }), sel.t !== "calle" && this.button("borrar", ed.vertex >= 0 ? "Borrar punto" : "Borrar", () => ed.erase(), { key: "Supr" }));
-    if (!f) return [title, acts(), h("p", {}, "Con Borrar puedes quitar la fila entera.")];
+    const acts = (...more: Child[]) => h("div", { className: "acts" }, ...more, sel.t !== "calle" && sel.t !== "coche" && sel.t !== "corte" && sel.t !== "union" && this.button("mas", "Duplicar", () => ed.copy(), { key: "Ctrl+D" }), sel.t !== "calle" && this.button("borrar", ed.vertex >= 0 ? "Borrar punto" : "Borrar", () => ed.erase(), { key: "Supr" }));
+    if (!f) {
+      const { car } = ed, own = car?.id ? ed.doc.get(car.id) : undefined;
+      return [title, h("p", {}, "Al quitar la plaza se van también sus rayas. El resto de la fila no cambia."), h("div", { className: "acts" }, this.button("borrar", "Quitar esta plaza", () => ed.vacate(), { key: "Supr" }), this.button("aparcar", "Quitar solo el coche", () => ed.vacate(true)), car && this.button("zona", "Quitar toda la fila", () => ed.clear(car)), own && this.button("elegir", own.t === "calle" || own.t === "via" ? "Elegir su calle" : "Elegir toda la fila", () => ed.select({ t: own.t, id: own.id, ...(own.t === "calle" ? { key: own.key } : {}), at: sel.at })))];
+    }
     const live = (next: Feature, done: boolean) => (done ? ed.commit(next) : ed.preview(next));
     if (["muro", "arbol", "objeto"].includes(f.t) && !this.pictures.size) this.shoot();
     switch (f.t) {
       case "calle": case "via": return [title, ...this.street(f, live), ...(f.t === "via" ? [acts()] : [])];
-      case "muro": return [title, h("p", {}, `${num(lengthOf(f.p))} m de largo. Arrastra los puntos blancos para darle forma.`), acts(), this.shelf(FENCES, f.k, "m", (k) => ed.commit({ ...f, k }))];
+      case "muro": return [title, h("p", {}, `${num(lengthOf(f.p))} m de largo. Arrastra los puntos blancos para darle forma.`), this.rise(f.k, f.h, (v, d) => live({ ...f, h: v }, d)), f.h && f.h !== KINDS[f.k].h ? this.button("undo", "Alto de serie", () => ed.commit({ ...f, h: undefined })) : "", acts(), this.shelf(FENCES, f.k, "m", (k) => ed.commit({ ...f, k, h: undefined }))].filter(Boolean) as Node[];
       case "arbol": return [title, this.slider("Radio de copa", f.r, 0.4, 9, 0.1, "m", (r, d) => live({ ...f, r }, d)), acts(), this.shelf(TREES.map(([n], k): [number, string] => [k, n]), f.k, "a", (k) => ed.commit({ ...f, k }))];
       case "objeto": return [title, acts(this.button("girar", "Girar", () => ed.spin(1), { key: "R" })), ...CATALOGUE.flatMap(([name, list]) => [h("h3", {}, name), this.shelf(list, f.k, "o", (k) => ed.commit({ ...f, k }))])];
-      case "suelo": return [title, f.r ? this.slider("Ancho", f.r * 2, 0.3, 30, 0.1, "m", (v, d) => live({ ...f, r: v / 2 }, d)) : h("p", {}, ed.measure(f.p, true)), acts(), this.grounds(f.k, (k) => ed.commit({ ...f, k, m: undefined, c: k === "pista" ? ed.opt.pista : undefined }), true), ...(f.k === "pista" ? [this.courts(f.c, (c) => ed.commit({ ...f, c }))] : []), ...[this.slabs(f.k, f.m, (m) => ed.commit({ ...f, m }))].filter((n) => !!n)];
+      case "suelo": return [title, f.r ? this.slider("Ancho", f.r * 2, 0.3, 30, 0.1, "m", (v, d) => live({ ...f, r: v / 2 }, d)) : h("p", {}, ed.measure(f.p, true)), acts(), this.grounds(f.k, (k) => ed.commit({ ...f, k, m: undefined, c: ed.tone(k).c }), true), ...[this.tones(f.k, f.c, (c) => ed.commit({ ...f, c })), this.slabs(f.k, f.m, (m) => ed.commit({ ...f, m }))].filter((n) => !!n)];
       case "edificio": return this.house(f);
       case "fila": return [title, this.choice("Forma de aparcar", BAY_NAMES.slice(1) as [Exclude<Bay, "no">, string][], f.k, (k) => ed.commit({ ...f, k })), this.slider("Plazas ocupadas", f.full, 0, 1, 0.05, "%", (full, d) => live({ ...f, full }, d)), acts(this.button("voltear", "Cambiar de lado", () => ed.commit({ ...f, side: f.side > 0 ? -1 : 1 })))];
-      case "recinto": return [title, h("p", {}, `${ed.measure(f.p, true)}, ${lotPlan(f).places} plazas`), this.slider("Plazas ocupadas", f.full, 0, 1, 0.05, "%", (full, d) => live({ ...f, full }, d)), acts()];
+      case "recinto": return [title, h("p", {}, `${ed.measure(f.p, true)}, ${lotPlan(f).spaces.length} plazas`), this.slider("Plazas ocupadas", f.full, 0, 1, 0.05, "%", (full, d) => live({ ...f, full }, d)), acts()];
       case "marca": return [title, this.choice("Tipo", MARKS, f.k, (k) => ed.commit({ ...f, k })), acts()];
+      case "corte": return [title, h("p", {}, "La calle está partida aquí. Cada parte se elige y se cambia por separado."), h("div", { className: "acts" }, this.button("unir", "Volver a juntar las dos partes", () => ed.erase(), { key: "Supr" }))];
+      case "union": return [title, h("p", {}, "Las calles que pasan por aquí están unidas: los coches pueden girar de una a otra."), h("div", { className: "acts" }, this.button("borrar", "Quitar la unión", () => ed.erase(), { key: "Supr" }))];
       default: return [title, acts()];
     }
   }
@@ -217,13 +239,14 @@ export class Panel {
   private house(f: Facade): Node[] {
     const { ed } = this, b = ed.building, o = ed.opt.edificio;
     if (!b) return [h("h2", {}, "Edificio")];
+    if (f.gone) return [h("h2", {}, b.n || "Edificio"), h("p", {}, "Este edificio está quitado. En su lugar hay:"), this.grounds(f.gone, (gone) => ed.commit({ ...f, gone })), h("div", { className: "acts" }, this.button("undo", "Recuperar el edificio", () => ed.rebuild(f)))];
     const { edge = -1 } = ed.sel!, only = ed.walls(b), now = facade(b, f, only ? edge : undefined), kin = ed.world.siblings(b).length, again = () => this.draw(), pic = (name: string) => this.swatches.look(name);
     // a una pared suelta no se le cambia la cubierta ni el modelo; sin plantas altas, todo es bajo
-    const parts = ([["modelo", "Modelos"], ["color", "Colores"], ["win", "Plantas altas"], ["low", now.tall ? "Planta baja" : "Fachada"], ["bay", "Terrazas"], ["cubierta", "Cubierta"], ["forma", "Sitio y forma"]] as [typeof o.parte, string][]).filter(([k]) => !(only && (k === "modelo" || k === "cubierta" || k === "forma")) && !(!now.tall && (k === "win" || k === "bay")) && !(now.only && k === "low"));
+    const parts = ([["modelo", "Modelos"], ["color", "Colores"], ["win", "Plantas altas"], ["low", now.tall ? "Planta baja" : "Fachada"], ["bay", "Terrazas"], ["cubierta", "Cubierta"], ["forma", "Alto, sitio y forma"]] as [typeof o.parte, string][]).filter(([k]) => !(only && (k === "modelo" || k === "cubierta" || k === "forma")) && !(!now.tall && (k === "win" || k === "bay")) && !(now.only && k === "low"));
     const part = parts.some(([k]) => k === o.parte) ? o.parte : parts[0][0], first = part === "bay" ? "Balcones y terrazas" : part === "low" ? "Puertas y locales" : "Ventanas", body: Child[] = [], faces = (on: string | undefined, set: (k: string) => void) => [...FACES].sort((x, y) => +(y[0] === first) - +(x[0] === first)).flatMap(([name, list]) => [h("h3", {}, name), this.shelf(list.map(([k, , n]): [string, string] => [k, n]), on ?? "", "f", set, (k) => this.swatches.tex(list.find((l) => l[0] === k)![1], part === "low" ? now.base : now.wall), "faces")]);
     o.parte = part;
     if (part === "forma") body.push(...this.form(f));
-    else if (part === "modelo") body.push(...MODELS.flatMap(([name, list]) => [h("h3", {}, name), this.shelf(list, f.look ?? b.l ?? "", "l", (look) => { const { id, t, key, roof, top, plan, move } = f; ed.commit({ id, t, key, look, ...(roof ? { roof } : {}), ...(top ? { top } : {}), ...(plan ? { plan } : {}), ...(move ? { move } : {}) }); }, pic, "faces")]));
+    else if (part === "modelo") body.push(...MODELS.flatMap(([name, list]) => [h("h3", {}, name), this.shelf(list, f.look ?? b.l ?? "", "l", (look) => { const { id, t, key, roof, top } = f; ed.commit({ id, t, key, look, ...(roof ? { roof } : {}), ...(top ? { top } : {}), ...formOf(f) }); }, pic, "faces")]));
     else if (part === "win") body.push(...faces(now.win, (win) => ed.dress(f, { win })));
     else if (part === "low") body.push(...faces(now.low, (low) => ed.dress(f, { low })));
     else if (part === "bay") body.push(this.button("", "Sin terrazas", () => ed.dress(f, { bay: "no" }), { on: now.bay === "no" }), ...faces(now.bay, (bay) => ed.dress(f, { bay })));
@@ -231,7 +254,7 @@ export class Panel {
     else body.push(this.shelf(COVERS.map(([k, , n]): [string, string] => [k, n]), now.roof, "r", (roof) => ed.commit({ ...f, roof }), (k) => this.swatches.tex(COVERS.find((c) => c[0] === k)![1], now.top), "faces"), this.paints("Color", now.top, TILES, (top) => ed.commit({ ...f, top })));
     const style = (): Dress => ed.look(b, f);
     return [h("h2", {}, b.n || "Edificio"),
-      h("div", { className: "acts" }, this.button("copiar", "Copiar a otros", () => { const d = style(); ed.use("edificio"); ed.select(null); ed.style = d; this.draw(); }), kin > 1 && this.button("edificio", `Aplicar a los ${num(kin)} de la promoción`, () => { const s = ed.sel; ed.wear(ed.world.siblings(b), style()); ed.select(s); }), f.id && this.button("undo", "Volver al original", () => ed.unsettle(f, true))),
+      h("div", { className: "acts" }, this.button("copiar", "Copiar a otros", () => { const d = style(); ed.use("edificio"); ed.select(null); ed.style = d; this.draw(); }), kin > 1 && this.button("edificio", `Aplicar a los ${num(kin)} de la promoción`, () => { const s = ed.sel; ed.wear(ed.world.siblings(b), style()); ed.select(s); }), f.id && this.button("undo", "Volver al original", () => ed.unsettle(f, true)), this.button("borrar", "Quitar el edificio", () => ed.raze(f), { key: ed.vertex >= 0 ? undefined : "Supr" })),
       this.choice("Dónde", [[0, "Todo el edificio"], [1, "Solo esta pared"]], +!!only, (v) => { o.pared = !!v; if (v && edge < 0) this.say("Haz clic en la pared que quieras cambiar"); again(); }),
       this.choice("Qué cambiar", parts, part, (k) => { o.parte = k; this.side.scrollTop = 0; again(); }), ...body.filter(Boolean) as Node[]];
   }
@@ -240,7 +263,10 @@ export class Panel {
   private form(f: Facade): Child[] {
     const { ed } = this, o = ed.opt.edificio, { other } = ed;
     if (ed.cutting) return [h("p", {}, "Marca la línea de corte punto a punto sobre la cubierta: entra por una pared y sale por otra. Doble clic o Intro para cortar. Lo rojo es lo que se quita."), this.button("salir", "Dejar de recortar", () => { ed.use(ed.tool); })];
+    const b = ed.world.building(f.key)!, tall = ed.tallness(b), step = (by: number) => ed.grow(f, tall + by, true);
     return [
+      this.slider("Alto", tall, b.b === undefined ? LOWEST : 0.3, Math.max(40, Math.ceil(tall + 12)), 0.1, "m", (v, d) => ed.grow(f, v, d)), h("p", {}, `${b.f === 1 ? "Una planta" : `${num(b.f)} plantas`}. Gana o pierde una cada tres metros.`),
+      h("div", { className: "acts" }, this.button("subir", "Una planta más", () => step(3)), this.button("bajar", "Una planta menos", () => step(-3), { off: tall < LOWEST + 3 }), !!f.high && this.button("undo", "Alto original", () => ed.grow(f, tall - f.high!, true))),
       h("p", {}, "Arrastra el edificio para moverlo, un cuadrado para llevar esa esquina o un círculo para esa pared. Con Mayús se mueve en la dirección de sus muros."),
       this.choice("Los círculos", [["pared", "Mueven la pared"], ["esquina", "Crean una esquina"]], o.punto, (v) => { o.punto = v; this.draw(); }),
       h("div", { className: "acts" }, this.button("recortar", "Recortar con una línea", () => { ed.cutting = true; ed.vertex = -1; this.draw(); ed.point(); }),
@@ -254,11 +280,19 @@ export class Panel {
   private street(f: Road | Street, live: (f: Feature, done: boolean) => void): Child[] & Node[] {
     const { ed } = this, s = ed.section(f, ed.sel!.at), lane = f.t === "calle" ? ed.world.composer.lane(f.key)! : null, one = f.one ?? (lane?.o ? 1 : 0), out: Node[] = [];
     if (f.t === "calle" && f.gone) return [h("p", {}, "Esta calle está quitada. En su lugar hay:"), this.grounds(f.gone, (gone) => ed.commit({ ...f, gone })), this.button("undo", "Recuperar la calle", () => { const { gone: _, ...rest } = f; if (Object.keys(rest).length > 3) ed.commit(rest as Road); else ed.doc.remove(f.id); })];
-    if (f.t === "via") { const n = h("input", { type: "text", value: f.n, maxLength: 60, data: "nombre" }); n.onchange = () => ed.commit({ ...f, n: n.value.trim() }); out.push(h("label", { className: "field" }, h("span", {}, "Nombre"), n)); }
+    // si es parte de una calle dividida, sus cortes
+    const cuts = f.t === "calle" ? ed.cuts(f) : [];
+    const joinery = () => h("div", { className: "acts" }, this.button("partir", "Dividir por aquí", () => ed.split(f)), this.button("unir", "Unir con otra calle", () => ed.join([s.x, s.z])), ...cuts.map((c) => this.button("undo", cuts.length < 2 ? "Juntar con la otra parte" : c.end ? "Juntar por el final" : "Juntar por el principio", () => { ed.sel = { t: "corte", id: c.mark.id, at: [c.mark.x, c.mark.z] }; ed.erase(); })));
+    if (f.t === "via") { const n = h("input", { type: "text", value: f.n, maxLength: 60, data: "nombre" }); n.onchange = () => ed.commit({ ...f, n: n.value.trim() }); out.push(h("label", { className: "field" }, h("span", {}, "Nombre"), n), h("p", {}, `${num(lengthOf(f.p))} m de largo. Arrastra los puntos blancos para llevar sus puntas a otro sitio.`), joinery()); }
     if (f.t === "calle") {
       const { opt } = ed;
       out.push(this.slider("Mover", s.off, -FARTHEST, FARTHEST, 0.05, "m", (v, d) => live(ed.shift(f, s.s, v), d), Math.abs(s.off) < 0.01 ? "Mover" : `Hacia ${s.off > 0 ? "A" : "B"}`), this.choice("Qué se mueve", [["todo", "Todo el tramo"], ["aqui", "Solo aquí"]], opt.tramo, (v) => { opt.tramo = v; this.draw(); }));
       if (f.shift) out.push(this.choice<number>("Las aceras", [[0, "Se ajustan"], [1, "Van con ella"]], f.carry ?? 0, (v) => { const { carry: _, ...rest } = f; ed.commit(v ? { ...rest, carry: 1 } : rest); }));
+      const long = ed.span(f), [head, tail] = f.ends ?? [0, 0], cut = (k: 0 | 1) => (v: number, d: boolean) => live(trimmed(f, k ? [head, v] : [v, tail]), d);
+      out.push(h("h3", {}, `Largo: ${num(long - head - tail)} m`), this.slider("Quitar al principio", head, 0, Math.max(0, long - tail - SHORTEST), 0.1, "m", cut(0)), this.slider("Quitar al final", tail, 0, Math.max(0, long - head - SHORTEST), 0.1, "m", cut(1)));
+      out.push(h("p", {}, "Arrastra los círculos amarillos: hacia dentro la acortan y hacia fuera la alargan con un tramo nuevo."));
+      if (head || tail) out.push(h("div", { className: "field" }, h("span", {}, "En lo quitado queda"), this.grounds(f.rest ?? "tierra", (rest) => ed.commit({ ...f, rest }))));
+      out.push(joinery(), h("h3", {}, "Medidas"));
     }
     out.push(this.slider("Calzada", s.w, 2.5, 24, 0.1, "m", (w, d) => live({ ...f, w }, d)));
     for (const [k, name] of [["r", "Lado A"], ["l", "Lado B"]] as const) {
@@ -286,6 +320,7 @@ export class Panel {
     a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
     this.say("Fichero edits.json guardado en tus descargas");
   }
+  private dye(k: Ground, c: string | undefined) { const { opt } = this.ed; if (k === "pista") { if (c) opt.pista = c; } else if (c) opt.tonos[k] = c; else delete opt.tonos[k]; }
   private timer = 0;
   private say(text: string) { this.message = text; this.status(); clearTimeout(this.timer); this.timer = window.setTimeout(() => { this.message = ""; this.status(); }, 4000); }
 }

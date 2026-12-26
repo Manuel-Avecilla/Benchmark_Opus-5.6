@@ -60,7 +60,7 @@ export const MODELS: [string, [string, string][]][] = [
   ]],
 ];
 
-const HEX = /^#[0-9a-f]{6}$/i;
+export const HEX = /^#[0-9a-f]{6}$/i;
 /** Se queda solo con lo que se entiende de un aspecto leído de un fichero. */
 export function cleanDress(d: Dress): Dress {
   const skin = (s: Skin): Skin => ({ ...pick(s, ["win", "low"], (v) => BY_KEY.has(v)), ...pick(s, ["bay"], (v) => v === "no" || BY_KEY.has(v)), ...pick(s, ["wall", "base"], (v) => HEX.test(v)) });

@@ -12,7 +12,7 @@ function lettering(g: CanvasRenderingContext2D, text: string, x: number, y: numb
 
 const RES = 2; // metros por píxel del plano
 /** Un color por clase de suelo, en el orden de Surface. */
-const COLORS = ["#c3b189", "#f4f0e6", "#d6cbb5", "#93ab66", "#dcc7a4", "#b06a4c", "#5db4cb", "#cbb48c", "#c08a70", "#777", "#fff", "#fff", "#bfb07a", "#d3c8b2"];
+const COLORS = ["#c3b189", "#f4f0e6", "#d6cbb5", "#93ab66", "#dcc7a4", "#b06a4c", "#5db4cb", "#cbb48c", "#c08a70", "#777", "#fff", "#fff", "#bfb07a", "#d3c8b2", "#7f9c4c", "#c9b46c"];
 
 /** Símbolo del documento, para dibujarlo en un lienzo. */
 const shape = (id: string) => new Path2D([...document.querySelectorAll(`#${id} path`)].map((p) => p.getAttribute("d")).join(""));

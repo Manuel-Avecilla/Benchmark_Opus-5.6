@@ -421,7 +421,7 @@ export class Game {
   }
   /** Segundos hasta que otro golpe vuelve a contar. */
   private jolt = 0;
-  private get soft() { const s = this.world.terrain.surface(this.player.x, this.player.z, this.player.y); return s === Surface.Grass || s === Surface.Wild || s === Surface.Base || s === Surface.Track; }
+  private get soft() { const s = this.world.terrain.surface(this.player.x, this.player.z, this.player.y); return s === Surface.Grass || s === Surface.Meadow || s === Surface.Straw || s === Surface.Wild || s === Surface.Base || s === Surface.Track; }
   /** Quien puede espantar a las palomas. */
   private threats(): Threat[] { const near = (o: { x: number; z: number }) => this.birds.flocks.some((f) => Math.abs(f.x - o.x) + Math.abs(f.z - o.z) < 45); return [this.player, ...this.traffic.cars.filter((c) => c.speed > 1 && near(c)), ...this.traffic.people.filter((p) => p.go > 3 && near(p)).map((p) => ({ x: p.x, z: p.z, speed: p.go }))]; }
 

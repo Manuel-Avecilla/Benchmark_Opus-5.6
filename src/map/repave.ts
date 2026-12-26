@@ -14,6 +14,8 @@ export interface Paving {
   floor?: Surface;
   /** Color de la ortofoto que tendría, y modelo de pavimento. */
   color: [number, number, number]; variant: number;
+  /** El color es el que se ha pedido, no el de la ortofoto: se pone tal cual. */
+  own?: boolean;
   /** Triángulos con el mismo giro, y el rectángulo que los contiene. */
   pieces: Pt[][]; box: Box;
   /** Clases que puede cubrir; sin lista, todas. */
@@ -28,9 +30,11 @@ export type Shift = (x: number, z: number) => Pt | null | undefined;
 
 export const paving = (p: Omit<Paving, "box">): Paving => ({ ...p, box: boxOf(p.pieces.flat()) });
 
+/** Señal en la clase de un vértice: su color es el definitivo. */
+export const OWN = 64;
 /** Vértice: x, y, z y los tres colores. */
 type Vertex = number[];
-interface Bit { v: Vertex[]; cls: Surface; alpha: number; /** Triángulo original que sigue entero. */ whole?: number }
+interface Bit { v: Vertex[]; cls: Surface; alpha: number; own?: boolean; /** Triángulo original que sigue entero. */ whole?: number }
 
 /** Parte un polígono convexo por una recta: a la izquierda, dentro. */
 function split(poly: Vertex[], a: Pt, b: Pt): [Vertex[], Vertex[]] {
@@ -92,7 +96,7 @@ export function repave(d: GroundData, ox: number, oz: number, size: number, bare
     // se parte del suelo del mapa y no de lo ya cambiado: así repintar un sitio no lo trocea cada vez más
     if (!op.over) {
       bits = bits.flatMap((b) => strip(b, near, zone));
-      for (const b of first.bits) for (const v of inner(b, near, zone)) bits.push(op.back ? { v, cls: b.cls, alpha: b.alpha } : { v: v.map((q) => [q[0], q[1] - lift(b.cls) + lift(op.cls!), q[2], ...op.color]), cls: op.cls!, alpha: op.variant });
+      for (const b of first.bits) for (const v of inner(b, near, zone)) bits.push(op.back ? { v, cls: b.cls, alpha: b.alpha } : { own: op.own, v: v.map((q) => [q[0], q[1] - lift(b.cls) + lift(op.cls!), q[2], ...op.color]), cls: op.cls!, alpha: op.variant });
       if (op.back) for (const b of first.flats) for (const v of inner(b, near, zone)) flats.push({ v, cls: b.cls, alpha: b.alpha });
       continue;
     }
@@ -114,7 +118,7 @@ export function repave(d: GroundData, ox: number, oz: number, size: number, bare
         }
         left = rest;
       }
-      if (hit) for (const v of left) next.push({ v, cls: b.cls, alpha: b.alpha }); else next.push(b);
+      if (hit) for (const v of left) next.push({ v, cls: b.cls, alpha: b.alpha, own: b.own }); else next.push(b);
     }
     bits = next;
   }
@@ -131,7 +135,7 @@ function read(d: GroundData, ox: number, oz: number) {
   const raw = new Int16Array(d.vertices), bytes = new Uint8Array(d.vertices), bits: Bit[] = [], flats: Bit[] = [], kerbs: Bit[] = [];
   const vertex = (i: number): Vertex => [raw[i * 6] / 100 + ox, raw[i * 6 + 1] / 100, raw[i * 6 + 2] / 100 + oz, bytes[i * 12 + 8], bytes[i * 12 + 9], bytes[i * 12 + 10]];
   for (let t = 0; t < d.index.length; t += 3) {
-    const i = d.index[t], cls = raw[i * 6 + 3] as Surface, bit: Bit = { v: [vertex(i), vertex(d.index[t + 1]), vertex(d.index[t + 2])], cls, alpha: bytes[i * 12 + 11], whole: t };
+    const i = d.index[t], cls = (raw[i * 6 + 3] & ~OWN) as Surface, bit: Bit = { own: (raw[i * 6 + 3] & OWN) > 0, v: [vertex(i), vertex(d.index[t + 1]), vertex(d.index[t + 2])], cls, alpha: bytes[i * 12 + 11], whole: t };
     (cls === Surface.Paint ? flats : cls === Surface.Kerb ? kerbs : bits).push(bit);
   }
   return { bits, flats, kerbs };
@@ -160,7 +164,7 @@ function strip(b: Bit, near: { p: Pt[]; b: Box }[], zone: Box): Bit[] {
     for (const poly of left) if (carve(poly, q.p, rest)) hit = true; else rest.push(poly);
     left = rest;
   }
-  return hit ? left.map((v) => ({ v, cls: b.cls, alpha: b.alpha })) : [b];
+  return hit ? left.map((v) => ({ v, cls: b.cls, alpha: b.alpha, own: b.own })) : [b];
 }
 
 /** Clase del suelo en un punto, a partir de los trozos de malla. */
@@ -255,7 +259,7 @@ function pack(d: GroundData, bits: Bit[], ox: number, oz: number): GroundData {
     if (b.whole !== undefined) { for (let i = 0; i < 3; i++) index.push(place[d.index[b.whole + i]]); continue; }
     b.v.forEach((v, i) => {
       const o = (n + i) * 6, c = (n + i) * 12 + 8;
-      raw[o] = Math.round((v[0] - ox) * 100); raw[o + 1] = Math.round(v[1] * 100); raw[o + 2] = Math.round((v[2] - oz) * 100); raw[o + 3] = b.cls;
+      raw[o] = Math.round((v[0] - ox) * 100); raw[o + 1] = Math.round(v[1] * 100); raw[o + 2] = Math.round((v[2] - oz) * 100); raw[o + 3] = b.own ? b.cls | OWN : b.cls;
       for (let k = 0; k < 3; k++) bytes[c + k] = v[3 + k];
       bytes[c + 3] = b.alpha;
     });
@@ -283,5 +287,5 @@ export function rasterize(map: { get: (c: number, r: number) => Surface; was: (c
     }
   }
 }
-/** En la malla, el descampado es tierra. */
-const plain = (s: Surface) => (s === Surface.Wild ? Surface.Base : s);
+/** En la malla, el descampado es tierra y la hierba, césped. */
+const plain = (s: Surface) => (s === Surface.Wild ? Surface.Base : s === Surface.Meadow || s === Surface.Straw ? Surface.Grass : s);

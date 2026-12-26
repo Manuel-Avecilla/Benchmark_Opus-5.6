@@ -1,7 +1,8 @@
 import { keep, newId, parse, type Edits, type Feature } from "../map/edits";
 import { BAYS } from "../map/bays";
-import { along, boxOf, lengthOf, meet, mitres, outside, simplify, sweptBy, within, type Pt } from "../map/shapes";
-import type { Barrier, Car } from "../map/compose";
+import { along, boxOf, lengthOf, meet, mitres, outside, simplify, slice, sweptBy, within, type Pt } from "../map/shapes";
+import type { Barrier, Car, Composer } from "../map/compose";
+import { vacate } from "./parking";
 import type { World } from "../world/world";
 import type { StreetMap, Street as Lane } from "../world/streets";
 import { points } from "../map/section";
@@ -63,7 +64,7 @@ export function sweep(e: Edits, world: World, zone: Area, what: Broom): Edits {
   if (what.coches) {
     scene.cars.filter((c) => !c.id && long.has(c.x, c.z)).forEach(take);
     for (const f of e.add) {
-      if (f.t === "recinto" && area.has(...middle(f.p))) gone.add(f.id);
+      if (f.t === "recinto" && !zone.r && area.has(...middle(f.p))) gone.add(f.id);
       if (f.t !== "fila") continue;
       // las plazas tocadas salen de la fila, que puede quedar partida
       const { deep, step } = BAYS[f.k], hit = along(f.p, step).filter((q) => long.has(q.x - (q.dz * deep * f.side) / 2, q.z + (q.dx * deep * f.side) / 2));
@@ -73,8 +74,11 @@ export function sweep(e: Edits, world: World, zone: Area, what: Broom): Edits {
       left = [...left, slice(f.p, from, Infinity)].filter((q) => q.length > 1 && lengthOf(q) > step * 0.9);
       gone.add(f.id); for (const q of left) fresh.push({ ...f, id: newId(), p: tidy(q) });
     }
+    // en las calles y en las explanadas se quitan plaza a plaza
+    const rows = new Set(e.add.flatMap((f) => (f.t === "fila" ? [f.id] : [])));
+    for (const s of scene.spaces) if (!rows.has(s.id) && !gone.has(s.id) && long.has(s.x, s.z)) fresh.push(vacate(s));
   }
-  if (what.muros) for (const f of scene.fences) { const left = rest(linePoints(f.p)); if (left) { take(f); for (const q of left) fresh.push({ id: newId(), t: "muro", k: f.k, p: tidy(q) }); } }
+  if (what.muros) for (const f of scene.fences) { const left = rest(linePoints(f.p)); if (left) { take(f); for (const q of left) fresh.push({ id: newId(), t: "muro", k: f.k, ...(f.h ? { h: f.h } : {}), p: tidy(q) }); } }
   if (what.marcas) {
     for (const f of e.add) if (f.t === "marca") { const left = rest(f.p); if (left) { gone.add(f.id); for (const q of left) fresh.push({ ...f, id: newId(), p: tidy(q) }); } }
     if (world.painted(area.b, area.has)) fresh.push({ id: newId(), t: "borrado", ...mark });
@@ -114,34 +118,22 @@ export function clearRow(e: Edits, world: World, row: Car[]): Edits {
 }
 
 /** Deja una zona como salió del mapa: olvida lo quitado y lo añadido en ella. */
-export function restore(e: Edits, zone: Pt[], lane: (key: string) => Lane | undefined): Edits {
+export function restore(e: Edits, zone: Pt[], composer: Composer): Edits {
   const inside = (p: Pt[]) => p.some((q) => within(zone, ...q)) || (p.length > 0 && within(zone, ...middle(p)));
   // la clave de cada elemento lleva escrito dónde está, en decímetros
   const place = (key: string): Pt[] => { const n = key.slice(key.indexOf(":") + 1).split(",").map((v) => Number(v) / 10); return key[0] === "m" ? [[n[0], n[1]], [n[2], n[3]]] : [[n[0], n[1]]]; };
-  const spot = (f: Feature): Pt[] => { if ("p" in f) return f.p; if (f.t === "edificio") return place(f.key); if (f.t !== "calle") return [[f.x, f.z]]; const l = lane(f.key); return l ? [middle(points(l))] : []; };
-  return { v: 1, drop: e.drop.filter((k) => !inside(place(k))), add: e.add.filter((f) => !inside(spot(f))) };
+  const spot = (f: Feature): Pt[] => { if ("p" in f) return f.p; if (f.t === "edificio") return place(f.key); if (f.t !== "calle") return [[f.x, f.z]]; const l = composer.lane(f.key); return l ? [middle(points(l))] : []; };
+  return composer.prune({ v: 1, drop: e.drop.filter((k) => !inside(place(k))), add: e.add.filter((f) => !inside(spot(f))) });
 }
 
 /** Quita el tramo de un muro entre dos puntos suyos, dados por la distancia recorrida. */
 export function gap(e: Edits, f: Barrier, from: number, to: number): Edits {
   const p = linePoints(f.p), a = slice(p, 0, Math.min(from, to)), b = slice(p, Math.max(from, to), Infinity), keepers = [a, b].filter((q) => q.length > 1 && lengthOf(q) > 0.15);
-  return { v: 1, drop: f.id ? e.drop : [...e.drop, f.key], add: [...e.add.filter((o) => o.id !== f.id), ...keepers.map((q): Feature => ({ id: newId(), t: "muro", k: f.k, p: tidy(q) }))] };
+  return { v: 1, drop: f.id ? e.drop : [...e.drop, f.key], add: [...e.add.filter((o) => o.id !== f.id), ...keepers.map((q): Feature => ({ id: newId(), t: "muro", k: f.k, ...(f.h ? { h: f.h } : {}), p: tidy(q) }))] };
 }
-/** Trozo de una línea entre dos distancias. */
-export function slice(p: Pt[], from: number, to: number): Pt[] {
-  const out: Pt[] = [];
-  let s = 0;
-  for (let i = 1; i < p.length; i++) {
-    const l = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]), at = (d: number): Pt => [p[i - 1][0] + ((p[i][0] - p[i - 1][0]) * d) / l, p[i - 1][1] + ((p[i][1] - p[i - 1][1]) * d) / l];
-    if (l > 1e-6 && s + l > from && s < to) { if (!out.length) out.push(at(Math.max(0, from - s))); out.push(at(Math.min(l, to - s))); }
-    s += l;
-  }
-  return out;
-}
-
 /** Tramos seguidos de la misma calle, y si cada uno está dibujado al revés que el de partida. */
 export function sameStreet(m: StreetMap, e: Lane) {
-  const all = m.edges.filter((o) => o.n === e.n && !o.u), found = new Map<Lane, boolean>([[e, false]]), queue = [e];
+  const all = m.edges.filter((o) => o.n === e.n && !o.u && !o.gone), found = new Map<Lane, boolean>([[e, false]]), queue = [e];
   for (let c = queue.shift(); c; c = queue.shift()) for (const o of all) {
     if (found.has(o)) continue;
     const flip = o.a === c.b || o.b === c.a ? false : o.a === c.a || o.b === c.b ? true : null;

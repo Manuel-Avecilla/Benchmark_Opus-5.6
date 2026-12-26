@@ -174,7 +174,7 @@
 | D-170 | Los cambios van en `public/edits.json`; el borrador de cada navegador manda sobre él hasta que se guarda o se descarta | Sin servidor no se puede escribir en el proyecto desde la web | Tomada |
 | D-171 | Las calles se editan por su sección (calzada, aparcamiento y acera de cada lado), y tráfico, coches, farolas y árboles se recolocan solos | Retocar a mano cada bordillo de una calle sería inviable | Tomada |
 | D-172 | Foto aérea PNOA del IGN como fondo para calcar, pedida solo al encenderla | Datos abiertos (CC BY 4.0) que se pueden calcar; las capturas de Google no | Tomada |
-| D-173 | Del edificio se edita el aspecto, no la planta ni la altura, que vienen medidas de las fuentes | El usuario pidió cambiar texturas usando las del juego | Sustituida en parte por D-179: la planta ya se edita |
+| D-173 | Del edificio se edita el aspecto, no la planta ni la altura, que vienen medidas de las fuentes | El usuario pidió cambiar texturas usando las del juego | Sustituida por D-179 y D-181: la planta y la altura ya se editan |
 | D-174 | El brazo de las farolas mira a la calzada; antes iba paralelo a la calle | Error visto al hacer el editor | Tomada |
 | D-175 | Una pincelada se guarda como su recorrido y su radio, no como una rejilla de píxeles | Bordes limpios a cualquier ancho y un fichero pequeño | Tomada |
 | D-176 | Cada cambio de suelo se recorta sobre el terreno del mapa, no sobre lo ya pintado, y se guardan los últimos pasos de cada sector | Repintar un sitio no lo trocea cada vez más ni obliga a rehacer las pinceladas anteriores | Tomada |
@@ -182,3 +182,8 @@
 | D-178 | Una calle movida se guarda como metros de separación respecto a su eje original, no como un eje nuevo | Los bordes se siguen midiendo sobre el mapa, y devolverla a su sitio da exactamente el original | Tomada |
 | D-179 | De un edificio se guardan su planta en el sitio original y, aparte, lo que se ha movido. Las aceras se siguen midiendo contra su sitio original | Mover un edificio no altera la calle, y su aspecto se conserva | Tomada, a petición del usuario |
 | D-180 | Al cambiar una planta, el tejado se recalcula en el navegador del mismo tipo y con la misma pendiente que el del mapa | No hay que volver a pasar las herramientas de Python | Tomada |
+| D-181 | Del alto de un edificio se guarda la diferencia con el original, y un edificio quitado sigue en los datos marcado como tal | Se recupera tal como era, con el aspecto que se le hubiera puesto | Tomada, a petición del usuario |
+| D-182 | No se puede quitar un edificio con local interior | El editor no toca los interiores y el local quedaría al aire | Tomada; el usuario puede cambiarla |
+| D-183 | Alargar una calle crea un tramo nuevo; acortarla guarda los metros quitados en cada punta | El tramo original no se deforma y se puede volver atrás | Tomada |
+| D-184 | Una plaza quitada se guarda como un rectángulo, sin tocar la fila | Las demás no se redistribuyen ni cambian de coche | Tomada |
+| D-185 | Si se empieza a jugar o a editar antes de que acabe la intro, esta ya no abre el menú | Error visto en las pruebas | Tomada |

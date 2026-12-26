@@ -286,6 +286,9 @@ const reddish = (b: Building) => b.c[0] > b.c[2] * 1.22;
 const roofColor = (b: Building) => (b.l || b.m ? tone(b.c, 1, 1.13) : tone(b.c, 1.6, b.k === Kind.House ? 1.26 : 1.2));
 const cover = (b: Building) => (b.q ? "tile" : b.k === Kind.Hall ? "metal" : reddish(b) && (b.k === Kind.School || b.k === Kind.House) ? "tile" : "flat");
 
+/** Lo que ha crecido un edificio al que se le ha cambiado el alto. */
+const grown = ({ t, b = 0, from }: Building) => (from ? t - from.t - (b - (from.b ?? 0)) : 0);
+
 function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
   if (d?.look) b = { ...b, l: d.look, w: undefined };
   const all = traits(b), { rnd, own, brick, model, shops, upper, ground } = all, color = srgb(all.wall);
@@ -302,7 +305,7 @@ function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
   // la planta baja llega hasta el suelo aunque haya desnivel
   const floors = storeys(b, y0, d ?? {});
   const pitched = ridge !== null || !!b.q, eave = b.t - (pitched ? 0.2 : parapet);
-  const upperBase = b.b ? y0 : Math.max(y0 + 1, eave - (look?.rise ?? (floors - 1) * (floors === Math.max(1, b.f) ? FLOOR : (eave - y0) / floors)));
+  const upperBase = b.b ? y0 : Math.max(y0 + 1, eave - (look?.rise !== undefined ? look.rise + grown(b) : (floors - 1) * (floors === Math.max(1, b.f) ? FLOOR : (eave - y0) / floors)));
 
   let first = 0;
   for (const ring of rings) {
@@ -316,7 +319,7 @@ function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
       if (face && !party && !blind && len >= 2.2) {
         lookFacade(batch, face, face.court && b.p?.[e] === 2 && paint === color ? srgb(face.court) : paint, b, own, [ax, az, bx, bz, len], y0, upperBase, eave, floors, [[ax, az, 0, ring.length - 1], [bx, bz, 1, 1]].map(([x, z, k, d]) => ring[(i + k) % ring.length][0] === x && ring[(i + k) % ring.length][1] === z && b.p?.[first + (i + d) % ring.length] !== 1));
       } else if (party || blind || len < 2.2 || b.k === Kind.Annex) {
-        batch.paint(paint, Tex.Plain).wall(ax, az, bx, bz, party ? Math.max(y0, b.t - 5) : y0, b.t, len / 3, (b.t - y0) / 3);
+        batch.paint(paint, Tex.Plain).wall(ax, az, bx, bz, party && !b.bare ? Math.max(y0, b.t - 5) : y0, b.t, len / 3, (b.t - y0) / 3);
       } else if (b.k === Kind.Hall) {
         batch.paint(paint, Tex.Hall).wall(ax, az, bx, bz, y0, b.t, Math.round(len / 4), 1);
       } else {

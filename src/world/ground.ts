@@ -1,14 +1,25 @@
 import * as THREE from "three";
 import { Surface, type GroundData } from "./data";
-import { groundLayer } from "./textures";
+import { OWN } from "../map/repave";
+import { groundLayer, MEAN, Tex } from "./textures";
+
+/** Texturas lisas que hacen de otra cuando se le cambia el color: las que ya vienen teñidas o son demasiado oscuras. */
+const SMOOTH: Partial<Record<number, Tex>> = { [Surface.Water]: Tex.Pitch, [Surface.Track]: Tex.Pitch, [Surface.Cycle]: Tex.Pitch };
+/** Capa y tinte con los que un suelo queda del color pedido. */
+export function dye(cls: Surface, variant: number, color: number[]): { layer: number; tint: number[] } {
+  let layer = SMOOTH[cls] ?? groundLayer(cls, variant);
+  if (cls === Surface.Asphalt && color.some((v, k) => v > MEAN[layer][k] * 1.05)) layer = Tex.YardPlain;
+  return { layer, tint: color.map((v, k) => Math.min(255, (v / MEAN[layer][k]) * 255)) };
+}
 
 /** Suelo de un sector. Los vértices llegan en centímetros (int16) y se escalan con la matriz del objeto. */
 export function groundMesh(d: GroundData, material: THREE.Material) {
   const raw = new Int16Array(d.vertices), bytes = new Uint8Array(d.vertices);
   const layer = new Uint8Array(d.count), tint = new Uint8Array(d.count * 3), pos = new Int16Array(d.count * 4);
   for (let i = 0; i < d.count; i++) {
-    const cls = raw[i * 6 + 3], c = i * 12 + 8;
+    const cls = raw[i * 6 + 3] & ~OWN, c = i * 12 + 8;
     pos.set([raw[i * 6], raw[i * 6 + 1], raw[i * 6 + 2], 0], i * 4);
+    if (raw[i * 6 + 3] & OWN) { const own = dye(cls, bytes[c + 3], [bytes[c], bytes[c + 1], bytes[c + 2]]); layer[i] = own.layer; tint.set(own.tint, i * 3); continue; }
     const [r, g, b] = [bytes[c], bytes[c + 1], bytes[c + 2]], grey = (r + g + b) / 3, wild = cls === Surface.Water && r < 255;
     // canal y lagunas: traen su color y van sobre una textura lisa; el azul es solo de las piscinas
     layer[i] = groundLayer(wild ? Surface.Pitch : cls, bytes[c + 3]);

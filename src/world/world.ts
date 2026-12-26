@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Composer, keyOf, type Composed, type Scenery } from "../map/compose";
-import { loadEdits, type Edits, type Facade } from "../map/edits";
+import { formOf, loadEdits, type Edits, type Facade } from "../map/edits";
 import { rasterize, repave, type Paving } from "../map/repave";
 import { boxOf, crossing, meet, within, type Box, type Pt } from "../map/shapes";
 import { buildingKey, buildingsGeometry, decksGeometry, footbridgeGeometry, landmarksGeometry } from "./buildings";
@@ -68,10 +68,10 @@ export class World {
     this.streets = new StreetMap(info);
     this.lamps = new Lamps(terrain);
     this.fences = fenceLayer(terrain, this.walls); this.forest = treeLayer(terrain, this.walls); this.furniture = thingLayer(terrain, this.walls);
-    this.composer = new Composer(info, this.generated(trees), new StreetMap(info), (x, z) => (this.plots.has(x, z) ? Surface.Yard : terrain.original(x, z)));
+    this.composer = new Composer(info, this.generated(trees), new StreetMap(info), (x, z) => (this.plots.has(x, z) ? Surface.Yard : terrain.original(x, z)), (key) => { const b = this.original(key); return b && ringsOf(b); });
     this.edit(edits);
     this.signs = signs(info.signs, terrain);
-    this.scrub = new Scrub(terrain);
+    this.scrub = new Scrub(terrain); this.plant();
     this.group.add(this.forest.group, this.lamps.group, this.signs.mesh, this.scrub.mesh, pylons(info.pylons, terrain), lettering(info, this.walls), this.furniture.group, this.fences.group, this.grounds, this.buildings, buildingSite(terrain, this.walls));
     for (const geometry of [decksGeometry(info.decks, terrain, this.walls), footbridgeGeometry(info, terrain, this.walls), landmarksGeometry(info.landmarks, this.walls)]) {
       const mesh = new THREE.Mesh(geometry, this.buildMat);
@@ -106,7 +106,7 @@ export class World {
   private steps = new Map<string, { how: string[]; data: GroundData }[]>();
   private texts = new WeakMap<Paving, string>();
   /** Descripción de un cambio de firme: dos iguales dejan el mismo suelo. */
-  private text(g: Paving) { let t = this.texts.get(g); if (!t) this.texts.set(g, (t = `${g.back ? "o" : g.cls},${g.variant},${g.color}:${g.pieces.map((p) => p.map((q) => `${q[0].toFixed(2)},${q[1].toFixed(2)}`).join()).join()};`)); return t; }
+  private text(g: Paving) { let t = this.texts.get(g); if (!t) this.texts.set(g, (t = `${g.back ? "o" : g.cls},${g.variant},${g.color},${g.own ? 1 : 0}:${g.pieces.map((p) => p.map((q) => `${q[0].toFixed(2)},${q[1].toFixed(2)}`).join()).join()};`)); return t; }
   /** Edificios de cada sector, y en cuál está cada uno de los que han cambiado de aspecto. */
   private blocks = new Map<string, { list: Building[]; mesh: THREE.Mesh | null; walls: number[] }>();
   private homes = new Map<string, string>();
@@ -129,11 +129,22 @@ export class World {
     for (const b of boxes) rasterize(terrain.patch(b), b.x0, b.z0, sector, s.ground.filter((g) => meet(g.box, b)));
     this.fences.set(s.fences, boxes); this.forest.set(s.trees); this.furniture.set(s.things, boxes); this.lamps.set(s.things, boxes.length > 0);
     if (!old) return;
-    const altered = [...new Set([...s.dresses.keys(), ...old.dresses.keys()])].filter((k) => s.dresses.get(k) !== old.dresses.get(k)), form = (f?: Facade) => JSON.stringify([f?.plan, f?.move]);
+    const altered = [...new Set([...s.dresses.keys(), ...old.dresses.keys()])].filter((k) => s.dresses.get(k) !== old.dresses.get(k)), form = (f?: Facade) => JSON.stringify(formOf(f ?? {}));
     const moved = this.reform(altered.filter((k) => form(s.dresses.get(k)) !== form(old.dresses.get(k))));
     for (const k of new Set([...moved, ...altered.map((k) => this.homes.get(k))])) if (k) this.build(k, moved.has(k));
     this.onEdit();
-    await Promise.all(changed.filter((k) => this.done.has(k)).map((k) => { const [ix, iy] = k.split(",").map(Number); return this.ground(ix, iy); }));
+    this.plant();
+    this.laying = Promise.all([this.laying, ...changed.filter((k) => this.done.has(k)).map((k) => { const [ix, iy] = k.split(",").map(Number); return this.ground(ix, iy); })]);
+    await this.laying;
+  }
+
+  /** Vuelve a sembrar la hierba que rodea la cámara, con el tono que se le haya dado al suelo. */
+  private plant() {
+    const lush = this.scene.ground.filter((g) => g.floor !== undefined || g.back || g.own), dyed = lush.some((g) => g.own);
+    this.scrub.lush = lush.length > 0;
+    // manda lo último que se ha puesto encima
+    this.scrub.tone = (x, z) => { if (dyed) for (let i = lush.length - 1; i >= 0; i--) { const g = lush[i]; if (x > g.box.x0 && x < g.box.x1 && z > g.box.z0 && z < g.box.z1 && g.pieces.some((p) => within(p, x, z))) return g.own ? g.color : null; } return null; };
+    this.scrub.refresh();
   }
 
   /** Pone o rehace el suelo de un sector, con los cambios que haya cuando termina de cargar. */
@@ -168,7 +179,7 @@ export class World {
   private build(k: string, solid: boolean) {
     const block = this.blocks.get(k)!, { walls } = this;
     if (solid) { block.walls.forEach((id) => walls.remove(id)); block.walls = []; }
-    const geo = buildingsGeometry(block.list.map((b) => this.current(b)), { add: (...w) => { if (!solid) return 0; const id = walls.add(...w); block.walls.push(id); return id; }, remove: () => {} }, this.scene.dresses);
+    const geo = buildingsGeometry(block.list.filter((b) => !this.razed(b)).map((b) => this.current(b)), { add: (...w) => { if (!solid) return 0; const id = walls.add(...w); block.walls.push(id); return id; }, remove: () => {} }, this.scene.dresses);
     if (block.mesh) { this.buildings.remove(block.mesh); block.mesh.geometry.dispose(); }
     if (!geo) return;
     const m = (block.mesh = new THREE.Mesh(geo, this.buildMat));
@@ -176,9 +187,17 @@ export class World {
     geo.computeBoundingSphere();
     this.buildings.add(m);
   }
+  /** Suelos que se están rehaciendo. */
+  private laying: Promise<unknown> = Promise.resolve();
+  /** Edificios quitados, y la huella vacía que ocupa su sitio en el plano. */
+  private fallen = new Map<string, number[][]>();
   /** Edificios que ya no son como los del mapa: han cambiado de planta o de sitio, o se han quedado con una medianera al aire. */
   private shapes = new Map<string, Building>();
   private current(b: Building) { return this.shapes.size ? this.shapes.get(buildingKey(b)) ?? b : b; }
+  /** ¿Se ha quitado este edificio? */
+  razed(b: Building) { return !!this.scene.dresses.get(buildingKey(b))?.gone; }
+  /** Edificios quitados que ocupaban un punto. */
+  ruins(x: number, z: number) { return [...this.scene.dresses.values()].flatMap((f) => { const b = f.gone && this.original(f.key); return b && ringsOf(b).filter((r) => within(r, x, z)).length % 2 ? [b] : []; }); }
   private original(key: string) { const k = this.homes.get(key); return k === undefined ? undefined : this.blocks.get(k)!.list.find((b) => buildingKey(b) === key); }
   /** Un edificio, como sea ahora. */
   building(key: string) { const b = this.original(key); return b && this.current(b); }
@@ -202,23 +221,31 @@ export class World {
       const key = buildingKey(o), was = this.current(o);
       if (was === now) return;
       if (now === o) shapes.delete(key); else shapes.set(key, now);
-      footprints.swap(was, now); stale.add(this.homes.get(key)!);
-      if (was.r !== now.r) this.onReshape(was.r, now.r);
+      if (!this.fallen.has(key)) { footprints.swap(was, now); if (was.r !== now.r) this.onReshape(was.r, now.r); }
+      stale.add(this.homes.get(key)!);
     };
+    const tall = new Set<Building>();
     for (const key of keys) {
       const o = this.original(key), f = this.scene.dresses.get(key);
       if (!o) continue;
-      const boxes = [this.current(o), o];
-      set(o, f?.plan || f?.move ? this.mould(o, f) : o);
-      for (const b of [...boxes, this.current(o)]) { const q = boxOf(ringsOf(b)[0], 1); for (const n of plots.around(q)) near.add(n); }
+      const was = this.current(o), { gone, ...rest } = formOf(f ?? {});
+      set(o, f && Object.keys(rest).length ? this.mould(o, f) : o);
+      const now = this.current(o);
+      if (gone && !this.fallen.has(key)) { this.fallen.set(key, []); footprints.swap(now); this.onReshape(now.r, this.fallen.get(key)!); }
+      else if (!gone && this.fallen.has(key)) { footprints.add(now); this.onReshape(this.fallen.get(key)!, now.r); this.fallen.delete(key); }
+      stale.add(this.homes.get(key)!);
+      for (const b of [was, o, now]) { const q = boxOf(ringsOf(b)[0], 1); for (const n of plots.around(q)) { near.add(n); if (was.t !== now.t) tall.add(n); } }
       near.add(o);
     }
     for (const o of near) {
       if (!o.p?.includes(1)) continue;
       const now = this.current(o), walls = wallsOf(ringsOf(now)), old = wallsOf(ringsOf(o)), f = this.scene.dresses.get(buildingKey(o)), origin = f?.plan ? heirs(wallsOf(f.plan), old) : old.map((_, i) => i);
       const p = walls.map((w, i) => { const v = origin[i] < 0 ? 0 : o.p![origin[i]]; return v === 1 && footprints.joined(w, now) < plots.joined(old[origin[i]], o) ? 3 : v; });
-      if (p.join() === now.p?.join()) continue;
-      set(o, !f?.plan && !f?.move && p.join() === o.p.join() ? o : { ...now, p, key: buildingKey(o), from: o });
+      // si cambia el alto de una de las dos casas, la pared que comparten se ve por encima de la más baja
+      const bare = tall.has(o) ? plots.around(boxOf(ringsOf(o)[0], 1)).some((n) => this.current(n).t !== n.t) : !!now.bare;
+      if (p.join() === now.p?.join() && bare === !!now.bare) continue;
+      const { bare: _, ...rest } = now;
+      set(o, !bare && !Object.keys(formOf(f ?? {})).length && p.join() === o.p.join() ? o : { ...rest, ...(bare ? { bare: 1 } : {}), p, key: buildingKey(o), from: o });
     }
     if (stale.size) this.signs.place(this.info.signs.map((s) => this.hang(s)));
     return stale;
@@ -226,6 +253,7 @@ export class World {
   /** Dónde queda un rótulo si su edificio ha cambiado: sobre la pared que mire a su mismo lado, o en ninguna parte. */
   private hang(s: Sign): Sign | null {
     const nx = Math.sin(s.a), nz = Math.cos(s.a), x = s.x / 10, z = s.z / 10, o = this.plots.at(x - nx * 0.6, z - nz * 0.6)[0], now = o && this.current(o);
+    if (o && this.razed(o)) return null;
     if (!o || o === now || o.r === now.r) return s;
     const [dx, dz] = this.scene.dresses.get(buildingKey(o))?.move ?? [0, 0];
     /** Lo que hay desde un punto, siguiendo la normal del rótulo, hasta la pared más cercana que mira igual. */
@@ -245,6 +273,26 @@ export class World {
       for (let i = o.userData.plain as number; i < index.count; i++) { const v = index.getX(i); if (layer.getX(v) !== (Surface.Paint as number)) continue; const px = x + p.getX(v) / 100, pz = z + p.getZ(v) / 100; if (px >= b.x0 && px <= b.x1 && pz >= b.z0 && pz <= b.z1 && test(px, pz)) return true; }
     }
     return false;
+  }
+  /** Rayas pintadas de más de dos metros cerca de un punto: centro, rumbo y largo. */
+  lines(px: number, pz: number, r: number): { x: number; z: number; a: number; l: number }[] {
+    const found: { a: number; c: number; t0: number; t1: number }[] = [], near: Box = { x0: px - r, z0: pz - r, x1: px + r, z1: pz + r };
+    for (const o of this.grounds.children as THREE.Mesh[]) {
+      const { x, z } = o.position, size = this.info.sector, { position: p, layer } = o.geometry.attributes, index = o.geometry.index!;
+      if (!meet(near, { x0: x, z0: z, x1: x + size, z1: z + size })) continue;
+      for (let i = o.userData.plain as number; i < index.count; i += 3) {
+        const v = index.getX(i), ax = x + p.getX(v) / 100, az = z + p.getZ(v) / 100;
+        if (layer.getX(v) !== (Surface.Paint as number) || Math.abs(ax - px) > r + 6 || Math.abs(az - pz) > r + 6) continue;
+        const q = [0, 1, 2].map((k): Pt => { const n = index.getX(i + k); return [x + p.getX(n) / 100 - px, z + p.getZ(n) / 100 - pz]; });
+        const [l, k] = q.map((s, n) => { const e = q[(n + 1) % 3]; return [Math.hypot(e[0] - s[0], e[1] - s[1]), n]; }).sort((m, n) => n[0] - m[0])[0], s = q[k], e = q[(k + 1) % 3];
+        if (l < 0.5) continue;
+        // el rumbo, sin sentido: de 0 a π
+        const a = (Math.atan2(e[0] - s[0], e[1] - s[1]) + Math.PI * 2) % Math.PI, sn = Math.sin(a), cs = Math.cos(a), t = q.map((o) => o[0] * sn + o[1] * cs), c = q.reduce((m, o) => m + (o[0] * cs - o[1] * sn) / 3, 0), t0 = Math.min(...t), t1 = Math.max(...t);
+        const one = found.find((o) => Math.min(Math.abs(o.a - a), Math.PI - Math.abs(o.a - a)) < 0.06 && Math.abs(o.c - c) < 0.2 && t0 < o.t1 + 0.1 && t1 > o.t0 - 0.1);
+        if (one) { one.t0 = Math.min(one.t0, t0); one.t1 = Math.max(one.t1, t1); one.c = (one.c + c) / 2; } else found.push({ a, c, t0, t1 });
+      }
+    }
+    return found.filter((o) => o.t1 - o.t0 > 2 && o.t1 - o.t0 < 7).map(({ a, c, t0, t1 }) => ({ x: px + Math.cos(a) * c + (Math.sin(a) * (t0 + t1)) / 2, z: pz - Math.sin(a) * c + (Math.cos(a) * (t0 + t1)) / 2, a, l: t1 - t0 }));
   }
   /** Cambios que ya no encuentran su sitio en el mapa. */
   get lost() { return this.scene.lost + (this.loading ? 0 : [...this.scene.dresses.keys()].filter((k) => !this.homes.has(k)).length); }
@@ -270,8 +318,8 @@ export class World {
     this.active++;
     await Promise.all(Array.from({ length: parallel }, worker));
     // hasta aquí no se sabía en qué fachadas acaban las aceras de las calles cambiadas
-    if (this.edits.add.some((f) => f.t === "calle")) { this.composer.forget(); await this.edit(this.edits); }
-    const formed = this.reform([...this.scene.dresses].filter(([, f]) => f.plan || f.move).map(([k]) => k));
+    if (this.edits.add.some((f) => f.t === "calle" || (f.t === "edificio" && f.gone))) { this.composer.forget(); await this.edit(this.edits); }
+    const formed = this.reform([...this.scene.dresses].filter(([, f]) => Object.keys(formOf(f)).length).map(([k]) => k));
     for (const k of formed) this.build(k, true);
     this.active--;
   }

@@ -12,7 +12,13 @@ export const TREES: [string, number][] = [
 ];
 export const MARKS: [Mark, string][] = [["continua", "Línea continua"], ["discontinua", "Línea discontinua"], ["amarilla", "Línea amarilla"], ["cebra", "Paso de peatones"]];
 export const BAY_NAMES: [Bay, string][] = [["no", "Sin aparcar"], ["linea", "En línea"], ["bateria", "En batería"], ["angulo", "En ángulo"]];
-export const FILL: Ground[] = ["acera", "asfalto", "hormigon", "plaza", "patio", "cesped", "tierra", "descampado", "carrilbici", "pista", "agua"];
+/** Tonos que se ofrecen para cada suelo; siempre se puede elegir otro. */
+export const TONES: Partial<Record<Ground, string[]>> = {
+  acera: ["#c9bfae", "#b8b3a8", "#d8cdb8", "#c4a58c", "#b98d76", "#9b978d"], asfalto: ["#4b4c4f", "#606164", "#7b7b7a", "#9a968d", "#7a5a50", "#8a4b3c"], hormigon: ["#c7c3b9", "#aaa69c", "#8f8c85", "#c2b196"], plaza: ["#cdb79a", "#b9b2a4", "#c79a7c", "#a8674c", "#8f8b84"], patio: ["#d3c8b2", "#c9b79a", "#c58a68", "#a9543c", "#b3b0a8"],
+  cesped: ["#7c9c4a", "#5f8a3c", "#4b7336", "#8fae5a", "#9aa552", "#6d8258"], hierba: ["#6f8f3f", "#557a35", "#86994a", "#4f6b3a", "#9a9b56"], hierbaseca: ["#c9b46c", "#d6c58a", "#b59a58", "#a68d5e", "#bfae86"],
+  tierra: ["#cbb48c", "#d9bf86", "#c98f5a", "#a9714a", "#8b6a4c", "#b7afa0"], descampado: ["#bfb07a", "#cdbb93", "#b89a6c", "#a37d55", "#9a8f7d", "#8b8a5c", "#7a6147"], carrilbici: ["#a5533b", "#8c3f30", "#b9694a", "#4f7d4a", "#3f6f94"], agua: ["#5db4cb", "#3f9fc0", "#2f7f8f", "#4f8a78", "#5f7d5a", "#6f7350", "#33545f"],
+};
+export const FILL: Ground[] = ["acera", "asfalto", "hormigon", "plaza", "patio", "cesped", "hierba", "hierbaseca", "tierra", "descampado", "carrilbici", "pista", "agua"];
 /** Colores de pista, multiplicados por su textura. */
 export const COURTS: [string, string][] = [["#5d744a", "Verde"], ["#9a5138", "Tierra batida"], ["#3f6f94", "Azul"], ["#8a7f72", "Gris"]];
 /** Señales: miran al tráfico, no a la calzada. */
@@ -23,7 +29,7 @@ export type Tool = "elegir" | "calle" | "suelo" | "muro" | "hueco" | "aparcar" |
 export const TOOLS: [Tool, string, string, string][] = [
   ["elegir", "Seleccionar", "Haz clic en un elemento. Arrastra el fondo para moverte", "1"],
   ["borrar", "Borrar", "Clic para quitar lo que señalas. Arrastra para pasar la goma", "G"],
-  ["calle", "Calles", "Haz clic en una calle para moverla o cambiar su anchura, aceras y aparcamiento", "2"],
+  ["calle", "Calles", "Haz clic en una calle para moverla, acortarla, partirla o cambiar sus medidas", "2"],
   ["pincel", "Pincel", "Arrastra para pintar el suelo", "B"],
   ["suelo", "Suelo", "Marca el contorno punto a punto. Doble clic o Intro para cerrar", "3"],
   ["muro", "Muros", "Marca la línea punto a punto. Doble clic o Intro para terminar", "4"],
@@ -32,7 +38,7 @@ export const TOOLS: [Tool, string, string, string][] = [
   ["arbol", "Árboles", "Clic para plantar uno. Arrastra para una hilera", "7"],
   ["objeto", "Mobiliario", "Clic para colocar uno. Arrastra para una fila. R gira", "8"],
   ["marca", "Marcas viales", "Marca la línea punto a punto. Doble clic o Intro para terminar", "9"],
-  ["edificio", "Edificios", "Haz clic en un edificio para cambiar su fachada, moverlo o darle otra forma", "T"],
+  ["edificio", "Edificios", "Haz clic en un edificio para cambiar su fachada, su alto o su forma, o para quitarlo", "T"],
   ["zona", "Limpiar zona", "Marca el contorno de la zona. Doble clic o Intro para aplicar", "0"],
 ];
 
@@ -56,6 +62,7 @@ const ICONS: Record<string, string> = {
   edificio: "M4 2h11v5h6v15h-8v-4H9v4H4zM6.500 5v2.200h2.300V5zM10.700 5v2.200H13V5zM6.500 9.500v2.200h2.300V9.500zM10.700 9.500v2.200H13V9.500zM6.500 14v2.200h2.300V14zM10.700 14v2.200H13V14zM16 10v2.200h2.300V10zM16 14.500v2.200h2.300v-2.200z",
   libre: "M3 17c2-7 5-11 8-11 3.500 0 1.500 7 4 7 1.500 0 2.500-2 4-6l2.500 1c-2 6-4 8-6.500 8-5 0-2.500-7-4-7-1.500 0-3.500 4-5.500 9z", linea: "M4.200 21.500L2.500 19.800 19.800 2.500l1.700 1.700z", relleno: "M3 5h18v14H3z", borde: "M3 5h18v14H3zm3 3v8h12V8z",
   redonda: "M12 4a8 8 0 100 16 8 8 0 000-16z", cuadrada: "M5 5h14v14H5z", recortar: "M4 3h16v8h-2.500V5.500h-11v13H11V21H4zM21 13.500l1.500 1.900-9 7.100-1.500-1.900z",
+  partir: "M10.500 2h3v20h-3zM8 7v3.500H4.500V7H1v10h3.500v-3.500H8V17l0-10zM16 7v10-3.500h3.500V17H23V7h-3.500v3.500H16z", unir: "M2 9.500h7.500a3 3 0 015 0H22v5h-7.500a3 3 0 01-5 0H2z", subir: "M12 3l7 8h-4.500v10h-5V11H5z", bajar: "M12 21l-7-8h4.500V3h5v10H19z",
   copiar: "M8 2h12a2 2 0 012 2v12h-3V5H8zM4 7h10a2 2 0 012 2v11a2 2 0 01-2 2H4a2 2 0 01-2-2V9a2 2 0 012-2z",
   goma: "M14 2l8 8-9.500 9.500H22V22H8.500L2 15.500zM12.200 7.300l-6.500 6.500 4.700 4.700h.6l6-6z",
   borrar: "M9 2h6l1 2h5v2.500H3V4h5zM4.500 8h15L18 22H6z", girar: "M12 4a8 8 0 107.700 10.200l-2.500-.8A5.400 5.400 0 1112 6.600V10l6-4.700L12 1z", voltear: "M11 2h2v20h-2zM9 6v12H2zM15 6l7 12h-7z",

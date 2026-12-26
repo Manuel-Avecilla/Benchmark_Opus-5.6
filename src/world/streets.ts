@@ -10,6 +10,8 @@ export class StreetMap {
   edges: Street[] = [];
   out: number[][] = [];
   private grid = new Map<string, Set<number>>();
+  /** Cruces y puntas: dónde están y cuántas calles llegan. */
+  readonly joints = new Map<number, { x: number; z: number; n: number }>();
   readonly poly: [number, number][];
   readonly places: { name: string; color: string; poly: [number, number][] }[];
 
@@ -21,7 +23,7 @@ export class StreetMap {
 
   /** Cambia el grafo entero. */
   load(nodes: [number, number][], edges: Edge[]) {
-    this.grid.clear();
+    this.grid.clear(); this.joints.clear();
     this.out = nodes.map(() => []);
     this.edges = edges.map((e, id) => {
       const p = e.p.map((v) => v / 10), cum = [0];
@@ -30,6 +32,7 @@ export class StreetMap {
     });
     for (const e of this.edges) {
       if (e.len < 0.5 || e.gone) continue;
+      for (const [n, x, z] of [[e.a, e.p[0], e.p[1]], [e.b, ...e.p.slice(-2)]]) { const o = this.joints.get(n); if (o) o.n++; else this.joints.set(n, { x, z, n: 1 }); }
       this.out[e.a].push(e.id);
       if (!e.o) this.out[e.b].push(e.id);
       for (let s = 0; s <= e.len; s += 15) {
