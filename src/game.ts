@@ -58,6 +58,8 @@ export class Game {
   readonly cashpoints: Cashpoints;
   car: Vehicle | null = null;
   running = false;
+  /** El modo desarrollador, cuando está abierto: lleva él la cámara. */
+  editor: { update(dt: number): void } | null = null;
   /** Menú con vuelo sobre el barrio. */
   private tour = 0; private unseen = 0;
   private yaw = 0; private pitch = 0.28; private idle = 9; private dist = 5;
@@ -70,15 +72,15 @@ export class Game {
   private acc = 0; private scale = 1; private frame = 16; private foot = 0;
   private readonly hudView = new Hud();
   private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(62, 1, 0.25, VIEW * 1.5);
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(62, 1, 0.25, VIEW * 1.5);
   readonly light = new Daylight(VIEW);
   private lights = new NightLights();
   private humans = new Humans();
   private vehicles = new VehicleRenderer();
   private smoke = new Smoke();
   readonly sound = new Sound();
-  private focus = new THREE.Vector3();
+  readonly focus = new THREE.Vector3();
   readonly combat: Combat;
   private readonly effects: Effects;
   private readonly wheel = new Wheel();
@@ -139,8 +141,12 @@ export class Game {
     this.resize();
   }
 
+  /** El mapa ha cambiado bajo sus pies: tráfico, policía, ruta y plano parten de cero. */
+  private remap() { this.map.stale = true; this.car = null; this.traffic.reset(); this.traffic.furnish(); this.police.learn(); this.gps.clear(); }
+
   /** Quién se entera de qué. */
   private wire() {
+    this.world.onEdit = () => this.remap();
     const { traffic, combat, foes, police, sound, player, loot, locks } = this;
     this.meal.onBite = (drink) => sound.bite(drink);
     locks.onOpen = (v) => this.board(v); locks.onCrime = (what) => police.crime(what);
@@ -174,11 +180,12 @@ export class Game {
 
   /** Pone al jugador en la calle. Partida nueva: sin armas y sin dinero. */
   begin(s: Start, fresh = false) {
+    this.map.refresh();
     if (fresh) { this.combat.disarm(); this.loot.money = 0; this.locks.pick = false; }
     let p = { x: s.x, z: s.z, a: s.a ?? 0 };
     if (s.a === undefined) {
-      const n = this.world.streets.nearest(s.x, s.z, 600, (e) => !/motorway|trunk|primary/.test(e.c))!;
-      p = this.world.streets.at(n.e, n.s, (n.side >= 0 ? 1 : -1) * (n.e.w / 2 + 1.1));
+      const n = this.world.streets.nearest(s.x, s.z, 600, (e) => !/motorway|trunk|primary/.test(e.c));
+      if (n) p = this.world.streets.at(n.e, n.s, (n.side >= 0 ? 1 : -1) * (n.e.w / 2 + 1.1));
     }
     this.car = null; this.indoors = null; this.meal.stop(); this.courier.reset(); this.heist.reset(fresh); this.cashpoints.reset(fresh);
     this.traffic.reset(); this.combat.reset(); this.foes.reset(); this.police.reset(); this.birds.reset(); this.blend.begin(); this.wheel.hide(); this.shop.hide(); this.loot.reset(); this.locks.reset();
@@ -189,6 +196,8 @@ export class Game {
     this.resume();
   }
 
+  /** Vacía la calle y deja el juego parado. */
+  halt() { this.running = false; this.car = this.indoors = null; this.gps.clear(); this.traffic.reset(); this.foes.reset(); this.police.reset(); this.birds.reset(); this.loot.reset(); this.sound.silence(); void this.sound.ambient(false); }
   pause() { this.running = false; this.wheel.hide(); this.shop.hide(); this.sound.silence(); void this.sound.ambient(true); }
   resume() { this.running = true; void this.sound.ambient(false); }
   get where() { return this.car ?? this.player; }
@@ -221,7 +230,8 @@ export class Game {
       this.follow(dt);
       this.noises(dt);
       this.hud(dt);
-    } else if (this.tour >= 0) {
+    } else if (this.editor) this.editor.update(dt);
+    else if (this.tour >= 0) {
       this.tour += dt * 0.03;
       this.camera.position.set(-150 + Math.sin(this.tour) * 420, 190, 0 + Math.cos(this.tour) * 420);
       this.camera.lookAt(-150, 30, 0);

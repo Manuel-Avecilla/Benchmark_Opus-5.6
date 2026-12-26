@@ -4,7 +4,7 @@ import type { Terrain } from "../world/data";
 import { distantFleet } from "./fleet";
 import { inLot, paintOf, SPECS } from "./specs";
 
-const FAR = 170, MAX = 1000, CELL = 30;
+const MAX = 1400, CELL = 30;
 
 export interface Slot { id: number; x: number; z: number; a: number; kind: string; paint: number }
 
@@ -21,10 +21,15 @@ export class Parked {
   private matrix = new Map<number, THREE.Matrix4>();
   private at = new THREE.Vector2(Infinity, 0);
 
-  constructor(data: Int16Array, private terrain: Terrain) {
-    for (let i = 0; i < data.length / 4; i++) {
-      const [x, z, a, seed] = data.subarray(i * 4, i * 4 + 4), r = random(seed + 1);
-      const slot: Slot = { id: i, x: x / 10, z: z / 10, a: a / 1000, kind: inLot(seed + 1), paint: Math.floor(r() * 1e4) };
+  /** Radio en el que se dibujan. */
+  far = 170;
+
+  constructor(private terrain: Terrain) {}
+
+  load(cars: { x: number; z: number; a: number; seed: number }[]) {
+    this.slots = []; this.grid.clear(); this.matrix.clear(); this.taken.clear(); this.at.x = Infinity;
+    for (const [i, { x, z, a, seed }] of cars.entries()) {
+      const slot: Slot = { id: i, x, z, a, kind: inLot(seed + 1), paint: Math.floor(random(seed + 1)() * 1e4) };
       const key = `${Math.floor(slot.x / CELL)},${Math.floor(slot.z / CELL)}`, cell = this.grid.get(key);
       this.slots.push(slot);
       if (cell) cell.push(slot); else this.grid.set(key, [slot]);
@@ -61,7 +66,7 @@ export class Parked {
     if (Math.hypot(eye.x - this.at.x, eye.z - this.at.y) < 10) return;
     this.at.set(eye.x, eye.z);
     this.fleet.begin();
-    for (const s of this.near(eye.x, eye.z, FAR)) if (!this.taken.has(s.id)) this.fleet.put(s.kind, this.pose(s), paintOf(s.kind, s.paint));
+    for (const s of this.near(eye.x, eye.z, this.far)) if (!this.taken.has(s.id)) this.fleet.put(s.kind, this.pose(s), paintOf(s.kind, s.paint));
     this.fleet.end();
   }
 }

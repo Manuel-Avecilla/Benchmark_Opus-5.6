@@ -170,3 +170,9 @@
 | D-166 | Las calles que salen del mapa acaban en una valla unos 6 m antes de la barrera, y el tráfico no entra en ellas. La A-376 sigue abierta, con su tráfico | Así se ve por qué no se puede seguir | Tomada |
 | D-167 | Del Hielotrón se representa lo que hay hoy: la solera | Época actual (D-010) y no inventar | Tomada; pendiente de que el usuario la confirme |
 | D-168 | El mapa de pausa se apaga poco a poco fuera del límite y no rotula calles de fuera | El corte era muy brusco | Tomada |
+| D-169 | El editor aplica una capa de cambios en el navegador, al cargar y en vivo, sobre el mapa generado | Se ve al momento lo que se va a jugar, y volver a generar el mapa no borra lo hecho a mano | Tomada |
+| D-170 | Los cambios van en `public/edits.json`; el borrador de cada navegador manda sobre él hasta que se guarda o se descarta | Sin servidor no se puede escribir en el proyecto desde la web | Tomada |
+| D-171 | Las calles se editan por su sección (calzada, aparcamiento y acera de cada lado), y tráfico, coches, farolas y árboles se recolocan solos | Retocar a mano cada bordillo de una calle sería inviable | Tomada |
+| D-172 | Foto aérea PNOA del IGN como fondo para calcar, pedida solo al encenderla | Datos abiertos (CC BY 4.0) que se pueden calcar; las capturas de Google no | Tomada |
+| D-173 | Los edificios quedan fuera del editor | No se han pedido; sus huellas y alturas vienen medidas de las fuentes | Pendiente de que el usuario lo pida |
+| D-174 | El brazo de las farolas mira a la calzada; antes iba paralelo a la calle | Error visto al hacer el editor | Tomada |

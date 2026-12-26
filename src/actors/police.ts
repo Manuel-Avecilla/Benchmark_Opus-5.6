@@ -39,7 +39,7 @@ export class Police {
   /** Último sitio donde se le vio, y punto por el que se le busca. */
   private known = { x: 0, z: 0 }; private hunt = { x: 0, z: 0 };
   /** Metros por la calle desde cada cruce hasta el punto buscado. */
-  private far: Float64Array; private links: Street[][]; private goal: { e: Street; s: number } | null = null; private from = { x: 1e9, z: 0 };
+  private far = new Float64Array(0); private links: Street[][] = []; private goal: { e: Street; s: number } | null = null; private from = { x: 1e9, z: 0 };
   /** Ruta de cada patrulla. */
   private routes = new WeakMap<Driver, { list: Step[]; to: Police["goal"] }>();
   /** Ya ha llegado algún agente a verlo: hasta entonces, los vecinos van diciendo por dónde anda. */
@@ -49,15 +49,20 @@ export class Police {
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(0, 0, 0, "YXZ"); private p = new THREE.Vector3(); private s = new THREE.Vector3(1, 1, 1);
 
   constructor(private world: World, private traffic: Traffic, private combat: Combat, private foes: Foes) {
-    const { streets } = world;
-    this.far = new Float64Array(streets.out.length); this.links = streets.out.map(() => []);
-    for (const e of streets.edges) if (ROAD.test(e.c) && e.len > 0.5) { this.links[e.a].push(e); this.links[e.b].push(e); }
+    this.learn();
     this.lamps = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.24, 1), new THREE.MeshBasicMaterial({ color: 0x4f8dff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }), LAMPS);
     this.spill = new THREE.InstancedMesh(glowQuad([[-5, 0.07, 5], [5, 0.07, 5], [5, 0.07, -5], [-5, 0.07, -5]], 0x2a5dff, 0.8), glowMaterial(), LAMPS);
     for (const m of [this.lamps, this.spill]) { m.count = 0; m.visible = m.frustumCulled = false; this.group.add(m); }
     foes.onBoard = (p, car) => this.board(p, car);
     foes.tipped = () => this.hidden < 3;
     foes.route = (x, z) => this.path(x, z);
+  }
+
+  /** Se aprende las calles. Hay que repetirlo si cambian. */
+  learn() {
+    const { streets } = this.world;
+    this.far = new Float64Array(streets.out.length); this.links = streets.out.map(() => []);
+    for (const e of streets.edges) if (ROAD.test(e.c) && e.len > 0.5 && !e.gone) { this.links[e.a].push(e); this.links[e.b].push(e); }
   }
 
   get stars() { let n = 0; while (n < 5 && this.heat >= STARS[n]) n++; return n; }

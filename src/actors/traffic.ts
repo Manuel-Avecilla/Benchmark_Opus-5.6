@@ -27,7 +27,7 @@ export class Traffic {
   /** Coches de relleno, y los que ahora mismo son vehículos por estar cerca. */
   readonly parked: Parked;
   readonly dogs = new Dogs();
-  private benches: { x: number; z: number; a: number }[];
+  private benches: { x: number; z: number; a: number }[] = [];
   private woken = new Map<number, Vehicle>();
   private rnd = random(Date.now());
   private timer = 0;
@@ -45,7 +45,9 @@ export class Traffic {
   /** Quien ve al jugador cerca lo mira. */
   watch: { x: number; z: number } | null = null;
 
-  constructor(private world: World) { this.parked = new Parked(world.info.cars, world.terrain); this.benches = world.info.extras.filter((p) => p[0] === "banco").map((p) => ({ x: p[1] / 10, z: p[2] / 10, a: p[3] })); }
+  constructor(private world: World) { this.parked = new Parked(world.terrain); this.furnish(); }
+  /** Toma del mapa los coches aparcados y los bancos. */
+  furnish() { const { cars, things } = this.world.scene; this.parked.load(cars); this.benches = things.filter((t) => t.k === "banco"); }
 
   reset() { this.cars.length = this.drivers.length = this.people.length = 0; this.parkedEdges.clear(); for (const id of this.woken.keys()) this.parked.free(id); this.woken.clear(); this.timer = 0; this.truck = 25; }
 
@@ -122,7 +124,7 @@ export class Traffic {
 
   private lane(d: Driver) {
     // con coches aparcados a la derecha, el carril se desplaza hacia el centro
-    const parking = !NO_PARKING.test(d.e.c) && d.e.w >= 5.6 ? 0.95 : 0;
+    const parking = !NO_PARKING.test(d.e.c) && d.e.w >= 5.6 && !d.e.k ? 0.95 : 0;
     if (d.e.o) return d.e.l > 1 ? d.e.w / 4 : -parking;
     return d.dir > 0 ? Math.max(0.4, d.e.w / 4 - parking) : d.e.w / 4;
   }
@@ -234,7 +236,7 @@ export class Traffic {
     };
     // alguna bicicleta o patinete en la acera
     if (rnd() < 0.45) { const p = streets.at(e, e.len * (0.25 + rnd() * 0.5), e.w / 2 + 1.05); put(rnd() < 0.72 ? "bicicleta" : "patinete", Math.floor(rnd() * 1e6), p.x, p.z, p.a + 0.12, 1.6, 0.4); }
-    if (NO_PARKING.test(e.c) || e.c === "service" || e.w < 5.6) return;
+    if (NO_PARKING.test(e.c) || e.c === "service" || e.w < 5.6 || e.k) return;
     for (let s = 9; s < e.len - 9; s += 5.6) {
       if (rnd() > 0.42) continue;
       const seed = Math.floor(rnd() * 1e6), kind = atKerb(seed), p = streets.at(e, s, e.w / 2 - 1);

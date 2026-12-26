@@ -23,11 +23,16 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 
 **Correcciones manuales:** en ficheros aparte por identificador de edificio, para que regenerar no las borre.
 
+**Cambios hechos con el editor:** `public/edits.json` se aplica en el navegador sobre el mapa generado. `Composer` devuelve la lista de elementos resultante y las operaciones de suelo; `World.edit` rehace solo las zonas en las que algo es distinto. Uso en [15_editor_del_mapa](15_editor_del_mapa.md).
+
 **Módulos del juego (`src/`):**
 | Carpeta | Contenido |
 |---|---|
 | `core/` | Entrada, matemáticas y sonido sintetizado |
 | `world/` | Datos y terreno, suelo, edificios, texturas, colisiones, grafo de calles, mobiliario |
+| `map/` | Cambios a mano: formato y validación (`edits.ts`), secciones de calle (`section.ts`), filas de aparcamiento (`bays.ts`), recorte del suelo (`repave.ts`) y mezcla con el mapa (`compose.ts`) |
+| `editor/` | El editor, que solo se descarga al abrirlo: cámara, foto aérea, selección, historia, dibujo de líneas y paneles |
+| `world/layer.ts` | Elementos repartidos por zonas que se rehacen por separado |
 | `actors/` | Jugador, personas, vehículos y sus modelos, tráfico |
 | `ui/` | Estilos, marcadores en pantalla (`hud.ts`), radar y mapa |
 | `actors/specs.ts` | Ficha de cada vehículo y qué aparece en cada sitio |

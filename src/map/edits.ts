@@ -1,0 +1,88 @@
+import { Surface } from "../world/data";
+import type { Pt } from "./shapes";
+
+/** Cambios hechos a mano sobre el mapa generado: lo que se quita, por su clave, y lo que se añade. Es lo que guarda y exporta el modo desarrollador. */
+export interface Edits { v: 1; drop: string[]; add: Feature[] }
+export const EMPTY: Edits = { v: 1, drop: [], add: [] };
+
+/** Aparcamiento junto a la acera: ninguno, en línea, en batería o en ángulo. */
+export type Bay = "no" | "linea" | "bateria" | "angulo";
+/** Un lado de la calle. Lo que falta se queda como está en el mapa. */
+export interface Side { bay?: Bay; walk?: number }
+export type Ground = "acera" | "asfalto" | "hormigon" | "cesped" | "tierra" | "descampado" | "plaza" | "patio" | "carrilbici" | "pista" | "agua";
+export type Mark = "continua" | "discontinua" | "amarilla" | "cebra";
+
+interface Base { id: string }
+export interface Fence extends Base { t: "muro"; /** Tipo, en el orden de fences.ts. */ k: number; p: Pt[] }
+export interface Tree extends Base { t: "arbol"; /** Especie, en el orden de props.ts. */ k: number; x: number; z: number; /** Radio de copa. */ r: number }
+export interface Item extends Base { t: "objeto"; k: string; x: number; z: number; a: number }
+export interface Zone extends Base { t: "suelo"; k: Ground; p: Pt[]; /** Color de una pista. */ c?: string }
+/** Cambios en una calle del mapa. */
+export interface Road extends Base { t: "calle"; key: string; w?: number; l?: Side; r?: Side; /** Sentido: 0 doble, 1 y −1 único. */ one?: 0 | 1 | -1; /** Calle quitada, y el suelo que queda en su lugar. */ gone?: Ground }
+/** Calle nueva. */
+export interface Street extends Base { t: "via"; p: Pt[]; w: number; l: Side; r: Side; one: 0 | 1 | -1; n: string }
+/** Fila de coches: la línea es el bordillo y las plazas salen hacia `side` (1, a la derecha de la marcha). */
+export interface Row extends Base { t: "fila"; p: Pt[]; k: Exclude<Bay, "no">; side: 1 | -1; /** Parte de las plazas que está ocupada. */ full: number }
+export interface Lot extends Base { t: "recinto"; p: Pt[]; full: number }
+export interface Stroke extends Base { t: "marca"; k: Mark; p: Pt[] }
+/** Zona en la que se borran las marcas viales. */
+export interface Wipe extends Base { t: "borrado"; p: Pt[] }
+export type Feature = Fence | Tree | Item | Zone | Road | Street | Row | Lot | Stroke | Wipe;
+
+/** Cómo se pone cada suelo: clase, clase del mapa de un metro si es otra, color base y modelo de pavimento (−1, el de la calle más próxima). */
+export const GROUNDS: Record<Ground, { name: string; cls: Surface; floor?: Surface; color: [number, number, number]; variant: number; swatch: string }> = {
+  acera: { name: "Acera", cls: Surface.Sidewalk, color: [153, 146, 136], variant: -1, swatch: "#d6cbb5" },
+  asfalto: { name: "Asfalto", cls: Surface.Asphalt, color: [155, 138, 120], variant: -1, swatch: "#6f7176" },
+  hormigon: { name: "Hormigón", cls: Surface.Asphalt, color: [155, 138, 120], variant: 4, swatch: "#b5b1a8" },
+  plaza: { name: "Plaza", cls: Surface.Plaza, color: [153, 146, 136], variant: -1, swatch: "#dcc7a4" },
+  patio: { name: "Patio", cls: Surface.Yard, color: [153, 145, 136], variant: 1, swatch: "#d3c8b2" },
+  cesped: { name: "Césped", cls: Surface.Grass, color: [88, 114, 68], variant: 0, swatch: "#7f9f52" },
+  tierra: { name: "Albero", cls: Surface.Track, color: [153, 136, 119], variant: 0, swatch: "#cbb48c" },
+  descampado: { name: "Descampado", cls: Surface.Base, floor: Surface.Wild, color: [154, 136, 119], variant: 0, swatch: "#bfb07a" },
+  carrilbici: { name: "Carril bici", cls: Surface.Cycle, color: [155, 138, 122], variant: 0, swatch: "#5f8f63" },
+  pista: { name: "Pista", cls: Surface.Pitch, color: [93, 116, 74], variant: 0, swatch: "#b06a4c" },
+  agua: { name: "Agua", cls: Surface.Water, color: [255, 255, 255], variant: 0, swatch: "#5db4cb" },
+};
+
+let last = 0;
+/** Identificador nuevo, distinto de los que ya hay. */
+export const newId = () => `${Date.now().toString(36)}${(last = (last + 1) % 1296).toString(36).padStart(2, "0")}`;
+
+const FILE = "edits.json", DRAFT = "quinto-mapa";
+interface Draft { /** Huella del fichero del proyecto del que partió. */ from: string; edits: Edits }
+const print = (e: Edits) => JSON.stringify([e.drop, e.add]);
+
+const isPoints = (p: unknown, least: number): p is Pt[] => Array.isArray(p) && p.length >= least && p.every((q) => Array.isArray(q) && q.length === 2 && q.every((v) => Number.isFinite(v)));
+const POINTS: Partial<Record<Feature["t"], number>> = { muro: 2, suelo: 3, via: 2, fila: 2, recinto: 3, marca: 2, borrado: 3 };
+/** Comprueba un fichero antes de fiarse de él. Lo que no se entiende se descarta. */
+export function parse(data: unknown): Edits {
+  const d = data as Partial<Edits> | null;
+  if (!d || d.v !== 1 || !Array.isArray(d.drop) || !Array.isArray(d.add)) throw new Error("No es un fichero de cambios del mapa");
+  const num = (...v: unknown[]) => v.every((n) => Number.isFinite(n));
+  const good = (f: Feature) => {
+    if (!f || typeof f.id !== "string") return false;
+    const least = POINTS[f.t];
+    if (least) return isPoints((f as Fence).p, least) && (f.t !== "suelo" || f.k in GROUNDS) && (f.t !== "via" || (num(f.w) && !!f.l && !!f.r));
+    if (f.t === "arbol") return num(f.x, f.z, f.r, f.k);
+    if (f.t === "objeto") return num(f.x, f.z, f.a) && typeof f.k === "string";
+    return f.t === "calle" && typeof f.key === "string";
+  };
+  return { v: 1, drop: d.drop.filter((k) => typeof k === "string"), add: d.add.filter(good) };
+}
+
+/** Los cambios del proyecto y, si lo hay, el borrador de este navegador, que manda sobre ellos. */
+export async function loadEdits(): Promise<{ edits: Edits; project: Edits; stale: boolean }> {
+  let project = EMPTY;
+  try { const res = await fetch(`${import.meta.env.BASE_URL}${FILE}`, { cache: "no-cache" }); if (res.ok) project = parse(await res.json()); } catch (e) { console.warn("Cambios del mapa sin leer:", e); }
+  const draft = stored();
+  if (!draft || print(draft.edits) === print(project)) { forget(); return { edits: project, project, stale: false }; }
+  return { edits: draft.edits, project, stale: draft.from !== String(print(project).length) + tag(print(project)) };
+}
+const tag = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return `:${h}`; };
+function stored(): Draft | null { try { const d = JSON.parse(localStorage.getItem(DRAFT) ?? "null"); return d && { from: String(d.from), edits: parse(d.edits) }; } catch { return null; } }
+/** Guarda el borrador. Devuelve si ha cabido. */
+export function keep(edits: Edits, project: Edits) {
+  if (print(edits) === print(project)) { forget(); return true; }
+  try { localStorage.setItem(DRAFT, JSON.stringify({ from: String(print(project).length) + tag(print(project)), edits } satisfies Draft)); return true; } catch { return false; }
+}
+export function forget() { try { localStorage.removeItem(DRAFT); } catch { /* sin almacenamiento no hay borrador que borrar */ } }

@@ -8,13 +8,13 @@ export interface Route { p: number[]; cum: number[]; len: number; steps: Step[] 
 interface Leg { e: Street; dir: 1 | -1; s0: number; s1: number }
 
 /** Rotondas: aristas de sentido único que vuelven a su principio en pocos metros. */
-const rings = new WeakMap<StreetMap, Set<number>>();
+const rings = new WeakMap<Street[], Set<number>>();
 function ringsOf(m: StreetMap) {
-  let set = rings.get(m);
+  let set = rings.get(m.edges);
   if (set) return set;
-  rings.set(m, (set = new Set()));
+  rings.set(m.edges, (set = new Set()));
   for (const e of m.edges) {
-    if (!e.o || e.len > 160 || set.has(e.id)) continue;
+    if (e.gone || !e.o || e.len > 160 || set.has(e.id)) continue;
     // el camino más corto de vuelta, solo por sentidos únicos
     const best = new Map([[e.b, e.len]]), from = new Map<number, Street>(), todo = [e.b];
     while (todo.length) {
@@ -80,10 +80,10 @@ function search(m: StreetMap, a: { e: Street; s: number }, b: { e: Street; s: nu
   return build(m, legs);
 }
 
-const reversed = new WeakMap<StreetMap, number[][]>();
+const reversed = new WeakMap<Street[], number[][]>();
 function reverse(m: StreetMap) {
-  let r = reversed.get(m);
-  if (!r) { reversed.set(m, (r = m.out.map(() => []))); for (const e of m.edges) if (e.o && e.len >= 0.5) r[e.b].push(e.id); }
+  let r = reversed.get(m.edges);
+  if (!r) { reversed.set(m.edges, (r = m.out.map(() => []))); for (const e of m.edges) if (e.o && e.len >= 0.5 && !e.gone) r[e.b].push(e.id); }
   return r;
 }
 

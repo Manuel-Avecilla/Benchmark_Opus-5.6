@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { random } from "../core/math";
-import type { Walls } from "./collision";
+import type { Barrier } from "../map/compose";
 import type { Terrain } from "./data";
+import { Layer, type Solid } from "./layer";
 
 /** Alto total, alto y grueso de la parte de obra, y metros por repetición, en el orden de tools/street.py. */
-const KINDS: { h: number; solid: number; thick: number; span: number; open?: boolean }[] = [
+export const KINDS: { h: number; solid: number; thick: number; span: number; open?: boolean }[] = [
   { h: 3, solid: 0, thick: 0, span: 2 }, // malla de pista
   { h: 2, solid: 0.6, thick: 0.2, span: 2 }, // reja de recinto
   { h: 1.7, solid: 0.95, thick: 0.22, span: 2 }, // murete de jardín
@@ -72,61 +73,59 @@ function texture() {
   return t;
 }
 
-/** Una malla por zona de 200 m, con sus colisiones. */
-export function fences(list: [number, number[]][], terrain: Terrain, walls: Walls) {
-  interface Batch { pos: number[]; uv: number[]; nor: number[]; idx: number[] }
-  const zones = new Map<string, Batch>();
-  const rows = KINDS.length;
-  for (const [kind, p] of list) {
-    const k = KINDS[kind];
-    let run = 0;
-    for (let i = 0; i + 3 < p.length; i += 2) {
-      const x0 = p[i] / 10, z0 = p[i + 1] / 10, dx = p[i + 2] / 10 - x0, dz = p[i + 3] / 10 - z0, len = Math.hypot(dx, dz);
-      if (len < 0.05) continue;
-      const g0 = terrain.bare(x0, z0), g1 = terrain.bare(x0 + dx, z0 + dz);
-      // con tope de altura: la pasarela y los puentes cruzan por encima
-      if (!k.open) walls.add(x0, z0, x0 + dx, z0 + dz, Math.min(g0, g1) - 2, Math.max(g0, g1) + 2, (g0 + g1) / 2 + k.solid);
-      const n = Math.ceil(len / 8), nx = -dz / len, nz = dx / len;
-      for (let s = 0; s < n; s++) {
-        const ax = x0 + (dx * s) / n, az = z0 + (dz * s) / n, bx = x0 + (dx * (s + 1)) / n, bz = z0 + (dz * (s + 1)) / n;
-        const key = `${Math.floor(ax / CHUNK)},${Math.floor(az / CHUNK)}`;
-        let b = zones.get(key);
-        if (!b) zones.set(key, (b = { pos: [], uv: [], nor: [], idx: [] }));
-        const ya = terrain.height(ax, az) - 0.05, yb = terrain.height(bx, bz) - 0.05, u0 = run / k.span, u1 = (run += len / n) / k.span;
-        const quad = (off: number, y0: number, y1: number, v0: number, v1: number, side: number) => {
-          const o = b.pos.length / 3, ox = nx * off, oz = nz * off;
-          b.pos.push(ax + ox, ya + y0, az + oz, bx + ox, yb + y0, bz + oz, bx + ox, yb + y1, bz + oz, ax + ox, ya + y1, az + oz);
-          b.uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
-          for (let q = 0; q < 4; q++) b.nor.push(nx * side, 0.3, nz * side);
-          b.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
-        };
-        // en v, la fila 0 está arriba; medio píxel de margen para no mezclar filas
-        const v = (h: number) => (rows - 1 - kind + Math.min(0.992, Math.max(0.008, h / k.h))) / rows;
-        if (k.solid < k.h) quad(0, k.solid, k.h, v(k.solid), v(k.h), 1);
-        if (k.solid) {
-          quad(k.thick / 2, 0, k.solid, v(0), v(k.solid - 0.06), 1);
-          quad(-k.thick / 2, 0, k.solid, v(0), v(k.solid - 0.06), -1);
-          const o = b.pos.length / 3, t = k.thick / 2;
-          b.pos.push(ax + nx * t, ya + k.solid, az + nz * t, bx + nx * t, yb + k.solid, bz + nz * t, bx - nx * t, yb + k.solid, bz - nz * t, ax - nx * t, ya + k.solid, az - nz * t);
-          for (let q = 0; q < 4; q++) { b.uv.push(0.5, v(k.solid - 0.05)); b.nor.push(0, 1, 0); }
-          b.idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+/** Cerramientos: una malla por zona de 200 m, con sus colisiones. */
+export function fenceLayer(terrain: Terrain, walls: Solid) {
+  const rows = KINDS.length, mat = new THREE.MeshLambertMaterial({ map: texture(), alphaTest: 0.4, side: THREE.DoubleSide });
+  // las dos caras se iluminan con la normal guardada
+  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;"); };
+  // cada tramo largo cae en la zona de su primer punto
+  const zone = ({ p }: Barrier) => `${Math.floor(p[0] / 10 / CHUNK)},${Math.floor(p[1] / 10 / CHUNK)}`;
+  const points = ({ p }: Barrier) => Array.from({ length: p.length / 2 }, (_, i): [number, number] => [p[2 * i] / 10, p[2 * i + 1] / 10]);
+  return new Layer<Barrier>(walls, zone, points, (list, wall) => {
+    const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
+    for (const { k: kind, p } of list) {
+      const k = KINDS[kind];
+      let run = 0;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const x0 = p[i] / 10, z0 = p[i + 1] / 10, dx = p[i + 2] / 10 - x0, dz = p[i + 3] / 10 - z0, len = Math.hypot(dx, dz);
+        if (len < 0.05) continue;
+        const g0 = terrain.bare(x0, z0), g1 = terrain.bare(x0 + dx, z0 + dz);
+        // con tope de altura: la pasarela y los puentes cruzan por encima
+        if (!k.open) wall(x0, z0, x0 + dx, z0 + dz, Math.min(g0, g1) - 2, Math.max(g0, g1) + 2, (g0 + g1) / 2 + k.solid);
+        const n = Math.ceil(len / 8), nx = -dz / len, nz = dx / len;
+        for (let s = 0; s < n; s++) {
+          const ax = x0 + (dx * s) / n, az = z0 + (dz * s) / n, bx = x0 + (dx * (s + 1)) / n, bz = z0 + (dz * (s + 1)) / n;
+          const ya = terrain.height(ax, az) - 0.05, yb = terrain.height(bx, bz) - 0.05, u0 = run / k.span, u1 = (run += len / n) / k.span;
+          const quad = (off: number, y0: number, y1: number, v0: number, v1: number, side: number) => {
+            const o = pos.length / 3, ox = nx * off, oz = nz * off;
+            pos.push(ax + ox, ya + y0, az + oz, bx + ox, yb + y0, bz + oz, bx + ox, yb + y1, bz + oz, ax + ox, ya + y1, az + oz);
+            uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+            for (let q = 0; q < 4; q++) nor.push(nx * side, 0.3, nz * side);
+            idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+          };
+          // en v, la fila 0 está arriba; medio píxel de margen para no mezclar filas
+          const v = (h: number) => (rows - 1 - kind + Math.min(0.992, Math.max(0.008, h / k.h))) / rows;
+          if (k.solid < k.h) quad(0, k.solid, k.h, v(k.solid), v(k.h), 1);
+          if (k.solid) {
+            quad(k.thick / 2, 0, k.solid, v(0), v(k.solid - 0.06), 1);
+            quad(-k.thick / 2, 0, k.solid, v(0), v(k.solid - 0.06), -1);
+            const o = pos.length / 3, t = k.thick / 2;
+            pos.push(ax + nx * t, ya + k.solid, az + nz * t, bx + nx * t, yb + k.solid, bz + nz * t, bx - nx * t, yb + k.solid, bz - nz * t, ax - nx * t, ya + k.solid, az - nz * t);
+            for (let q = 0; q < 4; q++) { uv.push(0.5, v(k.solid - 0.05)); nor.push(0, 1, 0); }
+            idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+          }
         }
       }
     }
-  }
-  const mat = new THREE.MeshLambertMaterial({ map: texture(), alphaTest: 0.4, side: THREE.DoubleSide }), group = new THREE.Group();
-  // las dos caras se iluminan con la normal guardada
-  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;"); };
-  for (const b of zones.values()) {
+    if (!pos.length) return [];
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(b.pos, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(b.uv, 2));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(b.nor, 3));
-    g.setIndex(b.idx);
-    g.computeBoundingSphere();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    g.setIndex(idx);
     const mesh = new THREE.Mesh(g, mat);
     mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-  }
-  return group;
+    mesh.userData.limit = 300; mesh.userData.own = true;
+    return [mesh];
+  });
 }

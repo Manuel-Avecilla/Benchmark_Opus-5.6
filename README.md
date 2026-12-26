@@ -18,6 +18,7 @@ Montequinto (Dos Hermanas, Sevilla) en 3D y en el navegador, con el aire de los 
 - **Choques:** quitan vida y, a gran velocidad, el conductor sale despedido.
 - **Dinero:** roba carteras por la espalda, recoge lo que sueltan los muertos o revienta las puertas traseras de un furgón blindado de «Tunsagur».
 - **Policía:** de una a cinco estrellas de búsqueda, con conos de visión en el radar: mantente fuera de ellos y te librarás. Pueden aturdirte y detenerte. Si te eliminan, vuelves junto a un centro de salud.
+- **Editor del mapa:** cambia a mano calles, aceras, aparcamientos, muros, árboles y mobiliario, y pruébalo al momento. [Guía](docs/15_editor_del_mapa.md).
 - Mundo abierto para explorar, sin misiones. Todo funciona en el navegador, sin servidor ni cuentas.
 
 | | |
@@ -57,6 +58,7 @@ Abre la dirección que aparece en la terminal.
 
 ## Desarrollo
 - `npm run build`: comprueba tipos y genera `dist/`.
+- Cambios a mano del mapa: se hacen con el editor del menú y se guardan en `public/edits.json`.
 - `npm test`: pruebas automáticas en Chromium; antes hay que ejecutar `npm run build` y tener Playwright instalado.
 - Regenerar el mapa (opcional, `public/world/` ya está incluido): `pip install -r tools/requirements.txt`, `python3 tools/fetch.py`, `python3 tools/build.py`, `python3 tools/verify.py`.
 - Regenerar las láminas (opcional): `node tools/galeria/capturar.mjs carpeta` y `python3 tools/galeria/entintar.py carpeta docs/galeria`.

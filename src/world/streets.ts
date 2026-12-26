@@ -1,3 +1,4 @@
+import { within } from "../map/shapes";
 import type { Edge, WorldInfo } from "./data";
 
 export interface Street extends Edge { len: number; cum: number[]; id: number }
@@ -6,8 +7,8 @@ const CELL = 40;
 
 /** Grafo de calles en metros: consultas de posición, calle más cercana y límites del mapa. */
 export class StreetMap {
-  readonly edges: Street[];
-  readonly out: number[][];
+  edges: Street[] = [];
+  out: number[][] = [];
   private grid = new Map<string, Set<number>>();
   readonly poly: [number, number][];
   readonly places: { name: string; color: string; poly: [number, number][] }[];
@@ -15,14 +16,20 @@ export class StreetMap {
   constructor(info: WorldInfo) {
     this.poly = info.playable.map(([x, z]) => [x / 10, z / 10]);
     this.places = info.places.map(([name, , , p, color]) => ({ name, color, poly: Array.from({ length: p.length / 2 }, (_, i): [number, number] => [p[i * 2] / 10, p[i * 2 + 1] / 10]) })).sort((a, b) => a.poly.length - b.poly.length);
-    this.out = info.nodes.map(() => []);
-    this.edges = info.edges.map((e, id) => {
+    this.load(info.nodes, info.edges);
+  }
+
+  /** Cambia el grafo entero. */
+  load(nodes: [number, number][], edges: Edge[]) {
+    this.grid.clear();
+    this.out = nodes.map(() => []);
+    this.edges = edges.map((e, id) => {
       const p = e.p.map((v) => v / 10), cum = [0];
       for (let i = 2; i < p.length; i += 2) cum.push(cum[cum.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
       return { ...e, p, cum, len: cum[cum.length - 1], id };
     });
     for (const e of this.edges) {
-      if (e.len < 0.5) continue;
+      if (e.len < 0.5 || e.gone) continue;
       this.out[e.a].push(e.id);
       if (!e.o) this.out[e.b].push(e.id);
       for (let s = 0; s <= e.len; s += 15) {
@@ -65,12 +72,7 @@ export class StreetMap {
     return best;
   }
 
-  inside(x: number, z: number, p = this.poly) {
-    let c = false;
-    for (let i = 0, j = p.length - 1; i < p.length; j = i++)
-      if (p[i][1] > z !== p[j][1] > z && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
-    return c;
-  }
+  inside(x: number, z: number, p = this.poly) { return within(p, x, z); }
 
   /** Nombre de la zona. Las divisorias son la A-376 y el inicio del cerro de Olivar de Quintos. */
   zone(x: number, z: number) {

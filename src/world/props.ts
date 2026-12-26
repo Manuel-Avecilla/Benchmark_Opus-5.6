@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { random } from "../core/math";
+import type { Plant, Thing } from "../map/compose";
 import type { Sign, Terrain } from "./data";
 import { Surface } from "./data";
+import { Layer, type Solid } from "./layer";
 import { glowMaterial, glowQuad, joinGlow } from "./lights";
 import type { StreetMap } from "./streets";
 
@@ -22,7 +24,7 @@ export function chunks<T>(items: T[], at: (t: T) => [number, number]) {
  * Especies en el orden de tools/street.py: frondoso, naranjo, pino, palmera, olivo, jacaranda, plátano de sombra, ciprés,
  * arbolito con tutor, melia, adelfa, arbusto, lavanda, ciruelo rojo y palmera de abanico. Ancho por metro de copa, y alto: base y por metro de copa.
  */
-const SIZES = [[1.25, 2.4, 1.35], [1.25, 1.6, 0.95], [1.2, 3.6, 1.6], [1.2, 4.2, 1.2], [1.25, 1.3, 1], [1.25, 2.8, 1.35], [1.25, 3.2, 1.6], [1.9, 3.4, 1.6], [1.1, 2.2, 0.6], [1.25, 2.4, 1.2], [1.2, 0.5, 1.1], [1.2, 0.3, 0.9], [1.2, 0.15, 0.9], [1.25, 1.8, 1], [1.5, 6.4, 1]];
+export const SIZES = [[1.25, 2.4, 1.35], [1.25, 1.6, 0.95], [1.2, 3.6, 1.6], [1.2, 4.2, 1.2], [1.25, 1.3, 1], [1.25, 2.8, 1.35], [1.25, 3.2, 1.6], [1.9, 3.4, 1.6], [1.1, 2.2, 0.6], [1.25, 2.4, 1.2], [1.2, 0.5, 1.1], [1.2, 0.3, 0.9], [1.2, 0.15, 0.9], [1.25, 1.8, 1], [1.5, 6.4, 1]];
 const SPECIES = SIZES.length, FIRST_BUSH = 10, LAST_BUSH = 12;
 function treeTexture() {
   const c = document.createElement("canvas");
@@ -98,7 +100,7 @@ function treeTexture() {
 }
 
 /** Árboles detectados en la ortofoto y arbustos plantados: tres planos cruzados, como en la época, y la copa cerrada por arriba con una pirámide baja. */
-export function trees(data: Int16Array, terrain: Terrain) {
+export function treeLayer(terrain: Terrain, walls: Solid) {
   const plane = new THREE.PlaneGeometry(2.2, 2.2);
   plane.translate(0, 1.05, 0);
   const pos: number[] = [], uv: number[] = [], nor: number[] = [], idx: number[] = [];
@@ -125,49 +127,56 @@ export function trees(data: Int16Array, terrain: Terrain) {
   depth.onBeforeCompile = pick;
   // la tapa de la copa solo se ve por arriba: desde debajo sería una lámina oscura
   mat.onBeforeCompile = (s) => { pick(s); s.fragmentShader = s.fragmentShader.replace("#include <map_fragment>", "if (!gl_FrontFacing && vMapUv.y < 0.5) discard;\n#include <map_fragment>").replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;"); };
-  const group = new THREE.Group(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
-  const list = Array.from({ length: data.length / 3 }, (_, i) => i * 3);
-  const clear = list.filter((i) => terrain.deck(data[i] / 10, data[i + 1] / 10) === -Infinity);
-  const bush = (i: number) => { const k = Math.floor(data[i + 2] / 1000); return k >= FIRST_BUSH && k <= LAST_BUSH; }, at = (i: number): [number, number] => [data[i] / 10, data[i + 1] / 10];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+  const bush = (t: Plant) => t.k >= FIRST_BUSH && t.k <= LAST_BUSH;
   // las matas son bajas: se dejan de dibujar mucho antes que los árboles
-  for (const [limit, set] of [[620, clear.filter((i) => !bush(i))], [190, clear.filter(bush)]] as const) for (const part of chunks(set, at)) {
+  return new Layer<Plant>(walls, (t) => `${bush(t)},${Math.floor(t.x / CHUNK)},${Math.floor(t.z / CHUNK)}`, (t) => [[t.x, t.z]], (part) => {
     const mesh = new THREE.InstancedMesh(geo.clone(), mat, part.length), species = new Float32Array(part.length);
     mesh.customDepthMaterial = depth;
-    part.forEach((i, k) => {
-      const kind = Math.floor(data[i + 2] / 1000), x = data[i] / 10, z = data[i + 1] / 10, r = (data[i + 2] % 1000) / 10, rnd = random(i + 1);
+    part.forEach(({ k: kind, x, z, r, seed }, k) => {
+      const rnd = random(seed);
       q.setFromAxisAngle(up, rnd() * 3);
       m.compose(new THREE.Vector3(x, terrain.bare(x, z), z), q, new THREE.Vector3(r * SIZES[kind][0], ((SIZES[kind][1] + r * SIZES[kind][2]) * (0.88 + rnd() * 0.28)) / 2.1, r * SIZES[kind][0]));
       species[k] = kind;
       mesh.setMatrixAt(k, m);
       mesh.setColorAt(k, col.setHSL(0.24 + rnd() * 0.06, 0.25, 0.72 + rnd() * 0.2));
     });
-    mesh.userData.limit = limit;
+    mesh.userData.limit = bush(part[0]) ? 190 : 620; mesh.userData.own = true;
     mesh.geometry.setAttribute("species", new THREE.InstancedBufferAttribute(species, 1));
     mesh.computeBoundingSphere();
     mesh.castShadow = true;
-    group.add(mesh);
-  }
-  return group;
+    return [mesh];
+  });
 }
 
+/** Mobiliario que da luz. */
+export const LAMPS = new Set(["farola", "globo"]);
 interface Lamp { mesh: THREE.InstancedMesh; glow: THREE.InstancedMesh; i: number; x: number; y: number; z: number; /** Punto de luz. */ hx: number; hz: number; fallen: boolean }
-/** Farolas por las aceras y de globo en los parques. Son decorado: su posición exacta no consta en los datos. */
+/** Sitios de las farolas de calle, una cada 27 m y a un lado y a otro. Son decorado: su posición exacta no consta en los datos. */
+export function lampSpots(streets: StreetMap, terrain: Terrain) {
+  const spots: { x: number; z: number; a: number }[] = [];
+  for (const e of streets.edges) {
+    if (!["residential", "secondary", "tertiary", "unclassified", "living_street"].includes(e.c) || e.len < 14) continue;
+    let side = 1;
+    for (let s = 9; s < e.len - 6; s += 27) {
+      side = -side;
+      const p = streets.at(e, s, side * (e.w / 2 + 0.7));
+      if (terrain.surface(p.x, p.z) !== Surface.Sidewalk || !streets.inside(p.x, p.z) || terrain.deck(p.x, p.z) > -Infinity) continue;
+      // el brazo, hacia la calzada
+      spots.push({ x: p.x, z: p.z, a: p.a + (side * Math.PI) / 2 });
+    }
+  }
+  return spots;
+}
+
+/** Farolas por las aceras y de globo en los parques. */
 export class Lamps {
   readonly group = new THREE.Group();
   private grid = new Map<string, Lamp[]>();
+  private list: Thing[] = [];
+  private sets: (() => void)[] = [];
 
-  constructor(streets: StreetMap, terrain: Terrain, park: [number, number, number][]) {
-    const spots: { x: number; z: number; a: number }[] = [];
-    for (const e of streets.edges) {
-      if (!["residential", "secondary", "tertiary", "unclassified", "living_street"].includes(e.c) || e.len < 14) continue;
-      let side = 1;
-      for (let s = 9; s < e.len - 6; s += 27) {
-        side = -side;
-        const p = streets.at(e, s, side * (e.w / 2 + 0.7));
-        if (terrain.surface(p.x, p.z) !== Surface.Sidewalk || !streets.inside(p.x, p.z) || terrain.deck(p.x, p.z) > -Infinity) continue;
-        spots.push({ x: p.x, z: p.z, a: p.a + (side > 0 ? 0 : Math.PI) });
-      }
-    }
+  constructor(private terrain: Terrain) {
     const pole = new THREE.CylinderGeometry(0.05, 0.09, 6, 5).translate(0, 3, 0);
     const arm = new THREE.BoxGeometry(0.08, 0.08, 1.4).translate(0, 6, -0.6);
     const head = new THREE.BoxGeometry(0.28, 0.14, 0.6).translate(0, 5.95, -1.3);
@@ -180,12 +189,23 @@ export class Lamps {
       glowQuad([[-r, 0.1, z - r], [r, 0.1, z - r], [r, 0.1, z + r], [-r, 0.1, z + r]], 0xff9c3e, k),
       glowQuad([[-h, y - h, z], [h, y - h, z], [h, y + h, z], [-h, y + h, z]], 0xffb558), glowQuad([[0, y - h, z - h], [0, y - h, z + h], [0, y + h, z + h], [0, y + h, z - h]], 0xffb558),
     ]);
-    this.place(spots, terrain, merge([color(pole, 0x4d5652), color(arm, 0x4d5652), color(head, 0xc9c6b8)]), mat, glow(8, 5.9, -1.3, 0.75, 0.6), light, 5.9, 1.3);
-    this.place(park.map(([x, z, a]) => ({ x, z, a })), terrain, merge([color(post, 0x2c3a33), color(foot, 0x2c3a33), color(globe, 0xe9e6da)]), mat, glow(5.5, 3.5, 0, 0.7, 0.55), light, 3.5, 0);
+    const farolaBody = merge([color(pole, 0x4d5652), color(arm, 0x4d5652), color(head, 0xc9c6b8)]), farolaGlow = glow(8, 5.9, -1.3, 0.75, 0.6);
+    this.sets.push(() => this.place("farola", farolaBody, mat, farolaGlow, light, 5.9, 1.3));
+    const globoBody = merge([color(post, 0x2c3a33), color(foot, 0x2c3a33), color(globe, 0xe9e6da)]), globoGlow = glow(5.5, 3.5, 0, 0.7, 0.55);
+    this.sets.push(() => this.place("globo", globoBody, mat, globoGlow, light, 3.5, 0));
   }
 
-  private place(spots: { x: number; z: number; a: number }[], terrain: Terrain, geo: THREE.BufferGeometry, mat: THREE.Material, glowGeo: THREE.BufferGeometry, light: THREE.Material, high: number, reach: number) {
-    const m = new THREE.Matrix4(), tilt = new THREE.Matrix4(), normal = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
+  /** Toma las farolas del mapa y las pone todas en pie. */
+  set(things: Thing[], moved: boolean) {
+    const list = things.filter((t) => LAMPS.has(t.k));
+    if (!moved && list.length === this.list.length && list.every((t, i) => t === this.list[i])) return;
+    this.list = list; this.grid.clear();
+    for (const m of [...this.group.children]) { this.group.remove(m); (m as THREE.InstancedMesh).dispose(); }
+    for (const f of this.sets) f();
+  }
+
+  private place(kind: string, geo: THREE.BufferGeometry, mat: THREE.Material, glowGeo: THREE.BufferGeometry, light: THREE.Material, high: number, reach: number) {
+    const { terrain } = this, spots = this.list.filter((t) => t.k === kind), m = new THREE.Matrix4(), tilt = new THREE.Matrix4(), normal = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
     for (const part of chunks(spots, (s) => [s.x, s.z])) {
       const mesh = new THREE.InstancedMesh(geo, mat, part.length), glow = new THREE.InstancedMesh(glowGeo, light, part.length);
       part.forEach((s, i) => {

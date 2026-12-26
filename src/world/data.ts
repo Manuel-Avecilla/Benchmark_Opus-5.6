@@ -1,7 +1,7 @@
 import { venueAt } from "./venues";
 
 /** Lectura de los ficheros generados por tools/build.py. Posiciones en metros locales: x = este, z = sur. */
-export interface Edge { a: number; b: number; p: number[]; w: number; o: number; c: string; n: string; l: number; u: number; /** Acaba en una valla de corte. */ x?: number }
+export interface Edge { a: number; b: number; p: number[]; w: number; o: number; c: string; n: string; l: number; u: number; /** Acaba en una valla de corte. */ x?: number; /** Sin coches sueltos junto al bordillo: su aparcamiento está puesto a mano. */ k?: number; /** Quitada: conserva su sitio en la lista, pero no existe. */ gone?: number }
 export interface Building {
   r: number[][]; g: number; t: number; f: number; k: number; c: [number, number, number]; s: number; e: number; b?: number; n?: string;
   /** Por arista: 1 medianera, 2 fachada a un patio interior. */
@@ -39,7 +39,7 @@ export interface WorldInfo {
   pylons: number[][];
   /** Barandillas de la pasarela: x, z, altura del suelo en cada extremo. */
   rails: number[][];
-  west: number; north: number; size: [number, number]; cell: number; sector: number; playable: [number, number][];
+  /** Origen de las coordenadas locales en ETRS89 / UTM 30N. */ origin: [number, number]; west: number; north: number; size: [number, number]; cell: number; sector: number; playable: [number, number][];
   nodes: [number, number][]; edges: Edge[]; props: [string, number, number, string][]; metro: [string, number, number, string][];
   signs: Sign[]; /** Coches que llenan los aparcamientos: x, z (dm), rumbo (milésimas) y semilla. */
   cars: Int16Array; sectors: [number, number, number][]; parks: [string, number, number][];
@@ -71,6 +71,30 @@ export const enum Surface { Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water,
 /** Altura y tipo de suelo en cualquier punto. Interpola igual que la malla generada. */
 export class Terrain {
   constructor(private h: Uint16Array, readonly classes: Uint8Array, readonly info: WorldInfo) {}
+
+
+  /** Copia de las zonas del mapa de clases que se han cambiado a mano, por su esquina. */
+  private saved = new Map<string, { x0: number; z0: number; w: number; h: number; data: Uint8Array }>();
+  private window(x0: number, z0: number, w: number, h: number, visit: (i: number, k: number) => void) {
+    const c = x0 - this.info.west, r = z0 - this.info.north, [W, H] = this.info.size;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (r + j >= 0 && r + j < H && c + i >= 0 && c + i < W) visit((r + j) * W + c + i, j * w + i);
+  }
+  /** Zona del mapa de clases como estaba al generarlo. */
+  restore({ x0, z0 }: { x0: number; z0: number }) { const s = this.saved.get(`${x0},${z0}`); if (s) this.window(s.x0, s.z0, s.w, s.h, (i, k) => { this.classes[i] = s.data[k]; }); }
+  /** Prepara una zona para cambiarla: guarda el original y devuelve cómo leer y escribir en ella. */
+  patch({ x0, z0, x1, z1 }: { x0: number; z0: number; x1: number; z1: number }) {
+    const id = `${x0},${z0}`, w = x1 - x0, h = z1 - z0;
+    if (!this.saved.has(id)) { const data = new Uint8Array(w * h); this.window(x0, z0, w, h, (i, k) => { data[k] = this.classes[i]; }); this.saved.set(id, { x0, z0, w, h, data }); }
+    const W = this.info.size[0], at = (c: number, r: number) => (z0 - this.info.north + r) * W + x0 - this.info.west + c;
+    return { get: (c: number, r: number) => this.classes[at(c, r)] as Surface, set: (c: number, r: number, v: Surface) => { this.classes[at(c, r)] = v; } };
+  }
+  /** Clase del suelo antes de los cambios. */
+  original(x: number, z: number): Surface {
+    const { west, north, sector, size } = this.info, x0 = west + Math.floor((x - west) / sector) * sector, z0 = north + Math.floor((z - north) / sector) * sector, s = this.saved.get(`${x0},${z0}`), c = Math.floor(x), r = Math.floor(z);
+    if (s) return s.data[(r - z0) * s.w + c - x0];
+    if (c < west || r < north || c >= west + size[0] || r >= north + size[1]) return Surface.Base;
+    return this.classes[(r - north) * size[0] + c - west];
+  }
 
   /** Locales con interior: su suelo es llano y va por encima del terreno. */
   private indoors(x: number, z: number) { return venueAt(x, z)?.level; }

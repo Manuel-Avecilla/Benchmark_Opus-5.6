@@ -2,6 +2,14 @@
 const CELL = 8;
 const key = (i: number, j: number) => i * 73856093 ^ j * 19349663;
 
+/** Celdas de la rejilla que pisa un segmento. */
+function cells(ax: number, az: number, bx: number, bz: number) {
+  // paso corto: con uno mayor se saltan las celdas que el muro corta por la esquina y queda un agujero
+  const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5) || 1, found = new Set<number>();
+  for (let s = 0; s <= steps; s++) found.add(key(Math.floor((ax + (bx - ax) * s / steps) / CELL), Math.floor((az + (bz - az) * s / steps) / CELL)));
+  return found;
+}
+
 export interface Hit { x: number; z: number; nx: number; nz: number; depth: number }
 
 export class Walls {
@@ -13,22 +21,23 @@ export class Walls {
   /** Altura hasta la que cada segmento para una bala, si no es la de su intervalo: una reja solo lo hace en la parte de obra. */
   private cover = new Map<number, number>();
 
+  /** Sitios que han dejado libres los segmentos quitados. */
+  private spare: number[] = [];
+
   add(ax: number, az: number, bx: number, bz: number, from?: number, to?: number, cover?: number) {
-    const id = this.seg.length;
+    const id = this.spare.pop() ?? this.seg.length;
     if (cover !== undefined) this.cover.set(id, cover);
     if (from !== undefined && to !== undefined) this.range.set(id, [from, to]);
-    this.seg.push(ax, az, bx, bz);
-    // paso corto: con uno mayor se saltan las celdas que el muro corta por la esquina y queda un agujero
-    const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5) || 1;
-    let last = NaN;
-    for (let s = 0; s <= steps; s++) {
-      const k = key(Math.floor((ax + (bx - ax) * s / steps) / CELL), Math.floor((az + (bz - az) * s / steps) / CELL));
-      if (k === last) continue;
-      last = k;
-      const cell = this.grid.get(k);
-      if (cell) cell.push(id); else this.grid.set(k, [id]);
-    }
+    [ax, az, bx, bz].forEach((v, i) => { this.seg[id + i] = v; });
+    for (const k of cells(ax, az, bx, bz)) { const cell = this.grid.get(k); if (cell) cell.push(id); else this.grid.set(k, [id]); }
     return id;
+  }
+
+  /** Quita un segmento para siempre. */
+  remove(id: number) {
+    const [ax, az, bx, bz] = this.away.get(id) ?? this.seg.slice(id, id + 4);
+    for (const k of cells(ax, az, bx, bz)) { const cell = this.grid.get(k), i = cell?.indexOf(id) ?? -1; if (i >= 0) cell!.splice(i, 1); }
+    this.away.delete(id); this.cover.delete(id); this.range.delete(id); this.seg.fill(1e9, id, id + 4); this.spare.push(id);
   }
 
   /** Quita de en medio un segmento o lo vuelve a poner: para lo que se abre y se cierra. */

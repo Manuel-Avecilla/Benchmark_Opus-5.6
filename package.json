@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node tests/smoke.mjs && node tests/action.mjs"
+    "test": "node tests/smoke.mjs && node tests/action.mjs && node tests/editor.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"

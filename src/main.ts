@@ -2,6 +2,7 @@ import { copLook, guardLook } from "./actors/foes";
 import { randomLook } from "./actors/humans";
 import { SPECS } from "./actors/specs";
 import { WEAPONS } from "./actors/weapons";
+import type { Editor } from "./editor/editor";
 import { Game, type Start } from "./game";
 import { metres } from "./ui/gps";
 import { Intro } from "./ui/intro";
@@ -25,7 +26,7 @@ async function boot() {
   world.prefer(START.x, START.z);
   void world.loadAll();
 
-  const show = (id: "menu" | "pause" | null) => { $("menu").hidden = id !== "menu"; $("pause").hidden = id !== "pause"; $("hud").hidden = id !== null; };
+  const show = (id: "menu" | "pause" | "editor" | null) => { $("menu").hidden = id !== "menu"; $("pause").hidden = id !== "pause"; $("hud").hidden = id !== null; };
   // en Chrome y Edge se pide el movimiento directo del ratón: no depende del cursor, que puede topar con el borde. En Firefox esa opción da problemas
   const capture = (options?: object) => Promise.resolve((canvas.requestPointerLock as (o?: object) => unknown).call(canvas, options));
   const lock = () => {
@@ -43,7 +44,18 @@ async function boot() {
   const begin = $<HTMLButtonElement>("begin");
   begin.onclick = () => { begin.blur(); intro.hush(); game.begin(START, true); show(null); lock(); };
   $("resume").onclick = resume;
-  $("quit").onclick = () => { void game.sound.ambient(false); game.car = null; game.gps.clear(); game.traffic.reset(); show("menu"); };
+  $("quit").onclick = () => { game.halt(); $("reedit").hidden = true; show("menu"); };
+  // el editor solo se descarga si se usa
+  let editor: Editor | null = null;
+  const edit = async (at?: { x: number; z: number }) => {
+    try { editor ??= new (await import("./editor/editor")).Editor(game, $("editor")); } catch (e) { console.error(e); $("status").textContent = "No se ha podido abrir el editor."; return; }
+    editor.onExit = () => { $("reedit").hidden = true; show("menu"); };
+    editor.onPlay = (from) => { $("reedit").hidden = false; intro.hush(); game.begin(from, true); show(null); lock(); };
+    show("editor"); editor.open(at);
+    Object.assign(window, { editor });
+  };
+  $("edit").onclick = () => { $("edit").blur(); intro.hush(); void edit(); };
+  $("reedit").onclick = () => { const { x, z } = game.where; void edit({ x, z }); };
   // en el menú solo hay un panel abierto a la vez
   const tabs = [...document.querySelectorAll<HTMLButtonElement>("[data-panel]")];
   for (const t of tabs) t.onclick = () => { for (const o of tabs) { const open = o === t && $(o.dataset.panel!).hidden; $(o.dataset.panel!).hidden = !open; o.setAttribute("aria-expanded", String(open)); } };
@@ -67,7 +79,7 @@ async function boot() {
       ready = left === 0;
       intro.progress(1 - left / total);
       if (ready) {
-        begin.disabled = false;
+        begin.disabled = $<HTMLButtonElement>("edit").disabled = false;
         $("status").textContent = world.failed ? `Faltan ${world.failed} zonas por un error de carga.` : "";
         void intro.finish(() => { show("menu"); begin.focus(); });
       }

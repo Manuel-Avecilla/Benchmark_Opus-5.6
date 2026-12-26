@@ -9,7 +9,8 @@ export class Input {
 
   constructor(canvas: HTMLCanvasElement) {
     addEventListener("keydown", (e) => {
-      if (e.repeat) return;
+      // lo que se escribe en un campo no mueve nada
+      if (e.repeat || (e.target as Element).matches?.("input, select")) return;
       this.down.add(e.code);
       this.taps.add(e.code);
       if (["Space", "Tab", "ArrowUp", "ArrowDown"].includes(e.code)) e.preventDefault();

@@ -18,6 +18,7 @@
 | [11_plan_de_desarrollo](11_plan_de_desarrollo.md) | Fases y tareas | Aprobado, en curso |
 | [12_riesgos_y_limitaciones](12_riesgos_y_limitaciones.md) | Riesgos vivos | Activo |
 | [13_decisiones_tecnicas](13_decisiones_tecnicas.md) | Registro de decisiones | Activo |
+| [15_editor_del_mapa](15_editor_del_mapa.md) | Guía del modo desarrollador | Activo |
 | [14_control_de_calidad](14_control_de_calidad.md) | Cómo se comprueba la fidelidad | Borrador |
 
 Convención: **Hecho** = comprobado; **Hipótesis** = por verificar; **Abierto** = requiere decisión del usuario.

@@ -30,7 +30,18 @@ export class MapView {
 
   constructor(private world: World, radar: HTMLCanvasElement, private big: HTMLCanvasElement, private gps: Gps) {
     this.radar = radar.getContext("2d")!;
-    const { info, terrain, streets } = world, [W, H] = info.size, w = W / RES, h = H / RES;
+    this.paint();
+    this.controls();
+  }
+
+  /** Huellas de los edificios, en decímetros. */
+  readonly rings: number[][][] = [];
+  /** El mapa ha cambiado: el plano se rehace la próxima vez que haga falta. */
+  stale = false;
+  refresh() { if (this.stale) { this.stale = false; this.paint(); this.fill(this.rings); } }
+
+  private paint() {
+    const { info, terrain, streets } = this.world, [W, H] = info.size, w = W / RES, h = H / RES;
     this.plan.width = w; this.plan.height = h;
     const g = this.plan.getContext("2d")!, img = g.createImageData(w, h), parse = (c: string) => { const n = parseInt(c.length === 4 ? c.slice(1).replace(/./g, "$&$&") : c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, rgb = COLORS.map(parse);
     // las calles del golf no son pistas de tierra batida: cada zona con nombre da su color
@@ -50,11 +61,11 @@ export class MapView {
       fade.addColorStop(0, OUTSIDE); fade.addColorStop(1, `${OUTSIDE}00`);
       g.fillStyle = fade; g.fillRect(info.west, info.north, W, H);
     }
-    this.controls();
   }
 
   /** Los edificios se añaden al plano a medida que se cargan sus sectores. */
-  addBuildings(rings: number[][][]) {
+  addBuildings(rings: number[][][]) { for (const r of rings) this.rings.push(r); this.fill(rings); }
+  private fill(rings: number[][][]) {
     const g = this.plan.getContext("2d")!;
     g.fillStyle = "#8b6f58";
     g.beginPath();
@@ -144,7 +155,7 @@ export class MapView {
     this.gps.trace(g, sx, sy); this.line(g, 6);
     // nombres: primero las calles largas, sin solaparse
     const boxes: number[][] = [], best = new Map<string, (typeof streets.edges)[number]>();
-    for (const e of streets.edges) if (e.n && (best.get(e.n)?.len ?? 0) < e.len) best.set(e.n, e);
+    for (const e of streets.edges) if (e.n && !e.gone && (best.get(e.n)?.len ?? 0) < e.len) best.set(e.n, e);
     g.font = `600 15px ${TEXT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
     const label = (text: string, x: number, y: number, a: number, fill: string) => {
       const tw = g.measureText(text).width / 2 + 4, bx = Math.abs(Math.cos(a)) * tw + 7, by = Math.abs(Math.sin(a)) * tw + 7;
