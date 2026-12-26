@@ -13,6 +13,7 @@ from config import E0, N1, OX, OZ, ROOT
 
 DATA = json.loads((ROOT / "tools" / "details.json").read_text())
 WHITE, YELLOW, BLACK, RED, BRICK = (255, 255, 255), (226, 176, 44), (44, 44, 46), (176, 62, 58), (172, 98, 82)
+GREEN = (118, 152, 128)
 RAISE = 0.12
 FLAT, LOW = 0.045, 0.03  # las marcas blancas van por encima de las manchas de color
 
@@ -116,7 +117,7 @@ def beds():
                 yield Polygon([at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]), tuple(int(v) for v in np.clip(np.array(tones[tone if rnd.random() < 0.7 else rnd.integers(len(tones))]) + rnd.integers(-8, 9), 0, 255))
 
 
-def paint(roads, paths, osm, classes, near):
+def paint(roads, paths, osm, classes, near, flush, gores):
     """Marcas de color: cuadrilátero UTM, color y altura sobre la rasante. `near` son las esquinas."""
     asphalt, walk = classes[1], classes[2]
     near = shapely.unary_union([near, *(Polygon(utm(r)) for r in DATA["yellow"])])
@@ -180,6 +181,11 @@ def paint(roads, paths, osm, classes, near):
         for k in range(round(line.length / 0.5)):
             piece = substring(line, k * 0.5, (k + 1) * 0.5)
             out += [(q, YELLOW if k % 2 else BLACK, FLAT + 0.01) for q in ribbon(piece, 0.9)]
+    outline = lambda area, wide: [(q, WHITE, FLAT) for g in shapely.get_parts(area) if g.geom_type == "Polygon" for q in ribbon(g.exterior, wide)]
+    for g in shapely.get_parts(flush.buffer(-0.7).simplify(0.4)):
+        out += [(q, GREEN, LOW) for q in drape(g)] + outline(g, 0.16)
+    for g in shapely.get_parts(gores):
+        out += hatch(g, 2.6, 0.5, WHITE, (0.7,)) + outline(g, 0.15)
     for i in DATA["islets"]:
         area = Polygon(utm(i["r"])).intersection(asphalt)
         out += hatch(area, 1.7, 0.6, WHITE, (0.5,)) + [(q, WHITE, FLAT) for g in shapely.get_parts(area) if g.geom_type == "Polygon" for q in ribbon(g.exterior, 0.15)]

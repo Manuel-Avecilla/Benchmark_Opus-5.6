@@ -7,6 +7,7 @@ from shapely.geometry import box
 import aerial
 import details
 import landmarks
+import parcels
 import parking
 import street
 from buildings import HOUSE
@@ -18,6 +19,17 @@ YARD = 13  # patio o terraza particular
 WALK = 1.7  # acera mínima ante una fachada
 WILD = 12  # solo en el mapa de clases
 RAISE = 0.12  # todo lo que no es calzada queda un bordillo por encima
+
+
+def gores(roads):
+    """Cuñas entre una vía rápida y su ramal: en la calle son asfalto rayado."""
+    lanes = shapely.unary_union([r["line"].buffer(r["w"] / 2, cap_style="flat", quad_segs=3) for r in roads if r["cls"].startswith("motorway")])
+    return shapely.unary_union([g for g in shapely.get_parts(lanes.buffer(2.2, quad_segs=2).buffer(-2.2, quad_segs=2).difference(lanes).buffer(-0.15).buffer(0.15)) if g.area > 12])
+
+
+def flush(roads):
+    """Medianas que solo están pintadas: el carril bici verde del centro de la avenida (`flush` de details.json)."""
+    return medians([r for r in roads if r["name"] in details.DATA["flush"]])
 
 
 def medians(roads):
@@ -61,11 +73,12 @@ def surfaces(osm, roads, paths, rails, items, bands):
     """Polígonos por clase, de mayor a menor prioridad y mutuamente excluyentes."""
     u = shapely.unary_union
     lane = [r["line"].buffer(r["w"] / 2, cap_style="round", quad_segs=4) for r in roads]
-    lots = parking.lots(osm, True) + parking.strips(roads, bands) + details.paved()
+    lots = parking.lots(osm, True) + parking.strips(roads, bands) + details.paved() + [gores(roads)]
     asphalt = u(lane + lots)
     # se rellenan las rendijas entre calzadas casi pegadas
     asphalt = asphalt.buffer(0.8, quad_segs=2).buffer(-0.8, quad_segs=2)
-    island = medians(roads).difference(details.soft())
+    island = medians([r for r in roads if r["name"] not in details.DATA["flush"]]).difference(details.soft())
+    asphalt = u([asphalt, flush(roads).buffer(1)])
     asphalt = asphalt.difference(island)
     # ante una fachada siempre queda acera: el asfalto solo pasa de ahí por el carril imprescindible
     walls = u([b["geom"] for b in items]).buffer(WALK, join_style="mitre")
@@ -114,6 +127,11 @@ def surfaces(osm, roads, paths, rails, items, bands):
     lawn = garden.difference(used)
     out[GRASS] = u([out[GRASS], lawn])
     out[SIDEWALK] = u([out[SIDEWALK], street.frontage(u([out[ASPHALT], out[SIDEWALK]]), items).simplify(0.2).difference(u([used, lawn]))])
+    # patio delantero de las hileras: la acera no llega hasta su puerta
+    rows = [b["geom"] for b in items if b["kind"] == HOUSE and not b.get("lone") and "site" not in b]
+    shops = u([shapely.Point(osm.nodes[r]).buffer(9) for r, t in osm.node_tags.items() if "shop" in t or t.get("amenity") in ("bar", "cafe", "restaurant", "pub", "fast_food", "pharmacy", "bank")])
+    keep = street.Near(*(out[c] for c in (RAIL, WATER, CYCLE, PITCH, PLAZA, TRACK, GRASS)), u([b["geom"] for b in items]))
+    out[SIDEWALK] = shapely.make_valid(out[SIDEWALK].difference(parcels.gardens(rows, street.Near(out[ASPHALT]), keep, shops)))
     return out, garden
 
 

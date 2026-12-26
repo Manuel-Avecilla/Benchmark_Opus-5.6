@@ -4,7 +4,7 @@ import type { Walls } from "./collision";
 import type { Terrain } from "./data";
 
 /** Alto total, alto y grueso de la parte de obra, y metros por repetición, en el orden de tools/street.py. */
-const KINDS = [
+const KINDS: { h: number; solid: number; thick: number; span: number; open?: boolean }[] = [
   { h: 3, solid: 0, thick: 0, span: 2 }, // malla de pista
   { h: 2, solid: 0.6, thick: 0.2, span: 2 }, // reja de recinto
   { h: 1.7, solid: 0.95, thick: 0.22, span: 2 }, // murete de jardín
@@ -17,6 +17,8 @@ const KINDS = [
   { h: 2.1, solid: 0.85, thick: 0.28, span: 2 }, // verja verde sobre ladrillo y banda blanca
   { h: 3.6, solid: 1.8, thick: 0.25, span: 2 }, // malla verde sobre muro de bloque
   { h: 1.9, solid: 0, thick: 0, span: 2 }, // malla baja de parque
+  { h: 2, solid: 2, thick: 0.08, span: 3.2 }, // portón de cochera
+  { h: 2, solid: 2, thick: 0.08, span: 1.1, open: true }, // puerta de parcela: cede al empujarla
 ];
 const S = 64, CHUNK = 200;
 
@@ -49,6 +51,9 @@ function texture() {
   const blocks = (row: number, from: number, color: string, joint: string, w: number, h: number) => { rail(row, from, S - from, color); g.fillStyle = joint; for (let y = from, r = 0; y < S; y += h, r++) { g.fillRect(0, row * S + y, S, 1); for (let x = r % 2 ? w / 2 : 0; x < S; x += w) g.fillRect(x, row * S + y, 1, h); } };
   bars(9, 7, 2, 1, ["#1f6b4a"]); rail(9, 4, 2, "#1f6b4a"); rail(9, 34, 2, "#1f6b4a"); blocks(9, 38, "#a5492f", "#8a3b26", 8, 3); rail(9, 53, 11, "#e6e2d8");
   const mesh = (row: number, to: number) => { g.save(); g.beginPath(); g.rect(0, row * S, S, to); g.clip(); g.strokeStyle = "#2f7a56"; for (let i = -S; i < S; i += 6) { g.beginPath(); g.moveTo(i, row * S); g.lineTo(i + S, row * S + S); g.moveTo(i + S, row * S); g.lineTo(i, row * S + S); g.stroke(); } g.restore(); bars(row, S, 3, 0, ["#1f5f42"]); rail(row, 0, 2, "#1f5f42"); };
+  // portón y puerta: chapa pintada con cuarterones y su marco claro
+  const leaf = (row: number, color: string, dark: string, step: number) => { rail(row, 0, S, color); g.fillStyle = dark; for (let x = 0; x < S; x += step) g.fillRect(x, row * S + 6, 1, S - 10); rail(row, 5, 2, dark); rail(row, 34, 2, dark); g.fillStyle = "#e4ddcf"; g.fillRect(0, row * S, 3, S); g.fillRect(S - 3, row * S, 3, S); };
+  leaf(12, "#5b4a3d", "#3f332a", 5); leaf(13, "#54463b", "#372d26", 9); g.fillStyle = "#c9b27a"; g.fillRect(48, 13 * S + 30, 5, 4);
   mesh(10, 32); blocks(10, 32, "#c9ad84", "#a98f69", 16, 6); mesh(11, S);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -71,7 +76,7 @@ export function fences(list: [number, number[]][], terrain: Terrain, walls: Wall
       if (len < 0.05) continue;
       const g0 = terrain.bare(x0, z0), g1 = terrain.bare(x0 + dx, z0 + dz);
       // con tope de altura: la pasarela y los puentes cruzan por encima
-      walls.add(x0, z0, x0 + dx, z0 + dz, Math.min(g0, g1) - 2, Math.max(g0, g1) + 2, (g0 + g1) / 2 + k.solid);
+      if (!k.open) walls.add(x0, z0, x0 + dx, z0 + dz, Math.min(g0, g1) - 2, Math.max(g0, g1) + 2, (g0 + g1) / 2 + k.solid);
       const n = Math.ceil(len / 8), nx = -dz / len, nz = dx / len;
       for (let s = 0; s < n; s++) {
         const ax = x0 + (dx * s) / n, az = z0 + (dz * s) / n, bx = x0 + (dx * (s + 1)) / n, bz = z0 + (dz * (s + 1)) / n;

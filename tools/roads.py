@@ -138,7 +138,34 @@ def collect(osm, walls):
         elif cls in WALK:
             paths.append({"line": line, "w": WIDTH.get(cls) or WALK[cls], "cls": cls, "refs": refs,
                           "area": refs[0] == refs[-1] and tags.get("area") == "yes"})
+    even(roads, wide)
     return roads, paths, rails, passages
+
+
+def even(roads, fixed):
+    """Una calle no cambia de ancho de un tramo al siguiente: se toma la media de los que se tocan. Lo medido a mano no se toca."""
+    group = list(range(len(roads)))
+
+    def head(i):
+        while group[i] != i:
+            i = group[i]
+        return i
+
+    ends = {}
+    for i, r in enumerate(roads):
+        if r["ring"] or r["id"] in fixed or not r["name"]:
+            continue
+        for ref in (r["refs"][0], r["refs"][-1]):
+            j = ends.setdefault((ref, r["name"], r["oneway"], r["lanes"]), i)
+            group[head(i)] = head(j)
+    same = {}
+    for i in range(len(roads)):
+        same.setdefault(head(i), []).append(i)
+    for members in same.values():
+        if len(members) > 1:
+            w = np.average([roads[i]["w"] for i in members], weights=[roads[i]["line"].length for i in members])
+            for i in members:
+                roads[i]["w"] = float(w)
 
 
 def graph(roads, osm):
@@ -203,6 +230,11 @@ def markings(roads, osm, asphalt):
             junction[ref] = junction.get(ref, 0) + 1
     knots = shapely.STRtree([Point(osm.nodes[k]) for k, v in junction.items() if v > 1])
     for r in roads:
+        if r["cls"].startswith("motorway"):  # línea de arcén, que se corta donde entra otro carril
+            other = shapely.unary_union([q["line"].buffer(q["w"] / 2 + 0.2) for q in roads if q is not r and q["cls"].startswith("motorway") and q["line"].intersects(r["line"].buffer(12))])
+            for side in (1, -1):
+                edge = r["line"].offset_curve(side * (r["w"] / 2 - 0.35)).difference(other)
+                quads += [q for g in shapely.get_parts(edge) if g.length > 4 for q in details.ribbon(shapely.segmentize(g, 8), 0.16)]
         big = r["cls"] in FAST or r["cls"].split("_")[0] in ("secondary", "tertiary")
         if r["ring"] or r["w"] < 5.5 or not (big or (r["cls"] in ("residential", "unclassified") and not r["oneway"] and r["w"] >= 7)):
             continue

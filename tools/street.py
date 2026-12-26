@@ -1,8 +1,7 @@
 """Cerramientos y mobiliario de calle.
 
 Reales (OSM): vallas y muros dibujados, perímetros de pistas, colegios, centros deportivos y juegos, fuentes, hidrantes, aparcabicis.
-Deducidos: muretes de jardín delantero, donde queda hueco entre la acera y una vivienda; tapias entre casas vecinas, por el
-punto medio (no hay parcelario libre); cierre de piscinas, vía del metro y bordes de autovía; reja de los parques de
+Deducidos: el cierre de cada parcela y sus puertas (parcels.py); cierre de piscinas, vía del metro y bordes de autovía; reja de los parques de
 tools/parks.json; setos. Los solares y los aparcamientos quedan abiertos: ahí no se inventa ningún cierre.
 Inventados: bancos, farolas de parque y contenedores.
 """
@@ -12,19 +11,19 @@ from pathlib import Path
 import numpy as np
 import shapely
 import shapely.ops
-from scipy.ndimage import binary_closing
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import linemerge
 
 from buildings import BLOCK, HOUSE
 import details
 import ortho
+import parcels
 from parking import bridge
 from config import OX, OZ
+from parcels import lines
 
 ASPHALT, SIDEWALK, GRASS, PLAZA, PITCH, WATER, TRACK, CYCLE, RAILWAY, BASE = 1, 2, 3, 4, 5, 6, 7, 8, 9, 0
 
-MESH, RAIL, FRONT, PLAY, WALL, HEDGE, GUARD, SCREEN, CLEAR, GREEN, STONE, LOW = range(12)
+MESH, RAIL, FRONT, PLAY, WALL, HEDGE, GUARD, SCREEN, CLEAR, GREEN, STONE, LOW, GATE, DOOR = range(14)
 u = shapely.unary_union
 
 
@@ -76,14 +75,6 @@ def frontage(walk, items):
     return u(out)
 
 
-def lines(geom):
-    parts = [g for g in shapely.get_parts(shapely.get_parts(geom)) if g.geom_type in ("LineString", "LinearRing") and g.length > 0.05]
-    if not parts:
-        return []
-    merged = linemerge([LineString(g.coords) for g in parts])
-    return list(getattr(merged, "geoms", [merged]))
-
-
 def gates(line, every, width):
     """Trocea una valla dejando pasos regulares."""
     if line.length < width * 3:
@@ -96,79 +87,6 @@ def gates(line, every, width):
         s = c + width / 2
     out.append(shapely.ops.substring(line, s, line.length))
     return [g for g in out if g.length > 0.4]
-
-
-def fronts(classes, homes, blocked):
-    """Tramos del borde de la acera con una casa a entre 1,5 y 9 m y suelo privado en medio."""
-    walk = classes[SIDEWALK].union(classes[ASPHALT]).simplify(0.15)
-    tree, walls = shapely.STRtree(homes), blocked
-    near = shapely.STRtree(walls)
-    out = []
-    for poly in shapely.get_parts(walk):
-        if poly.geom_type != "Polygon":
-            continue
-        for ring in (poly.exterior, *poly.interiors):
-            length = ring.length
-            s = np.arange(0, length, 1.5)
-            p = shapely.get_coordinates(shapely.line_interpolate_point(ring, s))
-            q = shapely.get_coordinates(shapely.line_interpolate_point(ring, np.minimum(s + 0.2, length)))
-            d = q - p
-            d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]
-            # orientado: exterior antihorario, el lado de fuera queda a la derecha
-            side = np.column_stack([d[:, 1], -d[:, 0]]) * (1 if ring.is_ccw == (ring is poly.exterior) else -1)
-            rays = shapely.linestrings(np.stack([p + side * 0.2, p + side * 9], 1))
-            depth = np.full(len(s), np.inf)
-            ri, hi = tree.query(rays, predicate="intersects")
-            if len(ri):
-                hit = shapely.distance(shapely.points(p[ri]), shapely.intersection(rays[ri], np.array(homes)[hi]))
-                np.minimum.at(depth, ri, hit)
-            ok = (depth > 1.5) & (depth < 9)
-            # el muro sigue por delante del hueco entre dos casas vecinas
-            free = np.ones(len(s), bool)
-            free[near.query(shapely.linestrings(np.stack([p + side * 0.3, p + side * 1.4], 1)), predicate="intersects")[0]] = False
-            ok = (binary_closing(np.pad(ok, 8), iterations=7)[8:-8] | ok) & free
-            edges = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0]))
-            for a, b in zip(edges[::2], edges[1::2]):
-                if b - a >= 3:
-                    out += gates(shapely.ops.substring(ring, s[a], s[b - 1]), 13, 1.2)
-    return out
-
-
-def plots(homes, reach):
-    """Medianeras de patio: frontera entre lo que queda más cerca de una casa y lo que queda más cerca de la vecina."""
-    pts, own = [], []
-    for k, g in enumerate(homes):
-        c = shapely.get_coordinates(shapely.segmentize(g.exterior if g.geom_type == "Polygon" else g.convex_hull.exterior, 2.5))[:-1]
-        pts.append(c + k % 7 * 1e-4)
-        own += [k] * len(c)
-    points = shapely.points(np.concatenate(pts))
-    cells = shapely.get_parts(shapely.voronoi_polygons(shapely.multipoints(points)))
-    at, cell = shapely.STRtree(cells).query(points, predicate="intersects")
-    mine = {}
-    for p, c in zip(at, cell):
-        mine.setdefault(own[p], set()).add(c)
-    plot = {k: u(cells[list(c)]).intersection(homes[k].buffer(reach[k], quad_segs=2)) for k, c in mine.items()}
-    keys = list(plot)
-    tree = shapely.STRtree([plot[k] for k in keys])
-    out = []
-    for i, k in enumerate(keys):
-        for j in tree.query(plot[k], predicate="intersects"):
-            if j > i:
-                edge = shapely.intersection(plot[k].boundary, plot[keys[j]].boundary)
-                out += [g.simplify(0.5) for g in lines(edge) if g.length > 2.5]
-    return out
-
-
-def patios(rows, asphalt):
-    """Murete del patio delantero de las casas en hilera, donde cabe con su acera por delante."""
-    out = []
-    for blob in shapely.get_parts(u([g.buffer(0.8, join_style="mitre") for g in rows])):
-        ring = blob.buffer(1.8, join_style="mitre").exterior
-        near = asphalt.around(ring.buffer(8))
-        # con más de 4,5 m libres por delante es acera pública, no patio: contrastado con la ortofoto
-        edge = ring.difference(near.buffer(2)).intersection(near.buffer(4.5))
-        out += [k for g in lines(edge) if g.length > 9 for k in gates(g, 6.5, 1.2)]
-    return out
 
 
 def open_pavement(line, image):
@@ -187,20 +105,6 @@ def open_pavement(line, image):
     return max(w0, w1) < 18 and abs(w0 - w1) < 7 and abs(l0 - l1) < 22 and min(l0, l1) > 95
 
 
-def moored(found, anchors, reach=1.6):
-    """Quita las tapias sueltas: cada extremo tiene que llegar a una casa, a la calle o a otro cierre."""
-    while found:
-        tree = shapely.STRtree(found)
-        held = []
-        for i, g in enumerate(found):
-            ends = [Point(g.coords[0]), Point(g.coords[-1])]
-            held.append(all(any(j != i for j in tree.query(p, predicate="dwithin", distance=reach)) or anchors.around(p.buffer(reach)).distance(p) < reach for p in ends))
-        if all(held):
-            return found
-        found = [g for g, k in zip(found, held) if k]
-    return found
-
-
 def build(osm, classes, items, playable, pools, rails, roads, image):
     solid = u([b["geom"] for b in items if playable.intersects(b["geom"])])
     asphalt = classes[ASPHALT]
@@ -214,16 +118,17 @@ def build(osm, classes, items, playable, pools, rails, roads, image):
     found, used = [], []
     private = lambda raw: [g for g in raw if not open_pavement(g, image)]
 
-    def add(kind, raw, keep_off=keep_off, least=0.8):
+    def add(kind, raw, keep_off=keep_off, least=0.8, zone=playable):
         new, before = [], Near(*used)
         for g in raw:
-            if g is None or not playable.intersects(g):
+            k, g = g if kind is None else (kind, g)
+            if g is None or not zone.intersects(g):
                 continue
-            for part in lines(g.intersection(playable).difference(keep_off.around(g)).difference(before.around(g)).difference(trails.around(g))):
+            for part in lines(g.intersection(zone).difference(keep_off.around(g)).difference(before.around(g)).difference(trails.around(g))):
                 if part.length > least:
-                    new.append(part.simplify(0.1))
-        found.extend((kind, g) for g in new)
-        used.extend(g.buffer(0.9, quad_segs=2) for g in new)
+                    new.append((k, part.simplify(0.1)))
+        found.extend(new)
+        used.extend(g.buffer(0.9, quad_segs=2) for _, g in new)
 
     # muros vistos en la ortofoto; van primero para que nada los duplique
     for w in json.loads((Path(__file__).parent / "walls.json").read_text())["walls"]:
@@ -232,7 +137,14 @@ def build(osm, classes, items, playable, pools, rails, roads, image):
     add(RAIL, [osm.line(r) for r, t in osm.ways.values() if t.get("barrier") == "fence"])
     add(FRONT, [osm.line(r) for r, t in osm.ways.values() if t.get("barrier") in ("wall", "retaining_wall")])
     ring = lambda test, off: [LineString(p.exterior.coords) for g, _ in osm.areas(test) for p in shapely.get_parts(g.buffer(off, join_style="mitre")) if p.geom_type == "Polygon"]
-    add(MESH, [k for g in ring(lambda t: t.get("leisure") == "pitch" and not t.get("open"), 0.8) for k in gates(g, 60, 1.6)])
+    courts = [g.buffer(0.8, join_style="mitre") for g, _ in osm.areas(lambda t: t.get("leisure") == "pitch" and not t.get("open"))]
+    cage = u(courts).buffer(1, join_style="mitre").buffer(-1, join_style="mitre")
+    add(MESH, [k for p in parcels.polygons(cage) for k in gates(LineString(p.exterior.coords), 60, 1.6)])
+    inside, seen = cage.buffer(-1.2, join_style="mitre"), []
+    for g in courts:  # entre dos pistas pegadas, una sola malla
+        split = [q for q in lines(g.boundary.intersection(inside).difference(u([q.buffer(3.2) for q in seen]))) if q.length > 6]
+        add(MESH, [k for q in split for k in gates(q, 60, 1.6)])
+        seen += split
     add(PLAY, [k for g in ring(lambda t: t.get("leisure") == "playground", 0.3) for k in gates(g, 25, 1.8)])
     # los recintos se recortan antes a su propia parcela, sin calle ni acera
     street = Near(asphalt, walk)
@@ -241,41 +153,46 @@ def build(osm, classes, items, playable, pools, rails, roads, image):
     add(RAIL, [k for p in grounds for k in gates(LineString(p.exterior.coords), 70, 2.4)])
     # piscinas comunitarias: su jardín, ver pool_gardens
     add(RAIL, [k for p in shapely.get_parts(pools) if p.area > 60 for k in gates(LineString(p.exterior.coords), 45, 1.4)])
-    homes = [b["geom"] for b in items if b.get("lone") and playable.intersects(b["geom"])]
-    add(FRONT, fronts(classes, homes, Near(solid, paths, classes[GRASS], classes[PITCH]).parts), least=1.8)
-    rows = [b["geom"] for b in items if b["kind"] == HOUSE and not b.get("lone") and playable.intersects(b["geom"])]
-    # las casas que dan a una avenida tienen delante acera pública, no patio
-    avenues = u([r["line"].buffer(r["w"] / 2 + 8) for r in roads if r["cls"] in ("primary", "secondary", "tertiary") and playable.intersects(r["line"])])
-    add(FRONT, private(patios(rows, Near(asphalt))), Near(avenues, solid.buffer(0.35, quad_segs=2), paths, classes[GRASS], classes[PITCH], bridge()), 1.8)
-    # las tapias acaban en la casa: aquí sí se tocan
-    cells = plots(homes + rows, [16] * len(homes) + [9] * len(rows))
-    add(WALL, moored(cells, Near(solid.buffer(0.3), asphalt.buffer(2.5), walk.buffer(1), paths)), Near(asphalt.buffer(1.7, quad_segs=2), solid.buffer(0.02), paths.buffer(0.6, quad_segs=1), walk, classes[GRASS], classes[PITCH], classes[WATER].buffer(0.5), classes[RAILWAY].buffer(1)), 3)
+    # viviendas: cada parcela con su muro continuo, su portón y su puerta
+    campus = u(grounds)
+    shapely.prepare(campus)
+    dwell = [b for b in items if playable.intersects(b["geom"]) and "site" not in b and (b.get("lone") or b["kind"] == HOUSE) and not campus.contains(b["geom"].representative_point())]
+    public = u([asphalt, walk, *(classes[k] for k in (PLAZA, TRACK, CYCLE, RAILWAY, GRASS, PITCH))])
+    others = solid.difference(u([b["geom"].buffer(0.01) for b in dwell]))
+    land = Near(playable.difference(public).difference(others))
+    basins = [g for g, t in osm.areas(lambda t: t.get("leisure") == "swimming_pool") if g.area < 120]
+    communal = shapely.STRtree([g for g, t in osm.areas(lambda t: t.get("leisure") == "swimming_pool") if g.area >= 120])
+    dwell = [b for b in dwell if b["geom"].area > 110 or not len(communal.query(b["geom"], predicate="dwithin", distance=45))]
+    homes, lone = [b["geom"] for b in dwell], [bool(b.get("lone")) for b in dwell]
+    plots = parcels.cells(homes, basins, [15 if k else 6 for k in lone], land)
+    add(None, parcels.enclose(plots, lone, Near(solid, *(g for g in basins)), Near(asphalt, walk, classes[PLAZA], classes[TRACK], classes[CYCLE]), (FRONT, WALL, GATE, DOOR)), Near(asphalt.buffer(0.2, quad_segs=1), classes[PITCH]), 0.3)
     # parques cerrados: reja por dentro de la acera, con puertas donde entran los caminos y, si no, cada 110 m
     names = json.loads((Path(__file__).parent / "parks.json").read_text())["fenced"]
     fenced = [p for g, _ in osm.areas(lambda t: t.get("leisure") == "park" and t.get("name") in names)
               for p in shapely.get_parts(g.difference(street.around(g).buffer(0.1))) if p.geom_type == "Polygon" and p.area > 250]
     add(RAIL, [k for p in fenced for k in gates(LineString(p.exterior.coords), 110, 3)])
-    add(MESH, [k for r in rails for k in lines(r.buffer(3.2, cap_style="flat").exterior)])
+    # la vía en trinchera va entre dos muros de hormigón corridos con malla encima, uno por lado aunque dentro se abran las vías
+    track = u([r.buffer(3.2, cap_style="flat") for r in rails]).buffer(4, join_style="mitre").buffer(-4, join_style="mitre")
+    track = track.difference(asphalt.intersection(track.buffer(1)).buffer(0.25))
+    add(STONE, [LineString(p.exterior.coords) for p in parcels.polygons(track) if p.area > 30], Near(solid.buffer(0.35, quad_segs=2), bridge()), zone=playable.buffer(12))  # el muro del otro lado cae fuera del límite
     fast = u([r["line"].buffer(r["w"] / 2) for r in roads if r["cls"].startswith("motorway") and playable.intersects(r["line"])])
-    add(GUARD, [k for g in lines(fast.buffer(0.7).boundary) for k in gates(g, 150, 4)])
+    add(GUARD, [k for g in lines(fast.buffer(0.7).boundary) for k in gates(g, 600, 4)])
     # setos: por dentro del cierre de las piscinas y en los bordes de los recintos y del césped entre bloques
     add(HEDGE, [k for p in shapely.get_parts(pools) for q in shapely.get_parts(p.buffer(-1.3)) if q.area > 60 for k in gates(LineString(q.exterior.coords), 45, 2)])
     # ni en rotondas ni en isletas
     islands = u([Polygon(h) for g in shapely.get_parts(asphalt) if g.geom_type == "Polygon" for h in g.interiors if Polygon(h).area < 1500])
     lawns = [p for g, t in osm.areas(lambda t: t.get("landuse") == "grass" or t.get("leisure") == "garden") for p in shapely.get_parts(g.difference(street.around(g).buffer(0.1)).buffer(-0.5)) if p.geom_type == "Polygon" and 80 < p.area < 6000 and not p.buffer(-3).is_empty and not islands.intersects(p)]
     lawns += [q for p in grounds for q in shapely.get_parts(p.buffer(-1.2)) if q.area > 400]
-    add(HEDGE, [k for p in lawns for k in gates(LineString(p.exterior.coords), 22, 3)])
+    add(HEDGE, [k for p in lawns for k in gates(LineString(p.exterior.coords), 60, 3)])
     # manzanas privadas: lo que queda entre aceras, plazas y caminos
     land = [p for p in shapely.get_parts(shapely.difference(playable, u([asphalt, walk, classes[PLAZA], classes[TRACK], classes[CYCLE], classes[RAILWAY]]))) if p.geom_type == "Polygon"]
     water = shapely.STRtree([g for g, t in osm.areas(lambda t: t.get("leisure") == "swimming_pool" and t.get("id") != "ortofoto") if g.area > 40])
     estates = [p for p in land if len(water.query(p, predicate="intersects")) and 300 < p.area < 30000]
     # comunidades con piscina, cerradas a la calle salvo donde dan a un aparcamiento abierto
-    add(RAIL, private([k for p in estates for g in lines(p.exterior) for k in gates(g, 20, 1)]), least=2)
-    # traseras y laterales de casas en hilera hacia la acera, donde quedó sin cerrar
-    add(WALL, private(fronts(classes, rows, Near(solid, paths, classes[GRASS], classes[PITCH]).parts)), least=2)
-    found = details.fences(found)
+    add(RAIL, private([k for p in estates for g in lines(p.exterior) for k in gates(g, 45, 1.4)]), least=2)
+    found = parcels.join(details.fences(found), Near(asphalt, paths, u([g.buffer(0.9, quad_segs=2) for g in feet if g is not None])))
     fences = [[k, [round(v * 10) for e, n in g.coords for v in (e - OX, OZ - n)]] for k, g in found]
-    names = ("malla", "reja de recinto", "murete de jardín", "valla de juegos", "tapia", "seto", "quitamiedos", "pantalla", "pantalla transparente", "verja sobre ladrillo", "malla sobre muro", "malla baja")
+    names = ("malla", "reja de recinto", "murete de jardín", "valla de juegos", "tapia", "seto", "quitamiedos", "pantalla", "pantalla transparente", "verja sobre ladrillo", "malla sobre muro", "malla baja", "portón", "puerta")
     print("cerramientos (m):", {names[k]: round(sum(g.length for j, g in found if j == k)) for k in range(len(names))})
     return fences, props(osm, classes, playable, solid, shapely.STRtree([g for _, g in found])) + details.spots(classes)
 

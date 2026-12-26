@@ -246,4 +246,20 @@ Mismo método y mismo uso que el paquete 1.
 | Pistas de los bloques de la calle Venecia, del colegio y del club; suelos de colores y juegos de agua del parque Cuatro Estaciones; toldos verdes de Los Pinos | Posición buena; alto de los toldos, a ojo |
 | Naves del polígono de la avenida de Montequinto, partidas en frentes de 26 m | **Por analogía**: el reparto real entre naves no consta |
 
-Queda sin afinar: marquesinas y vado de autobuses del metro Olivar de Quinto, buhardillas de las hileras de la calle Genciana, cubierta por tramos de los locales junto al parque Cuatro Estaciones y vallas interiores entre parcelas de chalé.
+Queda sin afinar: marquesinas y vado de autobuses del metro Olivar de Quinto, buhardillas de las hileras de la calle Genciana y cubierta por tramos de los locales junto al parque Cuatro Estaciones.
+
+#### Segundo repaso: muros y calzadas
+Las mismas diez vistas, ampliadas trozo a trozo.
+
+![Parcelas de Condequinto cerradas y muro del metro Olivar de Quinto](img/pulido_2_muros.jpg)
+
+| Qué | Certeza |
+|---|---|
+| Parcela de cada chalé cerrada por completo: murete y reja a la calle con portón y puerta, tapia con los vecinos | **Lindero deducido**: el reparto real de parcelas está en el Catastro, sin acceso. Se reparte el suelo por la casa más cercana, con su piscina |
+| Patio delantero con murete y puerta en las casas en hilera que tienen sitio | Que existe, bueno; el fondo, calculado dejando 1,9 m de acera |
+| 262 pasos de peatones más | Buena: salen de la ortofoto, revisados uno a uno |
+| Avenida de Montequinto: carril bici verde pintado en el centro de la calzada, donde había una mediana de acera | Buena |
+| Ancho igual en toda la calle si tiene los mismos carriles | Media de lo medido; las calles medidas a mano no cambian |
+| A-376: línea de arcén continua y cuñas rayadas en los ramales | Que existen, bueno; el dibujo del rayado, normalizado |
+| Metro Olivar de Quinto: la vía en trinchera entre dos muros corridos con malla | Buena; alto del muro, a ojo |
+| Una sola malla entre pistas pegadas | Buena |

@@ -151,3 +151,9 @@
 | D-147 | Lo anotado en `bays` manda sobre lo detectado en esa acera, también fuera de las zonas revisadas (`seen`) | Permite corregir una calle suelta sin revisar toda la zona | Tomada |
 | D-148 | Los campos de labor se dibujan arados, en tierra rojiza, y no en rastrojo como en la ortofoto; conservan el claroscuro de la foto | Es como se ven en las capturas del usuario | Tomada |
 | D-149 | El color de una cubierta se mide sin los puntos en sombra, salvo que casi toda lo esté | Las torres vecinas oscurecían cubiertas rojas o blancas | Tomada |
+| D-150 | Las parcelas se deducen repartiendo el suelo por la casa más cercana (`tools/parcels.py`) y se cierran enteras. Una tapia que no llega a otra, a una casa o al cierre se alarga o se quita | Los muros se cortaban en cada cruce y había manzanas sin ningún lindero | Tomada |
+| D-151 | Portones y puertas son piezas dibujadas dentro del muro. El portón frena; la puerta de parcela deja pasar | Antes eran huecos cada 13 m. Así se puede entrar y salir a pie de cualquier parcela | Tomada |
+| D-152 | El ancho de una calle es uno solo por nombre, sentido y carriles, salvo lo medido a mano | Cada tramo de OSM medía lo suyo y la calzada daba saltos | Tomada |
+| D-153 | Los pasos de peatones se buscan en la ortofoto por su dibujo a franjas y se revisan a ojo antes de anotarlos | OSM trae pocos y faltaban en casi todos los cruces | Tomada |
+| D-154 | Una mediana que en la calle es solo pintura (`flush` en `tools/details.json`) se dibuja sobre la calzada | La avenida de Montequinto salía partida en dos por una acera que no existe | Tomada |
+| D-155 | El fondo de la parcela de un chalé no cuenta como descampado, aunque quede lejos de la casa | Le salía hierba seca de solar | Tomada |

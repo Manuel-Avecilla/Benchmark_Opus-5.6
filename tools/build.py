@@ -189,6 +189,11 @@ def main():
     e, n = np.meshgrid(np.arange(E0, E1) + 0.5, N1 - np.arange(N1 - N0) - 0.5)
     # el césped de los patios, aunque esté seco, no es descampado
     raster = gd.wild(raster, STATE["roof"], turf & dry(e.ravel(), n.ravel()).reshape(raster.shape))
+    # ni el fondo de la parcela de un chalé, por lejos que quede de la casa
+    own = [b["geom"] for b in items if b.get("lone")] + [g for g, t in osm.areas(lambda t: t.get("leisure") == "swimming_pool") if g.area < 120]
+    garden = shapely.unary_union([shapely.minimum_rotated_rectangle(g).buffer(16, join_style="mitre") for g in own])
+    shapely.prepare(garden)
+    raster[(raster == gd.WILD) & shapely.contains_xy(garden, e, n)] = gd.BASE
     fields = shapely.unary_union([g for g, _ in osm.areas(lambda t: t.get("landuse") == "farmland")]).union(details.zone("fields"))
     shapely.prepare(fields)
     raster[(raster == gd.WILD) & shapely.contains_xy(fields, e, n)] = gd.BASE  # la tierra arada no es un descampado con hierba
@@ -203,7 +208,7 @@ def main():
     white = [(q, details.WHITE, details.FLAT) for q in rd.markings(road, osm, classes[gd.ASPHALT]) + parking.lines(slots)]
     walked = [r for r in road if not gd.fast(r)]
     STATE.update(classes=classes, terrain=terrain, tint=tint, corner=corner, paving=np.array([gd.paving(r["name"]) for r in walked]), asphalt=gd.lanes(road, classes[gd.ASPHALT]), plots=shapely.STRtree(shapely.get_parts(classes[gd.YARD])), pitches=gd.pitch_colors(osm, image), by_sector=by_sector,
-                 paint=white + details.paint(road, paths, osm, classes, corner) + courts.paint(osm) + photo.rims(osm, playable), road_tree=shapely.STRtree([r["line"] for r in walked]))
+                 paint=white + details.paint(road, paths, osm, classes, corner, gd.flush(road), gd.gores(road)) + courts.paint(osm) + photo.rims(osm, playable), road_tree=shapely.STRtree([r["line"] for r in walked]))
     keys = [(i, j) for i in range((E1 - E0) // gd.SECTOR) for j in range((N1 - N0) // gd.SECTOR)]
     with ProcessPoolExecutor() as pool:  # fork: los procesos heredan STATE
         sectors = list(pool.map(sector_job, keys, chunksize=4))
