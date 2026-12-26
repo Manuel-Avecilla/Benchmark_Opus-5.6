@@ -292,7 +292,7 @@ def record(b, poly, base, cuts, tunnel, terrain, image, inside):
     if b.get("lone") and b["kind"] == HOUSE and "site" not in b and inside and not base and not b.get("look") and modern(rec["c"]):
         b = {**b, "look": "casa_moderna"}
         rec["c"] = [round(v * 0.25 + w * 0.75) for v, w in zip(rec["c"], (196, 192, 186))]
-    elif b.get("lone") and "site" not in b and inside and not base and 45 < poly.area < 450 and rec["c"][0] > rec["c"][2] * 1.12:
+    elif b.get("lone") and not b.get("gable") and "site" not in b and inside and not base and 45 < poly.area < 450 and rec["c"][0] > rec["c"][2] * 1.12:
         rec["q"] = hipped(poly)
     if any(party):
         rec["p"] = party

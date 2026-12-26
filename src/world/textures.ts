@@ -20,7 +20,7 @@ const GROUND_SCALE: Partial<Record<Tex, number>> = {
   [Tex.SidewalkB]: 1.6, [Tex.SidewalkC]: 3.2, [Tex.SidewalkD]: 2, [Tex.SidewalkE]: 1.6, [Tex.AsphaltB]: 9, [Tex.AsphaltC]: 7, [Tex.PlazaB]: 3.6, [Tex.PlazaC]: 2.6, [Tex.YardTile]: 2.4, [Tex.YardPlain]: 7,
 };
 const PAVING: Record<number, Tex[]> = {
-  [Tex.Asphalt]: [Tex.Asphalt, Tex.Asphalt, Tex.AsphaltB, Tex.AsphaltC], [Tex.Sidewalk]: [Tex.SidewalkE, Tex.SidewalkB, Tex.Sidewalk, Tex.SidewalkC, Tex.SidewalkE, Tex.SidewalkD, Tex.SidewalkE], [Tex.Plaza]: [Tex.Plaza, Tex.PlazaB, Tex.PlazaC],
+  [Tex.Asphalt]: [Tex.Asphalt, Tex.Asphalt, Tex.AsphaltB, Tex.AsphaltC, Tex.YardPlain], [Tex.Sidewalk]: [Tex.SidewalkE, Tex.SidewalkB, Tex.Sidewalk, Tex.SidewalkC, Tex.SidewalkE, Tex.SidewalkD, Tex.SidewalkE], [Tex.Plaza]: [Tex.Plaza, Tex.PlazaB, Tex.PlazaC],
   [Surface.Yard]: [Tex.YardTile, Tex.YardPlain],
 };
 /** Capa de una clase de suelo. `variant` es propio de cada calle. */

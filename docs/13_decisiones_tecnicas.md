@@ -157,3 +157,6 @@
 | D-153 | Los pasos de peatones se buscan en la ortofoto por su dibujo a franjas y se revisan a ojo antes de anotarlos | OSM trae pocos y faltaban en casi todos los cruces | Tomada |
 | D-154 | Una mediana que en la calle es solo pintura (`flush` en `tools/details.json`) se dibuja sobre la calzada | La avenida de Montequinto salía partida en dos por una acera que no existe | Tomada |
 | D-155 | El fondo de la parcela de un chalé no cuenta como descampado, aunque quede lejos de la casa | Le salía hierba seca de solar | Tomada |
+| D-156 | La zanja del metro se dibuja de muro a muro con una sola geometría (`trench` en `tools/street.py`), que usan el suelo y los cierres; dentro no hay árboles | El balasto y el muro se calculaban por separado y no coincidían | Tomada |
+| D-157 | Las pistas de un colegio no llevan jaula propia, salvo las de pádel y las anotadas | El colegio ya tiene su cierre; las mallas interiores no existen | Tomada |
+| D-158 | El hormigón de un aparcamiento es un tipo de firme (`concrete` en `tools/details.json`), no una mancha pintada encima | Pintado encima se mezclaba con el asfalto y salían cuñas oscuras | Tomada |

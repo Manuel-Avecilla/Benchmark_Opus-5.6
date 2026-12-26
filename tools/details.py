@@ -14,6 +14,7 @@ from config import E0, N1, OX, OZ, ROOT
 DATA = json.loads((ROOT / "tools" / "details.json").read_text())
 WHITE, YELLOW, BLACK, RED, BRICK = (255, 255, 255), (226, 176, 44), (44, 44, 46), (176, 62, 58), (172, 98, 82)
 GREEN = (118, 152, 128)
+SLEEPER, STEEL = (112, 106, 98), (168, 166, 162)
 RAISE = 0.12
 FLAT, LOW = 0.045, 0.03  # las marcas blancas van por encima de las manchas de color
 
@@ -37,6 +38,12 @@ def paved():
     return [Polygon(utm(r)) for r in DATA["paved"]] + [LineString(utm(r["line"])).buffer(1.05, cap_style="flat") for r in DATA["rows"] if isinstance(r, dict) and r.get("along")]
 
 
+def concrete(osm):
+    """Aparcamientos con firme de hormigón."""
+    spots = [Point(q) for q in utm(DATA["concrete"])]
+    return shapely.unary_union([g for g, _ in osm.areas(lambda t: t.get("amenity") == "parking") if any(g.contains(p) for p in spots)])
+
+
 def fences(found):
     """Añade los cerramientos de details.json, cambia el modelo de los que se ven en capturas y abre las puertas."""
     zones = [(Polygon(utm(z["r"])), z) for z in DATA["restyle"]]
@@ -46,7 +53,8 @@ def fences(found):
         rest = line.difference(gates)
         for area, z in zones:
             if kind in z["from"]:
-                out += [(z["to"], g) for g in shapely.get_parts(rest.intersection(area)) if g.length > 0.3]
+                if z["to"] is not None:
+                    out += [(z["to"], g) for g in shapely.get_parts(rest.intersection(area)) if g.length > 0.3]
                 rest = rest.difference(area)
         out += [(kind, g) for g in shapely.get_parts(rest) if g.length > 0.3]
     return out
@@ -117,6 +125,20 @@ def beds():
                 yield Polygon([at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]), tuple(int(v) for v in np.clip(np.array(tones[tone if rnd.random() < 0.7 else rnd.integers(len(tones))]) + rnd.integers(-8, 9), 0, 255))
 
 
+def tracks(rails):
+    """Traviesas y carriles de la vía."""
+    out = []
+    for r in (g for r in rails for g in shapely.get_parts(r) if g.geom_type == "LineString"):
+        for k in np.arange(0.5, r.length, 1):
+            a, b = (np.array(r.interpolate(v).coords[0]) for v in (k - 0.15, k + 0.15))
+            s = np.array([a[1] - b[1], b[0] - a[0]]) / 0.3 * 1.25
+            out.append(([a - s, b - s, b + s, a + s], SLEEPER, 0.02))
+        for side in (-0.72, 0.72):
+            line = r.offset_curve(side)
+            out += [(q, STEEL, 0.06) for g in shapely.get_parts(line) for q in ribbon(shapely.segmentize(g, 6), 0.12)]
+    return out
+
+
 def paint(roads, paths, osm, classes, near, flush, gores):
     """Marcas de color: cuadrilátero UTM, color y altura sobre la rasante. `near` son las esquinas."""
     asphalt, walk = classes[1], classes[2]
@@ -169,7 +191,8 @@ def paint(roads, paths, osm, classes, near, flush, gores):
         area = Polygon(utm(b["r"])).intersection(asphalt)
         out += hatch(area, 2.2, 0.16, YELLOW, (0.7854, 2.3562)) + [(q, YELLOW, FLAT) for g in shapely.get_parts(area) for q in ribbon(g.exterior, 0.18)]
     for f in DATA["fills"]:
-        area, up = Polygon(utm(f["r"])), f.get("up", 0)  # con `up`, sobre la acera, y por capas
+        up = f.get("up", 0)  # con `up`, sobre la acera, y por capas
+        area = Polygon(utm(f["r"]))
         if f.get("floor"):  # solo donde no hay césped ni agua
             area = area.difference(classes[3]).difference(classes[6])
         out += [(q, tuple(f["c"]), 0.12 + 0.012 * up if up else LOW if f.get("low") else FLAT) for q in drape(area if up else area.intersection(asphalt))]
@@ -188,7 +211,7 @@ def paint(roads, paths, osm, classes, near, flush, gores):
         out += hatch(g, 2.6, 0.5, WHITE, (0.7,)) + outline(g, 0.15)
     for i in DATA["islets"]:
         area = Polygon(utm(i["r"])).intersection(asphalt)
-        out += hatch(area, 1.7, 0.6, WHITE, (0.5,)) + [(q, WHITE, FLAT) for g in shapely.get_parts(area) if g.geom_type == "Polygon" for q in ribbon(g.exterior, 0.15)]
+        out += hatch(area, 1.7, 0.6, WHITE, (i.get("turn", 0.5),)) + [(q, WHITE, FLAT) for g in shapely.get_parts(area) if g.geom_type == "Polygon" for q in ribbon(g.exterior, 0.15)]
     return out
 
 

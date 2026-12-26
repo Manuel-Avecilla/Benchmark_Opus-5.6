@@ -1,6 +1,7 @@
 {
  "moved": [{"_": "Cinequinto: la huella de la fuente pisa el carril; se lleva a donde está en la ortofoto", "by": [-7, -6], "at": [[-441,-24],[-362,-14],[-454,61],[-372,71]]}],"_": "Aspecto de cada promoción: plantas, tipo de fachada y color, anotados a ojo a partir de capturas aportadas por el usuario (no se ha calcado geometría de ellas). Las huellas de 'extra' están trazadas sobre la ortofoto PNOA (CC BY 4.0 scne.es). Metros locales, z hacia el sur. Los estilos están en src/world/looks.ts.",
 "blocks": [
+ {"_": "bloque de cuatro plantas de Condequinto: ladrillo rosado y cubierta parda", "look": "ladrillo_bandas", "floors": 4, "c": [134, 114, 100], "at": [[-255,-1168]]},
  {"_": "bloque curvo del metro", "look": "blanco", "floors": 8, "c": [168, 100, 92], "at": [[-382.6, -857.6]]},
  {"_": "colegio nuevo", "look": "colegio_blanco", "floors": 2, "kind": 3, "c": [214, 208, 200], "at": [[710.6, 707]]},
  
@@ -36,12 +37,14 @@
  {"look": "blanco_verde", "floors": 3, "at": [[-180,222]]}
  ],
 "zones": [
- {"_": "cubiertas (`roof`): teja de un tono o azoteas, según las capturas; aquí, las hileras más rojas del este", "look": "casa_blanca", "roof": {"tile": [170, 112, 92]}, "r": [[330, 30], [470, -60], [580, 150], [480, 330], [200, 170]]},
- {"look": "casa_blanca", "roof": {"tile": [150, 114, 96]}, "r": [[95, -215], [330, -190], [470, -20], [330, 60], [200, 170], [110, 130]]},
- {"look": "casa_mixta", "roof": {"flat": [172, 154, 144]}, "r": [[-25, 95], [62, 85], [112, 130], [88, 185], [18, 272], [-30, 255]]},
- {"look": "casa_blanca", "roof": {"tile": [150, 114, 96]}, "r": [[80, 120], [250, 120], [200, 220], [100, 320], [10, 285], [40, 235]]},
- {"look": "casa_mixta", "roof": {"flat": [174, 158, 148]}, "r": [[-345, -5], [-85, 30], [-105, 205], [-320, 150]]},
- {"look": "casa_blanca", "roof": {"tile": [174, 146, 126]}, "r": [[-370, 165], [-120, 250], [-110, 370], [-360, 290]]},
+ {"_": "Condequinto: hileras de ladrillo rosado junto a las pistas y, enfrente, casas blancas de teja parda", "look": "casa_rosada", "roof": {"tile": [166, 116, 96]}, "r": [[-370,-1275],[-300,-1185],[-178,-1282],[-110,-1375],[-240,-1420]]},
+ {"look": "casa_blanca", "roof": {"tile": [142, 110, 94]}, "r": [[-450,-1170],[-360,-1212],[-300,-1190],[-266,-1108],[-360,-1032],[-455,-1080]]},
+ {"_": "cubiertas (`roof`): teja de un tono o azoteas, según las capturas; aquí, las hileras más rojas del este", "look": "casa_blanca", "roof": {"tile": [180, 104, 80]}, "r": [[330, 30], [470, -60], [580, 150], [480, 330], [200, 170]]},
+ {"look": "casa_blanca", "roof": {"tile": [162, 106, 86]}, "r": [[95, -215], [330, -190], [470, -20], [330, 60], [200, 170], [110, 130]]},
+ {"look": "casa_mixta", "roof": {"flat": [118, 102, 88]}, "r": [[-25, 95], [62, 85], [112, 130], [88, 185], [18, 272], [-30, 255]]},
+ {"look": "casa_blanca", "roof": {"tile": [162, 106, 86]}, "r": [[80, 120], [250, 120], [200, 220], [100, 320], [10, 285], [40, 235]]},
+ {"look": "casa_mixta", "roof": {"flat": [118, 102, 88]}, "r": [[-345, -5], [-85, 30], [-105, 205], [-320, 150]]},
+ {"look": "casa_blanca", "roof": {"tile": [146, 112, 94]}, "r": [[-370, 165], [-120, 250], [-110, 370], [-360, 290]]},
  {"look": "casa_blanca", "roof": {"tile": [178, 114, 96]}, "r": [[-374, 410], [-130, 430], [-130, 520], [-250, 600], [-370, 650]]},
  {"_": "hileras de Genciana: teja parda; al oeste, cubiertas de placas solares", "look": "casa_blanca", "roof": {"tile": [156, 128, 110]}, "r": [[-385, 1440], [-245, 1385], [-200, 1510], [-345, 1560]]},
  {"look": "casa_blanca", "roof": {"tile": [104, 88, 80]}, "r": [[-475, 1475], [-385, 1445], [-345, 1545], [-460, 1600]]},
@@ -50,7 +53,7 @@
  {"look": "casa_blanca", "r": [[-20,130],[120,100],[250,180],[130,310],[10,270]]},
  {"look": "casa_mixta", "r": [[-345,-5],[-85,30],[-105,205],[-320,150]]},
  {"look": "casa_mixta", "r": [[-370,165],[-120,250],[-110,370],[-360,290]]},
- {"look": "casa_beis", "r": [[-580,215],[-375,215],[-375,640],[-480,640],[-590,420]]},
+ {"look": "casa_beis", "gable": 1, "roof": {"tile": [172, 134, 108]}, "r": [[-580,215],[-375,215],[-375,640],[-480,640],[-590,420]]},
  {"look": "casa_salmon", "r": [[-374,410],[-130,430],[-130,520],[-250,600],[-370,650]]},
  {"look": "casa_ladrillo", "r": [[-140,430],[40,480],[40,540],[-140,540]]},
  {"look": "casa_salmon", "r": [[210,570],[330,630],[300,730],[190,660]]},

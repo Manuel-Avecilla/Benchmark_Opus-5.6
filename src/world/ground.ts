@@ -17,6 +17,7 @@ export function groundMesh(d: GroundData, material: THREE.Material) {
       if (cls === Surface.Pitch) return real * 1.25 + 12;
       if (cls === Surface.Base) return grey + (real - grey) * 1.1 + grey * 0.25 + 12;
       if (cls === Surface.Yard) return (real * 0.75 + grey * 0.25) * 1.12 + 4;
+      if (cls === Surface.Asphalt && bytes[c + 3] === 4) return [186, 183, 176][k]; // aparcamiento de hormigón
       return cls === Surface.Paint || cls === Surface.Kerb ? real : 255;
     };
     [r, g, b].forEach((real, k) => { tint[i * 3 + k] = Math.max(0, Math.min(255, tone(real, k))); });

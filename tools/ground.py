@@ -77,7 +77,7 @@ def surfaces(osm, roads, paths, rails, items, bands):
     asphalt = u(lane + lots)
     # se rellenan las rendijas entre calzadas casi pegadas
     asphalt = asphalt.buffer(0.8, quad_segs=2).buffer(-0.8, quad_segs=2)
-    island = medians([r for r in roads if r["name"] not in details.DATA["flush"]]).difference(details.soft())
+    island = medians([r for r in roads if r["name"] not in details.DATA["flush"]]).difference(details.soft().union(u(details.paved())))
     asphalt = u([asphalt, flush(roads).buffer(1)])
     asphalt = asphalt.difference(island)
     # ante una fachada siempre queda acera: el asfalto solo pasa de ahí por el carril imprescindible
@@ -107,7 +107,7 @@ def surfaces(osm, roads, paths, rails, items, bands):
     plaza = plaza.difference(lawn.union(dirt))
     layers = [
         (ASPHALT, asphalt),
-        (RAIL, u([r.buffer(1.7) for r in rails]) if rails else shapely.Polygon()),
+        (RAIL, u([*(r.buffer(1.7) for r in rails), street.trench(rails, asphalt)]) if rails else shapely.Polygon()),
         (WATER, area(lambda t: t.get("leisure") == "swimming_pool" or t.get("natural") == "water")),
         (CYCLE, ways("cycleway")),
         (SIDEWALK, u(urban).difference(field).simplify(0.15)),
@@ -188,7 +188,7 @@ def yards(image, classes, items, playable, parks):
     return {**classes, GRASS: u([classes[GRASS].difference(albero), lawn]), TRACK: u([classes[TRACK], albero]), YARD: paved}
 
 
-def lanes(roads, asphalt):
+def lanes(roads, asphalt, pale):
     """Asfalto partido por calle, de la más importante a la menor: el cambio de firme cae en el borde de la vía y no a saltos de triángulo."""
     rank = {"motorway": 0, "trunk": 0, "primary": 1, "secondary": 1, "tertiary": 2, "service": 4}
     groups = {}
@@ -196,7 +196,7 @@ def lanes(roads, asphalt):
         k = rank.get(r["cls"].split("_")[0], 3)
         v = 0 if k == 0 else PAVED[paving(r["name"]) % 4]
         groups.setdefault((k, v), []).append(r["line"].buffer(r["w"] / 2 + 0.4, cap_style="flat", quad_segs=3))
-    out, left = [], asphalt
+    out, left = [(CONCRETE, asphalt.intersection(pale))], asphalt.difference(pale)
     for (_, v), geoms in sorted(groups.items()):
         zone = shapely.union_all(geoms).buffer(1.5, quad_segs=2).buffer(-1.5, quad_segs=2)  # sin cuñas en las curvas, entre un tramo y el siguiente
         out.append((v, left.intersection(zone)))
@@ -204,6 +204,7 @@ def lanes(roads, asphalt):
     return out + [(0, left)]
 
 
+CONCRETE = 4  # hormigón claro
 PAVED = (0, 0, 2, 3)  # las dos primeras variantes de asfalto comparten textura
 
 

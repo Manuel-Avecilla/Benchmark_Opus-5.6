@@ -263,3 +263,23 @@ Las mismas diez vistas, ampliadas trozo a trozo.
 | A-376: línea de arcén continua y cuñas rayadas en los ramales | Que existen, bueno; el dibujo del rayado, normalizado |
 | Metro Olivar de Quinto: la vía en trinchera entre dos muros corridos con malla | Buena; alto del muro, a ojo |
 | Una sola malla entre pistas pegadas | Buena |
+
+### Pulido del mapa, paquete 3: diez vistas aéreas
+![El juego antes y después desde la cámara de las capturas del tercer paquete](img/pulido_3.jpg)
+
+Mismo método y mismo uso que los paquetes anteriores: las capturas solo se miran; todo lo dibujado sale de la ortofoto.
+
+| Qué | Certeza |
+|---|---|
+| Metro: vías con traviesas y carriles, en una zanja corrida entre muros de hormigón con malla | Buena; alto del muro, a ojo |
+| Aparcamientos de los metros Condequinto y Olivar de Quinto: firme de hormigón claro, filas, árboles y plazas verdes de recarga | Buena; el número de plazas, aproximado |
+| Autovía a la altura de Condequinto: franja de tierra con arbustos entre la autovía y la vía de servicio, paseo de palmeras y seto de cipreses | Franja, paseo y seto, buenos; el punto exacto de cada arbusto, aproximado |
+| Colegios Gloria Fuertes, Mariana de Pineda, Rafael Alberti y San Alberto Magno: tapias y setos del perímetro, pistas sin jaula, color de cada pista y zonas de tierra | Buena; alto de las tapias, a ojo |
+| Isletas rayadas junto al Rafael Alberti y a las pistas de Condequinto; medianas de césped con palmeras | Buena; el dibujo del rayado, normalizado |
+| Pistas de Condequinto: la grande celeste y las tres azules | Buena |
+| Casas beis junto al Rafael Alberti a dos aguas; hileras rosadas y casas blancas de Condequinto | Tipo de cubierta, bueno; el tono, a ojo |
+| Prolongación de la pantalla acústica junto a la calle Ramón Carande y camino de tierra al oeste del metro Olivar de Quinto | Buena |
+
+La ortofoto es posterior a las capturas. Donde no coinciden se deja lo más reciente: la cubierta blanca sobre la pista de Los Pinos, las placas solares y la explanada de la parroquia, sin el jardín de arena.
+
+Queda sin afinar: escalera sur de la pasarela de Condequinto, banda marrón del bloque curvo, líneas amarillas y huerto del Rafael Alberti, invernaderos y lindes de los campos al oeste del metro Olivar de Quinto, y lo que ya quedaba del paquete 2.

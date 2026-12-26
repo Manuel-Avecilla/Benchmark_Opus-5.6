@@ -1,5 +1,10 @@
 {"_": "Huellas de la fuente partidas en piezas y trazos propios sobre la ortofoto PNOA (CC BY 4.0 scne.es). Metros locales, z hacia el sur. h: alto del alero; y: base de las piezas elevadas; f: plantas; c: color de cubierta. Alturas contadas por plantas, no medidas.",
 "sites": [
+{"_": "graderío entre la pista y el patio de arena del Rafael Alberti", "name": "gradas-alberti", "trace": 1, "parts": [
+ {"line": [[-534.6,193.6],[-506.4,196.4]], "w": 1, "k": 5, "h": 0.45, "a": 0, "wall": "#c9c6bd", "c": [200,197,188]},
+ {"line": [[-534.7,194.6],[-506.5,197.4]], "w": 1, "k": 5, "h": 0.9, "a": 0, "wall": "#c9c6bd", "c": [200,197,188]}]},
+{"_": "puerta de la estación", "name": "metro-olivar-puerta", "trace": 1, "parts": [
+ {"r": [[-677.57, 959.95], [-674.44, 957.46], [-674.66, 957.19], [-677.78, 959.68]], "k": 5, "h": 3, "a": 0, "wall": "#2c3034", "c": [60,64,68]}]},
  {"_": "toldos verdes de los juegos infantiles de Los Pinos", "name": "toldo-0", "at": [[212.2, 477.8]], "parts": [{"y": 3, "h": 3.3, "posts": 5, "post": "#4d5a52", "c": [62, 132, 104], "tex": "plain"}]},
  {"_": "toldos verdes de los juegos infantiles de Los Pinos", "name": "toldo-1", "at": [[-74.3, 379.1]], "parts": [{"y": 3, "h": 3.3, "posts": 5, "post": "#4d5a52", "c": [62, 132, 104], "tex": "plain"}]},
  

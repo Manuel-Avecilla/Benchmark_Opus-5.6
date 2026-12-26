@@ -27,6 +27,7 @@ def pools(osm, image, items, playable):
     r, g, b = (image[..., k].astype(float) for k in range(3))
     top, low = image.max(2).astype(float), image.min(2).astype(float)
     known = [q.buffer(1.5) for q, _ in osm.areas(lambda t: t.get("leisure") in ("swimming_pool", "pitch") or t.get("natural") == "water")]
+    known += [q.buffer(8) for q, _ in osm.areas(lambda t: t.get("amenity") in ("school", "kindergarten"))]  # sus cubiertas azules asoman de la huella
     blue = (b > r * 1.16) & (g > r * 1.1) & (top > 105) & (top - low > 24)
     blue &= ~burn(known) & ~burn([q["geom"].buffer(0.6) for q in items]) & burn([playable])
     blue = binary_fill_holes(binary_closing(binary_opening(blue), iterations=2))

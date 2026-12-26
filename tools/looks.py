@@ -98,6 +98,7 @@ def apply(items):
                 b["look"] = zone["look"]
                 if "roof" in zone:
                     b["roof"] = zone["roof"]
+                b["gable"] = zone.get("gable")
 
 
 def trees(kind, e, n, r):

@@ -11,7 +11,7 @@ LINE = 0.09
 
 def missing():
     """Pistas con forma de área de OSM, para que el resto de la tubería las trate igual."""
-    return [(Polygon(details.utm(p["r"])), {"leisure": "pitch", "sport": p["sport"], "color": p.get("c"), "open": p.get("open"), "id": "ortofoto"}) for p in details.DATA["pitches"]]
+    return [(Polygon(details.utm(p["r"])), {"leisure": "pitch", "sport": p["sport"], "color": p.get("c"), "open": p.get("open"), "fenced": p.get("fenced"), "id": "ortofoto"}) for p in details.DATA["pitches"]]
 
 
 def plain(geom, tags):

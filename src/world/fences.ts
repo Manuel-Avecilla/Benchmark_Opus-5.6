@@ -19,6 +19,7 @@ const KINDS: { h: number; solid: number; thick: number; span: number; open?: boo
   { h: 1.9, solid: 0, thick: 0, span: 2 }, // malla baja de parque
   { h: 2, solid: 2, thick: 0.08, span: 3.2 }, // portón de cochera
   { h: 2, solid: 2, thick: 0.08, span: 1.1, open: true }, // puerta de parcela: cede al empujarla
+  { h: 3.6, solid: 1.8, thick: 0.3, span: 3 }, // malla sobre muro de hormigón de la vía
 ];
 const S = 64, CHUNK = 200;
 
@@ -54,7 +55,7 @@ function texture() {
   // portón y puerta: chapa pintada con cuarterones y su marco claro
   const leaf = (row: number, color: string, dark: string, step: number) => { rail(row, 0, S, color); g.fillStyle = dark; for (let x = 0; x < S; x += step) g.fillRect(x, row * S + 6, 1, S - 10); rail(row, 5, 2, dark); rail(row, 34, 2, dark); g.fillStyle = "#e4ddcf"; g.fillRect(0, row * S, 3, S); g.fillRect(S - 3, row * S, 3, S); };
   leaf(12, "#5b4a3d", "#3f332a", 5); leaf(13, "#54463b", "#372d26", 9); g.fillStyle = "#c9b27a"; g.fillRect(48, 13 * S + 30, 5, 4);
-  mesh(10, 32); blocks(10, 32, "#c9ad84", "#a98f69", 16, 6); mesh(11, S);
+  mesh(14, 32); masonry(14, 0.5, 186); g.fillStyle = "#9b978d"; g.fillRect(0, 14 * S + 32, 1, 32); mesh(10, 32); blocks(10, 32, "#c9ad84", "#a98f69", 16, 6); mesh(11, S);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = THREE.RepeatWrapping;

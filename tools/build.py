@@ -182,7 +182,7 @@ def main():
     classes, turf = grounds, raster == gd.GRASS
     raster = gd.class_raster(classes)
 
-    clear = shapely.unary_union([shapely.LineString(sites.utm(w)).buffer(3) for w in decks.FOOTBRIDGE["ways"] + [decks.FOOTBRIDGE["deck"]]] + [b["geom"].buffer(0.5) for b in aerial])
+    clear = shapely.unary_union([shapely.LineString(sites.utm(w)).buffer(3) for w in decks.FOOTBRIDGE["ways"] + [decks.FOOTBRIDGE["deck"]]] + [b["geom"].buffer(0.5) for b in aerial] + [classes[gd.RAIL].buffer(0.8)])  # ni árboles en la zanja del metro
     keep = ~shapely.contains_xy(clear, te, tn)
     te, tn, tr, species = (a[keep] for a in (te, tn, tr, species))
 
@@ -207,8 +207,8 @@ def main():
     shapely.prepare(corner)
     white = [(q, details.WHITE, details.FLAT) for q in rd.markings(road, osm, classes[gd.ASPHALT]) + parking.lines(slots)]
     walked = [r for r in road if not gd.fast(r)]
-    STATE.update(classes=classes, terrain=terrain, tint=tint, corner=corner, paving=np.array([gd.paving(r["name"]) for r in walked]), asphalt=gd.lanes(road, classes[gd.ASPHALT]), plots=shapely.STRtree(shapely.get_parts(classes[gd.YARD])), pitches=gd.pitch_colors(osm, image), by_sector=by_sector,
-                 paint=white + details.paint(road, paths, osm, classes, corner, gd.flush(road), gd.gores(road)) + courts.paint(osm) + photo.rims(osm, playable), road_tree=shapely.STRtree([r["line"] for r in walked]))
+    STATE.update(classes=classes, terrain=terrain, tint=tint, corner=corner, paving=np.array([gd.paving(r["name"]) for r in walked]), asphalt=gd.lanes(road, classes[gd.ASPHALT], details.concrete(osm)), plots=shapely.STRtree(shapely.get_parts(classes[gd.YARD])), pitches=gd.pitch_colors(osm, image), by_sector=by_sector,
+                 paint=white + details.paint(road, paths, osm, classes, corner, gd.flush(road), gd.gores(road)) + details.tracks([r.intersection(classes[gd.RAIL]).intersection(playable) for r in rails]) + courts.paint(osm) + photo.rims(osm, playable), road_tree=shapely.STRtree([r["line"] for r in walked]))
     keys = [(i, j) for i in range((E1 - E0) // gd.SECTOR) for j in range((N1 - N0) // gd.SECTOR)]
     with ProcessPoolExecutor() as pool:  # fork: los procesos heredan STATE
         sectors = list(pool.map(sector_job, keys, chunksize=4))
