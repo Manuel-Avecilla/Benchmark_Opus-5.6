@@ -1,4 +1,5 @@
 import type { Mark } from "../actors/sight";
+import { Surface } from "../world/data";
 import type { World } from "../world/world";
 import type { Gps } from "./gps";
 
@@ -31,13 +32,24 @@ export class MapView {
     this.radar = radar.getContext("2d")!;
     const { info, terrain, streets } = world, [W, H] = info.size, w = W / RES, h = H / RES;
     this.plan.width = w; this.plan.height = h;
-    const g = this.plan.getContext("2d")!, img = g.createImageData(w, h), rgb = COLORS.map((c) => { const n = parseInt(c.length === 4 ? c.slice(1).replace(/./g, "$&$&") : c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; });
-    for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) { const c = rgb[terrain.classes[y * RES * W + x * RES]]; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; }
+    const g = this.plan.getContext("2d")!, img = g.createImageData(w, h), parse = (c: string) => { const n = parseInt(c.length === 4 ? c.slice(1).replace(/./g, "$&$&") : c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }, rgb = COLORS.map(parse);
+    // las calles del golf no son pistas de tierra batida: cada zona con nombre da su color
+    const court = (x: number, z: number) => { const own = streets.places.find((p) => streets.inside(x, z, p.poly)); return own ? parse(own.color) : rgb[Surface.Pitch]; };
+    for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) { const cls = terrain.classes[y * RES * W + x * RES], c = cls === Surface.Pitch ? court(info.west + x * RES, info.north + y * RES) : rgb[cls]; img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255; }
     g.putImageData(img, 0, 0);
     g.setTransform(1 / RES, 0, 0, 1 / RES, -info.west / RES, -info.north / RES);
-    // fuera del límite jugable, apagado
-    g.fillStyle = "rgba(40,34,26,.45)"; g.beginPath(); g.rect(info.west, info.north, W, H);
-    streets.poly.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); g.fill("evenodd");
+    // fuera del límite jugable se apaga poco a poco hasta el color del fondo: el borde no es un corte
+    const edge = new Path2D(); edge.rect(info.west - 400, info.north - 400, W + 800, H + 800);
+    streets.poly.forEach(([x, z], i) => (i ? edge.lineTo(x, z) : edge.moveTo(x, z))); edge.closePath();
+    g.fillStyle = OUTSIDE;
+    for (const [blur, alpha] of [[9, 0.5], [45, 0.72]]) { g.filter = `blur(${blur}px)`; g.globalAlpha = alpha; g.fill(edge, "evenodd"); }
+    g.filter = "none"; g.globalAlpha = 1;
+    // y el rectángulo de datos se funde también con el fondo
+    for (const [x0, z0, x1, z1] of [[0, 0, 1, 0], [W, 0, W - 1, 0], [0, 0, 0, 1], [0, H, 0, H - 1]]) {
+      const fade = g.createLinearGradient(info.west + x0, info.north + z0, info.west + x0 + (x1 - x0) * 160, info.north + z0 + (z1 - z0) * 160);
+      fade.addColorStop(0, OUTSIDE); fade.addColorStop(1, `${OUTSIDE}00`);
+      g.fillStyle = fade; g.fillRect(info.west, info.north, W, H);
+    }
     this.controls();
   }
 
@@ -140,11 +152,13 @@ export class MapView {
       boxes.push([x, y, bx, by]);
       g.save(); g.translate(x, y); g.rotate(a); g.strokeStyle = "rgba(255,255,255,.9)"; g.lineWidth = 3; g.strokeText(text, 0, 0); g.fillStyle = fill; g.fillText(text, 0, 0); g.restore();
     };
-    for (const [, x, z, name] of info.metro) if (name) label(`Metro ${name}`, sx(x / 10), sy(z / 10), 0, "#1f6b3a");
+    for (const [, x, z, name] of info.metro) if (name && streets.inside(x / 10, z / 10)) label(`Metro ${name}`, sx(x / 10), sy(z / 10), 0, "#1f6b3a");
+    if (k > 0.25) for (const [name, x, z] of info.places) label(name, sx(x / 10), sy(z / 10), 0, "#3f6a1f");
     if (k > 0.5) for (const [name, x, z] of info.parks) label(name, sx(x / 10), sy(z / 10), 0, "#3f6a1f");
     for (const e of [...best.values()].sort((a, b) => b.len - a.len)) {
       if (e.len * k < 34) break;
       const p = streets.at(e, e.len / 2);
+      if (!streets.inside(p.x, p.z)) continue;
       let a = Math.atan2(-Math.cos(p.a), -Math.sin(p.a));
       if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI;
       label(e.n, sx(p.x), sy(p.z), a, "#2a2118");

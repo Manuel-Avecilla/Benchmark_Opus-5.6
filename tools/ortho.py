@@ -15,7 +15,8 @@ def load():
         c = int((x - E0) / ORTHO_RES)
         r = int((N1 - y - 1000) / ORTHO_RES)
         cut = max(0, -r)
-        out[r + cut:r + len(tile), c:c + tile.shape[1]] = tile[cut:]
+        spot = out[r + cut:r + len(tile), c:c + tile.shape[1]]
+        spot[:] = tile[cut:cut + spot.shape[0], :spot.shape[1]]
     return out
 
 

@@ -177,7 +177,7 @@ export class Game {
     if (fresh) { this.combat.disarm(); this.loot.money = 0; this.locks.pick = false; }
     let p = { x: s.x, z: s.z, a: s.a ?? 0 };
     if (s.a === undefined) {
-      const n = this.world.streets.nearest(s.x, s.z, 90, (e) => !/motorway|trunk|primary/.test(e.c))!;
+      const n = this.world.streets.nearest(s.x, s.z, 600, (e) => !/motorway|trunk|primary/.test(e.c))!;
       p = this.world.streets.at(n.e, n.s, (n.side >= 0 ? 1 : -1) * (n.e.w / 2 + 1.1));
     }
     this.car = null; this.indoors = null; this.meal.stop(); this.courier.reset(); this.heist.reset(fresh); this.cashpoints.reset(fresh);

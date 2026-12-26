@@ -7,7 +7,7 @@ import pyarrow.dataset as ds
 import pyarrow.fs as fs
 import pyarrow.parquet as pq
 
-from config import E0, E1, N0, N1, ORTHO_RES, OVERTURE, RAW, geo_bbox
+from config import CUTS, E0, E1, N0, N1, ORTHO_RES, OVERTURE, RAW, geo_bbox
 
 UA = {"User-Agent": "map-research/1.0"}
 
@@ -38,13 +38,13 @@ def overture(theme, kind):
 
 def main():
     jobs = []
-    w, s, e, n = geo_bbox()
-    nx, ny = 3, 4
-    for i in range(nx):
-        for j in range(ny):
-            b = (w + (e - w) * i / nx, s + (n - s) * j / ny, w + (e - w) * (i + 1) / nx, s + (n - s) * (j + 1) / ny)
-            jobs.append((get, "https://www.openstreetmap.org/api/0.6/map?bbox=" + ",".join(f"{v:.6f}" for v in b),
-                         RAW / "osm" / f"{i}_{j}.xml"))
+    for name, nx, ny, rect in CUTS:
+        w, s, e, n = geo_bbox(rect)
+        for i in range(nx):
+            for j in range(ny):
+                b = (w + (e - w) * i / nx, s + (n - s) * j / ny, w + (e - w) * (i + 1) / nx, s + (n - s) * (j + 1) / ny)
+                jobs.append((get, "https://www.openstreetmap.org/api/0.6/map?bbox=" + ",".join(f"{v:.6f}" for v in b),
+                             RAW / "osm" / f"{name}{i}_{j}.xml"))
     # margen de 100 m para poder suavizar y muestrear los bordes
     jobs.append((get, "https://servicios.idee.es/wcs-inspire/mdt?service=WCS&version=2.0.1&request=GetCoverage"
                  f"&coverageId=Elevacion25830_5&subset=x({E0-100},{E1+100})&subset=y({N0-100},{N1+100})&format=image/tiff",

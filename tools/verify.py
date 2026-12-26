@@ -16,7 +16,7 @@ import sites
 import street
 from looks import DATA as LOOKS
 from roads import DRIVE
-from ground import ASPHALT, CYCLE, PLAZA, SIDEWALK
+from ground import ASPHALT, CYCLE, PLAZA, SIDEWALK, ruins
 
 
 def load(name):
@@ -87,7 +87,8 @@ def strays(world, utm, solid, playable):
 
 def main():
     playable = Polygon(PLAYABLE)
-    items = looks.open_courts(looks.move(overture_buildings()))
+    fallen = ruins(Osm())  # derribados: la fuente todavía los da en pie
+    items = [b for b in looks.open_courts(looks.move(overture_buildings())) if not any(g.contains(b["geom"].representative_point()) for g in fallen)]
     gone, ground, aerial = sites.expand(items)
     # los edificios trazados de nuevo sobre la ortofoto se comprueban por sus piezas
     redrawn = {b["id"] for s in sites.DATA["sites"] if s.get("trace") for b in (sites.source(items, *p) for p in s.get("at", []))}

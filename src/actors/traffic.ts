@@ -174,7 +174,7 @@ export class Traffic {
 
     const near = streets.near(px, pz, 150);
     for (const e of near) if (!this.parkedEdges.has(e.id)) this.park(e, px, pz);
-    const roads = near.filter((e) => SPEED[e.c] && e.len > 12);
+    const roads = near.filter((e) => SPEED[e.c] && e.len > 12 && !e.x);
     if (!roads.length) return;
     const alive = this.people.filter((p) => !p.dead);
     if (!this.cars.some((c) => c.kind === "blindado")) this.truck -= 0.4;
@@ -275,7 +275,7 @@ export class Traffic {
 
   private turn(d: Driver) {
     const { streets } = this.world, node = d.dir > 0 ? d.e.b : d.e.a;
-    const options = streets.out[node].map((id) => streets.edges[id]).filter((e) => e !== d.e && SPEED[e.c]).filter((e) => { const m = streets.at(e, e.len / 2); return streets.inside(m.x, m.z); });
+    const options = streets.out[node].map((id) => streets.edges[id]).filter((e) => e !== d.e && SPEED[e.c] && !e.x).filter((e) => { const m = streets.at(e, e.len / 2); return streets.inside(m.x, m.z); });
     if (!options.length) {
       // calle sin salida: media vuelta, o se retira si es de sentido único
       if (d.e.o) d.stuck = 99; else { d.dir = -d.dir; d.s = clamp(d.s, 0, d.e.len); }

@@ -69,6 +69,39 @@ def verge(r, tree):
     return 1.8 if r["w"] < 6 else 2.4
 
 
+FAIRWAY, GREEN, TEE, SAND, SLAB = (84, 116, 54), (98, 144, 74), (92, 130, 62), (186, 172, 136), (132, 128, 119)
+
+
+def ruins(osm):
+    """Edificios derribados de los que solo queda la solera."""
+    return [g for g, t in osm.areas(lambda t: t.get("building") == "ruins" and t.get("building:levels") == "0")]
+
+
+def canal(osm):
+    """Lámina de agua del canal: OSM solo da el eje y la ortofoto, unos 17 m de ancho."""
+    lines = [osm.line(r) for r, t in osm.ways.values() if t.get("waterway") == "canal"]
+    return shapely.unary_union([g.buffer(8.5, cap_style="flat", quad_segs=4) for g in lines if g is not None])
+
+
+def ponds(osm):
+    """Agua natural con su color: el canal baja turbio y las lagunas son verdosas. Las que OSM dibuja mal llevan la orilla trazada en la ortofoto."""
+    fixed = details.zone("ponds")
+    lakes = [g for g, t in osm.areas(lambda t: t.get("natural") == "water" and t.get("water") != "canal") if g.intersection(fixed).area < 100]
+    return [(canal(osm), (100, 116, 104)), *((g, (70, 88, 80)) for g in (*lakes, fixed))]
+
+
+def turf(osm):
+    """Piezas del campo de golf y soleras, sin solapes y con su color: van sobre el césped como si fueran pistas."""
+    kinds = ((("bunker",), SAND), (("green",), GREEN), (("tee",), TEE), (("fairway", "driving_range"), FAIRWAY))
+    out, used = [(g, SLAB) for g in ruins(osm)], shapely.Polygon()
+    for names, color in kinds:
+        area = shapely.unary_union([g for g, _ in osm.areas(lambda t: t.get("golf") in names)])
+        # un dedo más pequeñas, como las pistas: así el color no se mezcla con el de al lado
+        out += [(p, color) for p in parcels.polygons(area.difference(used).buffer(-0.06)) if p.area > 4]
+        used = used.union(area)
+    return out
+
+
 def surfaces(osm, roads, paths, rails, items, bands):
     """Polígonos por clase, de mayor a menor prioridad y mutuamente excluyentes."""
     u = shapely.unary_union
@@ -108,11 +141,11 @@ def surfaces(osm, roads, paths, rails, items, bands):
     layers = [
         (ASPHALT, asphalt),
         (RAIL, u([*(r.buffer(1.7) for r in rails), street.trench(rails, asphalt)]) if rails else shapely.Polygon()),
-        (WATER, area(lambda t: t.get("leisure") == "swimming_pool" or t.get("natural") == "water")),
+        (WATER, u([area(lambda t: t.get("leisure") == "swimming_pool"), *(g for g, _ in ponds(osm))])),
         (CYCLE, ways("cycleway")),
         (SIDEWALK, u(urban).difference(field).simplify(0.15)),
         # un dedo más pequeñas: si dos se tocan, sus triángulos se mezclarían y el color también
-        (PITCH, u([g.buffer(-0.06) for g, _ in osm.areas(lambda t: t.get("leisure") == "pitch")])),
+        (PITCH, u([*(g.buffer(-0.06) for g, _ in osm.areas(lambda t: t.get("leisure") == "pitch")), *(g for g, _ in turf(osm))])),
         (PLAZA, u([plaza, ways("footway", "pedestrian", "steps")])),
         (TRACK, u([ways("track", "path"), dirt, details.zone("dirt"), details.zone("earth"), middle, *parking.lots(osm, False)])),
         (GRASS, area(lambda t: t.get("leisure") in ("park", "garden", "golf_course") or t.get("landuse") == "grass" or t.get("natural") in ("grassland", "scrub")).union(lawn).union(details.zone("lawn")).union(details.zone("turf"))),
@@ -243,7 +276,8 @@ def pitch_colors(osm, image):
     for k, c in enumerate(known):
         if c:
             color[k] = c
-    return shapely.STRtree(geoms), color.clip(0, 255).astype(np.uint8)
+    links = turf(osm)
+    return shapely.STRtree(geoms + [g for g, _ in links]), np.concatenate([color.clip(0, 255), [c for _, c in links]]).astype(np.uint8), ponds(osm)
 
 
 def sector_mesh(ix, iy, classes, asphalt, paint, terrain, tint, pitches, corner):
@@ -299,6 +333,13 @@ def sector_mesh(ix, iy, classes, asphalt, paint, terrain, tint, pitches, corner)
         # por triángulo, para que el color no se mezcle entre pistas vecinas
         mid = pts[play].reshape(-1, 3, 2).mean(1)
         color[play] = np.repeat(pitches[1][pitches[0].nearest(shapely.points(mid))], 3, 0)
+    # las piscinas se quedan en blanco: su azul lo pone la textura
+    color[cls == WATER] = 255
+    for body, shade in pitches[2]:
+        near = shapely.clip_by_rect(body, *zone.buffer(1).bounds).buffer(0.1)
+        if not near.is_empty:
+            shapely.prepare(near)
+            color[(cls == WATER) & shapely.contains_xy(near, pts[:, 0], pts[:, 1])] = shade
     return np.column_stack([pts[:, 0] - e0, y, n1 - pts[:, 1]]), cls, color, np.pad(firm, (0, len(cls) - len(firm)))
 
 

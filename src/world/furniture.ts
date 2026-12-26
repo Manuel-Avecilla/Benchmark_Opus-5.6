@@ -57,6 +57,12 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
     // hito flexible, separador de carril y media esfera
     hito: () => [cone(0.09, 0.1, 0.75, 0.38, 8, 0x2a62b5), cone(0.105, 0.105, 0.09, 0.6, 8, 0xeef0f0), cone(0.105, 0.105, 0.09, 0.42, 8, 0xeef0f0), cone(0.16, 0.18, 0.04, 0.02, 8, 0x2a62b5)],
     separador: () => [paint(new THREE.CylinderGeometry(0.1, 0.27, 0.16, 4, 1).rotateY(Math.PI / 4).scale(4.6, 1, 0.9).translate(0, 0.08, 0), 0x2f6cc4)],
+    // calle cortada: barrera de plástico en dos piezas y, en medio, señal con panel
+    corte: () => [0, 1].flatMap((k) => [box(1, 0.3, 0.56, k - 0.5, 0.15, 0, k ? 0xe9e7e0 : 0xc8392b), box(1, 0.55, 0.26, k - 0.5, 0.57, 0, k ? 0xe9e7e0 : 0xc8392b)]),
+    cortada: () => [box(0.07, 2.3, 0.07, -0.5, 1.15, 0, 0x888888), box(0.07, 2.3, 0.07, 0.5, 1.15, 0, 0x888888), box(1.7, 0.36, 0.05, 0, 1.2, -0.05, 0xf2f0ea), ...[-0.6, -0.2, 0.2, 0.6].map((x) => box(0.2, 0.36, 0.02, x, 1.2, -0.085, 0xc8392b)), disc(0.42, 2.1, -0.05, 0xc22a22), disc(0.31, 2.1, -0.075, 0xf4f2ec)],
+    // hoyo del campo de golf
+    bandera: () => [box(0.035, 2.2, 0.035, 0, 1.1, 0, 0xf2f0ea), paint(new THREE.CylinderGeometry(0.26, 0.26, 0.02, 3).scale(1.3, 1, 1).rotateX(Math.PI / 2).translate(0.24, 2, 0), 0xd8362a), cone(0.07, 0.07, 0.02, 0.012, 8, 0x1d2420)],
+    escombro: () => [[0.7, 0.3, 0.5, 0, 0.1, 0, 0.3], [0.4, 0.35, 0.35, 0.6, 0.12, 0.3, 1.1], [0.5, 0.18, 0.7, -0.5, 0.08, 0.4, 2], [0.25, 0.2, 0.3, 0.1, 0.08, 0.8, 0.7]].map(([w, h, d, x, y, z, a], i) => paint(new THREE.BoxGeometry(w, h, d).rotateY(a).rotateZ(0.25 - i * 0.14).translate(x, y, z), [0xa39e92, 0x8f8a80, 0xb0a99b, 0x9c6a52][i])),
     // porterías (la boca mira a −z), canasta y red de tenis
     porteria: () => goal(7.32, 2.44, 1.9),
     porteria_sala: () => goal(3, 2, 1),
@@ -114,10 +120,11 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
     const bx = x + Math.sin(a) * 0.62, bz = z + Math.cos(a) * 0.62;
     walls.add(bx - Math.cos(a) * 1.75, bz + Math.sin(a) * 1.75, bx + Math.cos(a) * 1.75, bz - Math.sin(a) * 1.75);
   }
-  for (const kind of ["fuente", "hidrante", "aparcabicis", "contenedor", "papel", "envases", "banco", "juegos", "hito", "separador", "media_esfera", "seto", "portada", "surtidor", "terraza", "pilares", "ropa", "porteria", "porteria_sala", "canasta", "red"])
+  for (const kind of ["fuente", "hidrante", "aparcabicis", "contenedor", "papel", "envases", "banco", "juegos", "hito", "separador", "media_esfera", "seto", "portada", "surtidor", "terraza", "pilares", "ropa", "porteria", "porteria_sala", "canasta", "red", "corte", "cortada", "escombro"])
     place(kind, info.extras.filter((p) => p[0] === kind).map((p) => [p[1] / 10, p[2] / 10, p[3]]));
+  place("bandera", info.extras.filter((p) => p[0] === "bandera").map((p) => [p[1] / 10, p[2] / 10, p[3]]), 320);
   // lo que no se puede atravesar: tramos a lo largo del modelo [desde, hasta]
-  const SOLID: Record<string, [number, number][]> = { pilares: [[-8.2, -3.3], [3.3, 7.5]], ropa: [[-0.6, 0.6]], seto: [[-1.9, 1.9]], portada: [[-7.4, -3], [-0.4, 0.4], [3, 7.4]], surtidor: [[-1.8, 1.8]], red: [[-6.3, 6.3]], contenedor: [[-1, 1]], papel: [[-1, 1]], envases: [[-1, 1]] };
+  const SOLID: Record<string, [number, number][]> = { pilares: [[-8.2, -3.3], [3.3, 7.5]], ropa: [[-0.6, 0.6]], seto: [[-1.9, 1.9]], portada: [[-7.4, -3], [-0.4, 0.4], [3, 7.4]], surtidor: [[-1.8, 1.8]], red: [[-6.3, 6.3]], corte: [[-1.05, 1.05]], contenedor: [[-1, 1]], papel: [[-1, 1]], envases: [[-1, 1]] };
   for (const [kind, x, z, a] of info.extras) for (const [s, e] of SOLID[kind] ?? []) walls.add(x / 10 + Math.cos(a) * s, z / 10 - Math.sin(a) * s, x / 10 + Math.cos(a) * e, z / 10 - Math.sin(a) * e);
   // contenedores inventados: ocupan sitio en la fila de aparcamiento o, si no la hay, el borde de la acera; nunca el carril
   const bins: Spot[] = [], paper: Spot[] = [], cans: Spot[] = [], glass: Spot[] = [], clothes: Spot[] = [], islands: Spot[] = [];

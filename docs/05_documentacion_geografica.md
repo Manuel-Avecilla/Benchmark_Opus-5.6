@@ -71,7 +71,7 @@ El mismo recorte de 700 × 700 m: ortofoto PNOA (CC BY 4.0 scne.es) a la izquier
 | Calles con nombre perdidas | 0 de 294 |
 | Desfase con la ortofoto que mejor encaja | 0,5 m al este (resolución de la medida: 0,5 m) |
 | Error de la malla de relieve (percentil 95) | 0,03 m respecto al MDT suavizado |
-| Superficie jugable | 6,0 km² |
+| Superficie jugable | 6,0 km² (8,0 desde la ampliación de los límites) |
 | Árboles detectados | 14.599 |
 
 **Qué es real:** trazado, huellas, relieve, nombres, piscinas, pistas, parques, cebras, paradas, semáforos, color de tejados y posición aproximada de los árboles.
@@ -297,3 +297,20 @@ Antes a la izquierda y ahora a la derecha: calle Venecia en los dos sentidos, pi
 | Una fila de coches vista en parte de una acera sigue por toda la calle donde cabe | Regla indicada por el usuario. Contrastada con la ortofoto en Venecia, Siena, Messina, Vía Salaria y San José de Calasanz. No se aplica en calles casi sin edificios: allí los alcorques se confunden con coches |
 | Pantalla acústica de la A-376, retranqueada 2 o 3 m: pisaba la calzada | Buena, sobre la ortofoto |
 | Contenedores repartidos por las calles: en la fila de aparcamiento o en el borde de la acera, ya no en el carril | **Inventado** el sitio de cada uno |
+
+## Ampliación de los límites
+
+![Mapa de pausa, golf, canal y calle cortada](img/limites.jpg)
+
+| Qué | Certeza |
+|---|---|
+| Calles, greens, salidas, búnkeres, lagos y caminos del campo de golf | Buena: OSM, contrastado con la ortofoto |
+| Banderas: 17, en los hoyos de OSM | Buena la posición; el color es inventado |
+| Color de la hierba y la arena | Aproximado, a ojo sobre la ortofoto |
+| Casa club, de una planta | **Sin medir.** La fuente no da altura |
+| Marquesina del aparcamiento y puestos de prácticas | Planta real; altura aproximada |
+| Especies de los árboles del golf y de la ribera | **Inventadas**, por el aspecto de la copa |
+| Canal del Bajo Guadalquivir: eje de OSM y 17 m de agua | Buena. El contorno que trae OSM está marcado por sus autores como pendiente de corregir y no se usa. El color va algo más frío que el real para que no parezca un camino |
+| Laguna al este del golf | Orilla trazada sobre la ortofoto: OSM la dibuja mucho mayor |
+| Hielotrón: solera sin edificio | Buena: `building=ruins` y cero plantas en OSM; en la ortofoto solo queda el suelo. **Los cascotes son inventados** |
+| Vallas de corte en las calles que salen del mapa | **Inventadas** |

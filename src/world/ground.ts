@@ -9,8 +9,9 @@ export function groundMesh(d: GroundData, material: THREE.Material) {
   for (let i = 0; i < d.count; i++) {
     const cls = raw[i * 6 + 3], c = i * 12 + 8;
     pos.set([raw[i * 6], raw[i * 6 + 1], raw[i * 6 + 2], 0], i * 4);
-    layer[i] = groundLayer(cls, bytes[c + 3]);
-    const [r, g, b] = [bytes[c], bytes[c + 1], bytes[c + 2]], grey = (r + g + b) / 3;
+    const [r, g, b] = [bytes[c], bytes[c + 1], bytes[c + 2]], grey = (r + g + b) / 3, wild = cls === Surface.Water && r < 255;
+    // canal y lagunas: traen su color y van sobre una textura lisa; el azul es solo de las piscinas
+    layer[i] = groundLayer(wild ? Surface.Pitch : cls, bytes[c + 3]);
     // el terreno, el césped y las pistas toman su tono de la ortofoto; el resto, el de su textura; marcas y bordillos traen el suyo
     const tone = (real: number, k: number) => {
       if (cls === Surface.Grass) return g >= r - 3 ? [real * 1.2 + 6, real * 1.32 + 12, real * 0.86][k] : [real * 1.2 + 4, real * 1.28 + 6, real * 0.82][k]; // el agostado se queda pajizo
@@ -18,7 +19,7 @@ export function groundMesh(d: GroundData, material: THREE.Material) {
       if (cls === Surface.Base) return grey + (real - grey) * 1.1 + grey * 0.25 + 12;
       if (cls === Surface.Yard) return (real * 0.75 + grey * 0.25) * 1.12 + 4;
       if (cls === Surface.Asphalt && bytes[c + 3] === 4) return [186, 183, 176][k]; // aparcamiento de hormigón
-      return cls === Surface.Paint || cls === Surface.Kerb ? real : 255;
+      return cls === Surface.Paint || cls === Surface.Kerb || wild ? real : 255;
     };
     [r, g, b].forEach((real, k) => { tint[i * 3 + k] = Math.max(0, Math.min(255, tone(real, k))); });
   }

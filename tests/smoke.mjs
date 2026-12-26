@@ -148,6 +148,11 @@ const result = await page.evaluate(() => {
     const dx = (p[k + 2] - p[k]) / 10, dz = (p[k + 3] - p[k + 1]) / 10, l = Math.hypot(dx, dz) || 1, x = (p[k] + p[k + 2]) / 20, z = (p[k + 1] + p[k + 3]) / 20;
     if ([1.5, 4, -1.5, -4].every((o) => g.world.terrain.surface(x - dz / l * o, z + dx / l * o) === 12)) out.wildFence += l;
   }
+  // límites: golf y Hielotrón dentro, universidad fuera, contorno sin esquinas y calles cortadas con valla en vez de a cuchillo
+  const st = g.world.streets, P = st.poly, turn = (i) => { const [a, b, c] = [P[(i + P.length - 1) % P.length], P[i], P[(i + 1) % P.length]], d = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]); return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); };
+  out.rim = { golf: st.inside(1200, -1540) && st.zone(1200, -1540), ice: st.inside(-795, -1060) && st.zone(-795, -1060), upo: st.inside(-600, -1700), sharp: Math.max(...P.map((_, i) => turn(i))), shut: g.world.info.extras.filter((p) => p[0] === "cortada").length, flags: g.world.info.extras.filter((p) => p[0] === "bandera").length, open: st.edges.filter((e) => !e.x && /residential|tertiary|secondary/.test(e.c) && !/Autov/.test(e.n) && st.inside(e.p[0], e.p[1]) !== st.inside(e.p[e.p.length - 2], e.p[e.p.length - 1])).length };
+  // en mitad del golf no hay ninguna calle cerca: se puede empezar allí y la policía no rompe nada
+  g.begin({ x: 1240, z: -1530, a: 0 }, true); g.police.heat = 408; g.simulate(4); g.police.heat = 0; g.begin({ x: 1240, z: -1530 }, true);
   // aparcamientos: llenos; al acercarse, los coches son de verdad y se conducen; al alejarse, vuelven a su plaza
   const lot = g.traffic.parked, crowd = (s) => lot.near(s.x, s.z, 12).length, home = lot.near(-330, -410, 25).sort((a, b) => crowd(b) - crowd(a))[0];
   out.parkedCars = lot.count;
@@ -286,6 +291,7 @@ const checks = {
   "contenedores fuera del carril": result.details.bins.n > 200 && result.details.bins.bad <= 3,
   "las vallas frenan": result.fences > 50 && result.leaks === 0,
   "luces solo de noche": result.lights.noon === 0 && result.lights.night > 3, "pasa el tiempo": result.clock === "00:30",
+  "límites redondeados, con golf y Hielotrón": /Golf/.test(result.rim.golf) && result.rim.ice === "Hielotrón" && !result.rim.upo && result.rim.sharp < 0.6 && result.rim.shut > 20 && result.rim.flags > 14 && result.rim.open === 0,
   "descampados con hierba y sin muros": result.scrub > 200 && result.wildFence < 5, "vecinos distintos": result.looks > result.people * 0.9,
   "se cruza por encima": result.levels.length === 3 && result.levels.every((l) => l.over > 0.95 && l.gap > 2.5),
   "se cruza la pasarela": result.footbridge.every((f) => f.reached === 1 && f.top > 4.5 && f.end < 0.3),

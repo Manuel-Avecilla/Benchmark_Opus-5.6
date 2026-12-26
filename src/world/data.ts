@@ -1,7 +1,7 @@
 import { venueAt } from "./venues";
 
 /** Lectura de los ficheros generados por tools/build.py. Posiciones en metros locales: x = este, z = sur. */
-export interface Edge { a: number; b: number; p: number[]; w: number; o: number; c: string; n: string; l: number; u: number }
+export interface Edge { a: number; b: number; p: number[]; w: number; o: number; c: string; n: string; l: number; u: number; /** Acaba en una valla de corte. */ x?: number }
 export interface Building {
   r: number[][]; g: number; t: number; f: number; k: number; c: [number, number, number]; s: number; e: number; b?: number; n?: string;
   /** Por arista: 1 medianera, 2 fachada a un patio interior. */
@@ -43,6 +43,8 @@ export interface WorldInfo {
   nodes: [number, number][]; edges: Edge[]; props: [string, number, number, string][]; metro: [string, number, number, string][];
   signs: Sign[]; /** Coches que llenan los aparcamientos: x, z (dm), rumbo (milésimas) y semilla. */
   cars: Int16Array; sectors: [number, number, number][]; parks: [string, number, number][];
+  /** Zonas con nombre propio: rótulo, contorno en decímetros y color de sus pistas en el mapa. */
+  places: [string, number, number, number[], string][];
 }
 
 async function inflate(name: string): Promise<ArrayBuffer> {

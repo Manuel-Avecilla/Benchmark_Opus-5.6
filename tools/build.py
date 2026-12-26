@@ -144,7 +144,8 @@ def main():
     for area, top in details.DATA["pads"]:
         terrain.level(shapely.Polygon(details.utm(area)), top)
     osm.drawn += courts.missing()
-    raw = looks.open_courts(looks.move(overture_buildings()))
+    fallen = gd.ruins(osm)
+    raw = [b for b in looks.open_courts(looks.move(overture_buildings())) if not any(g.contains(b["geom"].representative_point()) for g in fallen)]
     items, aerial = looks.extend(sites.extend(raw)), sites.aerial(raw)
     school = shapely.unary_union([g for g, _ in osm.areas(lambda t: t.get("amenity") == "school")])
     items = bd.absorb(items)
@@ -234,8 +235,11 @@ def main():
     save("cars.bin", cars.tobytes())
     save("world.bin", {
         "origin": [OX, OZ], "west": E0 - OX, "north": OZ - N1, "size": [E1 - E0, N1 - N0], "cell": terrain.CELL, "sector": gd.SECTOR,
-        "fences": fences, "extras": extras + courts.furniture(osm, playable), **details.extras(terrain), "landmarks": special, "decks": decks.build(osm, road, terrain) + foot, "rails": rails, "pylons": [p for p in pylons if len(p) > 2], "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
+        "fences": fences, "extras": extras + courts.furniture(osm, playable) + street.closures(road, playable, edges, nodes) + street.links(osm, fallen, playable), **details.extras(terrain), "landmarks": special, "decks": decks.build(osm, road, terrain) + foot, "rails": rails, "pylons": [p for p in pylons if len(p) > 2], "playable": [local(*p) for p in PLAYABLE], "nodes": nodes, "edges": edges, "props": props, "metro": metro,
         "signs": signs(osm, overture_places(), items, playable), "sectors": sectors,
+        # zonas con nombre propio: las dice el rótulo de la calle y salen en el mapa
+        "places": [[t["name"], *local(*g.representative_point().coords[0]), [v for p in (g.buffer(25) if "building" in t else g).simplify(3).exterior.coords[:-1] for v in local(*p)], "#7fa653" if t.get("leisure") else "#bdb7aa"]
+                   for g, t in osm.areas(lambda t: "name" in t and (t.get("leisure") == "golf_course" or t.get("landuse") == "industrial" or t.get("building") == "ruins")) if playable.contains(g.representative_point()) and playable.intersection(g).area > g.area / 2],
         "parks": [[t["name"], *local(*g.centroid.coords[0])] for g, t in osm.areas(lambda t: "name" in t and (t.get("leisure") == "park" or t.get("place") == "square"))],
     })
     inside = [b for b in items if playable.contains(b["geom"].representative_point())]

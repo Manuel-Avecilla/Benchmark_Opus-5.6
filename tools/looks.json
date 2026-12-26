@@ -1,6 +1,7 @@
 {
  "moved": [{"_": "Cinequinto: la huella de la fuente pisa el carril; se lleva a donde está en la ortofoto", "by": [-7, -6], "at": [[-441,-24],[-362,-14],[-454,61],[-372,71]]}],"_": "Aspecto de cada promoción: plantas, tipo de fachada y color, anotados a ojo a partir de capturas aportadas por el usuario (no se ha calcado geometría de ellas). Las huellas de 'extra' están trazadas sobre la ortofoto PNOA (CC BY 4.0 scne.es). Metros locales, z hacia el sur. Los estilos están en src/world/looks.ts.",
 "blocks": [
+ {"_": "casa club del golf: una planta y teja, sin medir", "look": "casa_blanca", "floors": 1, "c": [172, 136, 112], "at": [[1166, -1459]]},
  {"_": "bloque de cuatro plantas de Condequinto: ladrillo rosado y cubierta parda", "look": "ladrillo_bandas", "floors": 4, "c": [134, 114, 100], "at": [[-255,-1168]]},
  {"_": "bloque curvo del metro", "look": "blanco", "floors": 8, "c": [168, 100, 92], "at": [[-382.6, -857.6]]},
  {"_": "colegio nuevo", "look": "colegio_blanco", "floors": 2, "kind": 3, "c": [214, 208, 200], "at": [[710.6, 707]]},

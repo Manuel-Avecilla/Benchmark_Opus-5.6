@@ -10,9 +10,11 @@ export class StreetMap {
   readonly out: number[][];
   private grid = new Map<string, Set<number>>();
   readonly poly: [number, number][];
+  readonly places: { name: string; color: string; poly: [number, number][] }[];
 
   constructor(info: WorldInfo) {
     this.poly = info.playable.map(([x, z]) => [x / 10, z / 10]);
+    this.places = info.places.map(([name, , , p, color]) => ({ name, color, poly: Array.from({ length: p.length / 2 }, (_, i): [number, number] => [p[i * 2] / 10, p[i * 2 + 1] / 10]) })).sort((a, b) => a.poly.length - b.poly.length);
     this.out = info.nodes.map(() => []);
     this.edges = info.edges.map((e, id) => {
       const p = e.p.map((v) => v / 10), cum = [0];
@@ -63,9 +65,8 @@ export class StreetMap {
     return best;
   }
 
-  inside(x: number, z: number) {
+  inside(x: number, z: number, p = this.poly) {
     let c = false;
-    const p = this.poly;
     for (let i = 0, j = p.length - 1; i < p.length; j = i++)
       if (p[i][1] > z !== p[j][1] > z && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
     return c;
@@ -73,6 +74,8 @@ export class StreetMap {
 
   /** Nombre de la zona. Las divisorias son la A-376 y el inicio del cerro de Olivar de Quintos. */
   zone(x: number, z: number) {
+    const own = this.places.find((p) => this.inside(x, z, p.poly));
+    if (own) return own.name;
     if (x > 640 && z < -560) return "Residencial Sevilla-Golf";
     // A-376: recta aproximada entre (-520, -1180) y (560, -100)
     if (z < x * 1.0 - 660 + 0 && z < -100) return "Condequinto";

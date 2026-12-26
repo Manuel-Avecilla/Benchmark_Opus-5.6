@@ -32,7 +32,7 @@
 | D-028 | Vehículos y personajes modelados por código en lugar de bibliotecas libres | Las webs de assets no son accesibles desde el entorno. **Se aparta de D-015** | Provisional, a validar por el usuario |
 | D-029 | «Quinto City» como nombre provisional | El usuario no ha elegido aún | Provisional |
 | D-030 | Farolas y coches aparcados inventados | No constan en los datos y sin ellos la calle queda vacía | Tomada |
-| D-031 | El Hielotrón queda fuera del mapa | Está fuera del límite acordado | Decisión del usuario |
+| D-031 | El Hielotrón queda fuera del mapa | Está fuera del límite acordado | Sustituida por D-164 |
 | D-032 | Emblemáticos: se modela solo lo que se ve en la ortofoto (`tools/landmarks.json`) | No hay imágenes abiertas accesibles de las fachadas y no se inventan | Tomada |
 | D-033 | Abolladuras en el vertex shader, por lado golpeado; humo desde el 50 % de daño | Sin geometría propia por coche ni draw calls extra salvo el humo | Tomada |
 | D-034 | Bicicleta a 25 km/h, 38 con Mayús; sin daños. Aparcadas en la acera en posiciones inventadas | No hay datos de aparcabicis | Tomada |
@@ -116,7 +116,7 @@
 | D-112 | La sala es un rectángulo tras el chaflán, con la puerta en él; los escaparates de la avenida de Montequinto y de la calle Graciano son opacos, como el cristal negro de las fotos, aunque sus cajeros funcionan | Las esquinas no son rectas y deformarían los muebles | Tomada |
 | D-113 | El edificio se traza de nuevo: chaflán de 20 m en vez de 13, ático retranqueado, ladrillo salmón y terrazas de acero. En la glorieta, tres setos en bola, medias esferas e hitos | Ortofoto y fotos del usuario; las alturas van contadas por plantas | Tomada |
 | D-114 | Segundo supermercado, Los Lili, parodia de Lidl, en su sitio real: calle Numa con Madre Paula Montalt. Logotipo propio: dos hermanos que comparten bigote sobre una margarita. Interior y lemas, inventados | Petición del usuario, con cinco capturas | Tomada |
-| D-115 | El límite jugable se amplía para que entren el supermercado, su aparcamiento y el final de la calle Numa: antes la barrera cortaba el aparcamiento por la mitad. El resto del polígono sigue fuera | Sin ello no se podría entrar | Tomada |
+| D-115 | El límite jugable se amplía para que entren el supermercado, su aparcamiento y el final de la calle Numa: antes la barrera cortaba el aparcamiento por la mitad. El resto del polígono sigue fuera | Sin ello no se podría entrar | Ampliada por D-164 |
 | D-116 | Ala baja, torre de paneles, cuatro marquesinas y plazas, trazadas sobre la ortofoto; alturas a ojo. Las barreras de la entrada se dejan levantadas | Bajadas cortarían el paso al coche | Tomada |
 | D-117 | Damas Pizza, parodia de Domino's, en su sitio real: avenida de Europa, junto a la glorieta París. Logotipo propio: tablero de damas puesto de pico, con una dama coronada. Interior y lemas, inventados | Petición del usuario, con dos capturas | Tomada |
 | D-118 | Ante el local, acera más estrecha, plazas en ángulo, zona amarilla de carga y poste de la parada, movidos o añadidos según las capturas y la ortofoto | OSM no recoge el aparcamiento y pone la parada ante el portal | Tomada |
@@ -165,3 +165,8 @@
 | D-161 | La fila de aparcamiento se decide por calle y acera, no por tramo de OSM (`complete` en `tools/parking.py`): si ocupa al menos un 20 % de lo que cabe, se completa | Las filas se cortaban a mitad de calle y la calzada cambiaba de ancho | Tomada |
 | D-162 | `tools/verify.py` mide además los metros de cierre sobre la calzada (máximo 5) y los extremos sueltos (máximo 3 %) | Que estos fallos no vuelvan sin avisar | Tomada |
 | D-163 | Los contenedores inventados quitan el coche de su plaza al cargar el mapa (`src/world/furniture.ts`); si no caben en la fila ni en la acera, no se ponen | Los 427 estaban dentro del carril | Tomada |
+| D-164 | El mapa se amplía al campo de golf, el Hielotrón y el polígono Fuentequintillo; el rectángulo de datos crece 400 m al norte y otros 400 al este | Petición del usuario | Aprobada |
+| D-165 | El límite se traza a mano y se redondea con un radio de 70 m (`rounded` en `tools/config.py`); al norte sigue la orilla del canal | Petición del usuario: cortes limpios y sin esquinas | Tomada |
+| D-166 | Las calles que salen del mapa acaban en una valla unos 6 m antes de la barrera, y el tráfico no entra en ellas. La A-376 sigue abierta, con su tráfico | Así se ve por qué no se puede seguir | Tomada |
+| D-167 | Del Hielotrón se representa lo que hay hoy: la solera | Época actual (D-010) y no inventar | Tomada; pendiente de que el usuario la confirme |
+| D-168 | El mapa de pausa se apaga poco a poco fuera del límite y no rotula calles de fuera | El corte era muy brusco | Tomada |

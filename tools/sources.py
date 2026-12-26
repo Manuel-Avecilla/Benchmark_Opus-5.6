@@ -39,6 +39,9 @@ class Osm:
             self.nodes[near[0]] = (to_x + OX, OZ - to_z)
         for way, tags in extra["retag"].items():
             self.ways[way][1].update(tags)
+        for _, tags in self.ways.values():
+            if tags.get("golf") == "path":
+                tags["highway"] = "track"  # caminos de tierra rojiza por los que van los carritos
         for i, (x, z) in enumerate(extra["crossings"]):
             self.nodes[f"paso{i}"], self.node_tags[f"paso{i}"] = (x + OX, OZ - z), {"highway": "crossing"}
 

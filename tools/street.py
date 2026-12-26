@@ -294,6 +294,48 @@ def props(osm, classes, playable, solid, fences):
     return out
 
 
+def closures(roads, playable, edges, nodes):
+    """Vallas de corte donde una calle sale del mapa, unos metros antes del límite. La autovía sigue abierta: su tráfico va y viene."""
+    out, rim = [], playable.exterior
+    for r in roads:
+        if r["name"].find("Autovía") >= 0 or r["cls"].startswith(("motorway", "trunk")) or r["under"]:
+            continue
+        for part in lines(r["line"].intersection(playable)):
+            for end, inner in ((0, 1), (part.length, -1)):
+                p = part.interpolate(end)
+                if p.distance(rim) > 0.01 or part.length < 12:
+                    continue
+                at, ahead = part.interpolate(end + 6 * inner), part.interpolate(end + 8 * inner)
+                t = np.array([ahead.x - at.x, ahead.y - at.y]) / 2
+                n, a = max(2, int(np.ceil((r["w"] + 1.2) / 2.1))), float(np.arctan2(-t[0], t[1]))
+                for k in range(n):
+                    s = (k - (n - 1) / 2) * 2.1
+                    out.append(["corte", round((at.x + t[1] * s - OX) * 10), round((OZ - at.y + t[0] * s) * 10), round(a, 2)])
+                out.append(["cortada", round((at.x + t[0] * 1.1 - OX) * 10), round((OZ - at.y - t[1] * 1.1) * 10), round(a, 2)])
+    # el tráfico no entra en los tramos que acaban en una valla
+    inside = lambda n: playable.contains(Point(nodes[n][0] / 10 + OX, OZ - nodes[n][1] / 10))
+    for e in edges:
+        if inside(e["a"]) != inside(e["b"]) and "Autovía" not in e["n"] and not e["c"].startswith(("motorway", "trunk")):
+            e["x"] = 1
+    print("vallas de corte:", sum(k == "cortada" for k, *_ in out))
+    return out
+
+
+def links(osm, fallen, playable):
+    """Banderas de los hoyos, en su nudo de OSM, y cascotes sobre las soleras (estos, inventados)."""
+    rnd, out = np.random.default_rng(18), []
+    spot = lambda kind, e, n, a: out.append([kind, round((e - OX) * 10), round((OZ - n) * 10), round(float(a), 2)])
+    for ref, t in osm.node_tags.items():
+        if t.get("golf") == "pin" and playable.contains(Point(osm.nodes[ref])):
+            spot("bandera", *osm.nodes[ref], 0.6)
+    for g in fallen:
+        x0, y0, x1, y1 = g.bounds
+        p = rnd.uniform((x0, y0), (x1, y1), (int(g.area / 60), 2))
+        for e, n in p[shapely.contains_xy(g, *p.T)]:
+            spot("escombro", e, n, rnd.uniform(0, 6.3))
+    return out
+
+
 # especies, en el orden de src/world/props.ts
 SHADE, ORANGE, PINE, PALM, OLIVE, JACARANDA, PLANE, CYPRESS, YOUNG, MELIA, OLEANDER, SHRUB, LAVENDER, PLUM = range(14)
 AVENUES = (ORANGE, JACARANDA, PLANE, MELIA, ORANGE, PLUM, SHADE)

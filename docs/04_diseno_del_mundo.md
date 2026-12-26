@@ -3,11 +3,11 @@
 Aprobado en el bloque 1 (decisiones D-005 a D-012).
 
 ## Extensión
-- **Dentro:** Montequinto, Condequinto, Olivar de Quintos y Residencial Sevilla-Golf.
-- **Fuera:** Universidad Pablo de Olavide, campo de golf y polígono Fuentequintillo, salvo el supermercado de la calle Numa (D-115).
-- **Borde:** barrera invisible con paisaje visible detrás.
-- **Trazado:** `PLAYABLE` en `tools/config.py`, 6,0 km², dibujado sobre la ortofoto.
-- **Hielotrón:** está en el polígono Fuentequintillo, unos 230 m fuera del límite. El usuario decidió dejarlo fuera (D-031).
+- **Dentro:** Montequinto, Condequinto, Olivar de Quintos, Residencial Sevilla-Golf, Real Club de Golf de Sevilla y polígono Fuentequintillo, con el solar del Hielotrón (D-164).
+- **Fuera:** Universidad Pablo de Olavide y Entrenúcleos.
+- **Borde:** barrera invisible con paisaje visible detrás. Al norte sigue la orilla sur del canal del Bajo Guadalquivir. El resto va por campo, separado de las calles, y sin esquinas. Donde una calle sale del mapa hay una valla de corte (D-166).
+- **Trazado:** `PLAYABLE` en `tools/config.py`, 8,0 km² (antes 6,0), dibujado sobre la ortofoto.
+- **Hielotrón:** dentro, pero solo queda la solera: OSM lo da por ruina y la ortofoto lo muestra derribado (D-167).
 
 ## Niveles de fidelidad
 | Nivel | Se aplica a | Tratamiento |
