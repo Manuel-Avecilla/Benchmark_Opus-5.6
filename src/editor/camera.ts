@@ -47,6 +47,13 @@ export class Orbit {
     return Math.hypot(x - o.x, z - o.z) > 2500 ? null : [x, z];
   }
 
+  /** Punto bajo el cursor a una altura dada. */
+  level(sx: number, sy: number, y: number, w: number, h: number): Pt | null {
+    this.ray.setFromCamera(this.ndc.set((sx / w) * 2 - 1, 1 - (sy / h) * 2), this.camera);
+    const { origin: o, direction: d } = this.ray.ray, t = (y - o.y) / d.y;
+    return t > 0 && t < 2500 ? [o.x + d.x * t, o.z + d.z * t] : null;
+  }
+
   /** Lo primero que tapa la vista, si hay algo. */
   blocked(sx: number, sy: number, w: number, h: number, by: THREE.Object3D) {
     if (!by.visible) return undefined;

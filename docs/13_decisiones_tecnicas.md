@@ -174,8 +174,11 @@
 | D-170 | Los cambios van en `public/edits.json`; el borrador de cada navegador manda sobre él hasta que se guarda o se descarta | Sin servidor no se puede escribir en el proyecto desde la web | Tomada |
 | D-171 | Las calles se editan por su sección (calzada, aparcamiento y acera de cada lado), y tráfico, coches, farolas y árboles se recolocan solos | Retocar a mano cada bordillo de una calle sería inviable | Tomada |
 | D-172 | Foto aérea PNOA del IGN como fondo para calcar, pedida solo al encenderla | Datos abiertos (CC BY 4.0) que se pueden calcar; las capturas de Google no | Tomada |
-| D-173 | Del edificio se edita el aspecto, no la planta ni la altura, que vienen medidas de las fuentes | El usuario pidió cambiar texturas usando las del juego | Tomada; antes quedaban fuera |
+| D-173 | Del edificio se edita el aspecto, no la planta ni la altura, que vienen medidas de las fuentes | El usuario pidió cambiar texturas usando las del juego | Sustituida en parte por D-179: la planta ya se edita |
 | D-174 | El brazo de las farolas mira a la calzada; antes iba paralelo a la calle | Error visto al hacer el editor | Tomada |
 | D-175 | Una pincelada se guarda como su recorrido y su radio, no como una rejilla de píxeles | Bordes limpios a cualquier ancho y un fichero pequeño | Tomada |
 | D-176 | Cada cambio de suelo se recorta sobre el terreno del mapa, no sobre lo ya pintado, y se guardan los últimos pasos de cada sector | Repintar un sitio no lo trocea cada vez más ni obliga a rehacer las pinceladas anteriores | Tomada |
 | D-177 | Las texturas elegidas se guardan por nombre, no por su número de capa | El número cambia si se añaden texturas en medio | Tomada |
+| D-178 | Una calle movida se guarda como metros de separación respecto a su eje original, no como un eje nuevo | Los bordes se siguen midiendo sobre el mapa, y devolverla a su sitio da exactamente el original | Tomada |
+| D-179 | De un edificio se guardan su planta en el sitio original y, aparte, lo que se ha movido. Las aceras se siguen midiendo contra su sitio original | Mover un edificio no altera la calle, y su aspecto se conserva | Tomada, a petición del usuario |
+| D-180 | Al cambiar una planta, el tejado se recalcula en el navegador del mismo tipo y con la misma pendiente que el del mapa | No hay que volver a pasar las herramientas de Python | Tomada |

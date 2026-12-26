@@ -8,6 +8,7 @@ import { KINDS } from "../world/fences";
 import { SIZES } from "../world/props";
 import { buildingKey } from "../world/buildings";
 import type { Building } from "../world/data";
+import { ringsOf, wallsOf } from "../world/reshape";
 import type { Street as Lane } from "../world/streets";
 import type { World } from "../world/world";
 import type { Orbit } from "./camera";
@@ -90,7 +91,7 @@ export class Finder {
 }
 /** Paredes de un edificio, numeradas como las guarda el mapa: extremos en metros. */
 export function edges(b: Building) {
-  return b.r.flatMap((r) => Array.from({ length: r.length / 2 }, (_, i) => { const j = (2 * i + 2) % r.length; return { a: [r[2 * i] / 10, r[2 * i + 1] / 10] as Pt, b: [r[j] / 10, r[j + 1] / 10] as Pt }; })).map((e, i) => ({ ...e, party: b.p?.[i] === 1 }));
+  return wallsOf(ringsOf(b)).map((e, i) => ({ ...e, party: b.p?.[i] === 1 }));
 }
 /** Paredes que miran hacia el mismo lado que otra. */
 export function facing(b: Building, edge: number) {

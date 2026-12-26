@@ -118,6 +118,7 @@ export class Game {
     this.gps.onArrive = () => this.sound.chime();
     this.map = new MapView(world, $("radar"), $("map"), this.gps);
     world.onBuildings = (r) => this.map.addBuildings(r);
+    world.onReshape = (old, now) => this.map.swap(old, now);
     this.traffic = new Traffic(world);
     this.scene.add(this.traffic.parked.group, this.traffic.dogs.group);
     this.effects = new Effects(world.terrain, this.smoke);

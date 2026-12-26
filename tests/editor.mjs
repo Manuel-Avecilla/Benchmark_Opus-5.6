@@ -1,4 +1,4 @@
-// Prueba del editor del mapa con ratón y teclado: calles, muros, suelo, goma, pincel, fachadas, limpieza, historia, ficheros y borrador.
+// Prueba del editor del mapa con ratón y teclado: calles, muros, suelo, goma, pincel, fachadas, forma de los edificios, limpieza, historia, ficheros y borrador.
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { preview } from "vite";
@@ -107,6 +107,36 @@ checks["pintar el suelo con el pincel"] = inked.ground === 1 && first.ground !==
 checks["el pincel devuelve el suelo original"] = back.hash === first.hash && Math.abs(back.area - first.area) < 0.5;
 await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
 
+// punta cuadrada y figuras: la esquina que un pincel redondo no llena, un rectángulo entero y solo su borde
+const kind = (...l) => page.evaluate((q) => q.map((p) => window.game.world.terrain.surface(...p)), l);
+await data("gcesped"); await data("Ancho#"); await page.keyboard.press("Control+a"); await page.keyboard.type("6"); await page.keyboard.press("Enter");
+await data("Puntacuadrada"); await data("Lados segúnvista"); await drag([-286, 88], [-285.95, 88]); await state();
+const [corner] = await kind([-283.6, 90.4]);
+await page.keyboard.press("Control+z"); await data("Puntaredonda"); await drag([-286, 88], [-285.95, 88]); await state();
+const [blunt] = await kind([-283.6, 90.4]);
+checks["la punta cuadrada llena las esquinas"] = corner === 3 && blunt !== 3;
+await page.keyboard.press("Control+z"); await data("Qué pintarelleno"); await data("Lados segúnvista"); await drag([-291, 92], [-281, 82]); await state();
+const full = await kind([-286, 87], [-290, 83], [-292.5, 87]);
+await page.keyboard.press("Control+z"); await data("Qué pintaborde"); await data("Ancho#"); await page.keyboard.press("Control+a"); await page.keyboard.type("2"); await page.keyboard.press("Enter"); await drag([-291, 92], [-281, 82]); await state();
+const edge = await kind([-286, 87], [-286, 82], [-291, 87], [-286, 92]);
+checks["pintar un rectángulo y un perímetro"] = full.join() === `3,3,${(await kind([-292.5, 87]))[0]}` && full[2] !== 3 && edge[0] !== 3 && edge.slice(1).every((k) => k === 3);
+await page.keyboard.press("Control+z"); await data("Qué pintalinea"); await page.keyboard.down("Shift"); await drag([-291, 87], [-281, 87.6]); await page.keyboard.up("Shift");
+checks["pintar una línea recta"] = await page.evaluate(() => { const f = window.editor.doc.now.add.at(-1); return f.p.length === 2 && f.r === 1 && Math.abs(Math.hypot(f.p[1][0] - f.p[0][0], f.p[1][1] - f.p[0][1]) - 10) < 0.6; });
+await page.keyboard.press("Control+z"); await data("Qué pintalibre");
+
+// mover una calle: el suelo encaja, el tráfico va con ella y deshacer la devuelve
+await page.keyboard.press("1"); await click(-304.4, 76);
+const grip = (k) => page.evaluate((q) => { const { g, at, up } = window.editor.grips().find((o) => o.g.k === q); return { g, at, up }; }, k);
+const lane = () => page.evaluate(() => { const { streets } = window.game.world, n = streets.nearest(-304.4, 76, 10); return streets.at(n.e, n.s).x; });
+const axis = (await grip("eje")).at, x0 = await lane();
+await drag(axis, [axis[0] + 1.5, axis[1]]);
+const pushed = await state(), x1 = await lane();
+checks["mover una calle de lado"] = Math.abs(x1 - x0 - 1.5) < 0.2 && pushed.hash !== first.hash && Math.abs(pushed.area - first.area) < 0.5 && Math.abs(pushed.width - first.width) < 0.01;
+await page.keyboard.press("Control+z");
+const settled = await state();
+checks["y devolverla a su sitio"] = settled.hash === first.hash && settled.corners === first.corners && Math.abs((await lane()) - x0) < 0.01;
+await page.keyboard.press("Escape");
+
 // fachadas
 await page.keyboard.press("t");
 const house = await page.evaluate(() => { const { world } = window.game, b = [...world.blocks.values()].flatMap((o) => o.list).filter((o) => o.k === 1 && !o.l && o.b === undefined && o.r.length === 1).sort((p, q) => q.t - q.g - p.t + p.g)[0], r = b.r[0], n = r.length / 2; let x = 0, z = 0; for (let i = 0; i < n; i++) { x += r[2 * i] / 10 / n; z += r[2 * i + 1] / 10 / n; } return { x, z, h: b.t - b.g }; });
@@ -118,6 +148,40 @@ checks["cambiar la fachada de un edificio"] = dressed.skin !== first.skin && dre
 await data("Volver al original");
 const bare = await state();
 checks["y devolverle la suya"] = bare.skin === first.skin && bare.count === 0;
+
+// forma de los edificios: mover, llevar una pared y recortar uno sencillo que no toque a otros
+await page.keyboard.press("Escape");
+const lot = await page.evaluate(() => { const { world } = window.game, { scene } = world, free = (b, x, z) => world.footprints.around({ x0: x - 22, z0: z - 22, x1: x + 22, z1: z + 22 }).length === 1 && !scene.fences.some((f) => f.p.some((v, i) => i % 2 === 0 && Math.hypot(v / 10 - x, f.p[i + 1] / 10 - z) < 22)) && !scene.trees.some((t) => Math.hypot(t.x - x, t.z - z) < 14) && !scene.cars.some((c) => Math.hypot(c.x - x, c.z - z) < 14);
+  for (const { list } of world.blocks.values()) for (const b of list) { const r = b.r[0]; if (b.b !== undefined || r.length !== 8 || b.r.length > 1 || b.t - b.g > 12) continue; const x = (r[0] + r[2] + r[4] + r[6]) / 40, z = (r[1] + r[3] + r[5] + r[7]) / 40; const wide = Math.hypot(r[0] / 10 - x, r[1] / 10 - z); if (wide > 5 && wide < 12 && free(b, x, z)) return { x, z, h: b.t - b.g }; } });
+await look(lot.x, lot.z, 60, 1.5);
+await page.mouse.move(550, 320); await page.mouse.down(); await page.mouse.up();
+const solid = () => page.evaluate(({ x, z }) => { const { walls, footprints, buildings } = window.game.world, b = window.editor.building, r = b.r[0], out = []; for (let i = 0; i < r.length; i += 2) out.push([r[i] / 10, r[i + 1] / 10]);
+  const area = Math.abs(out.reduce((s, p, i) => { const q = out[(i + 1) % out.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2, c = [0, 1].map((k) => out.reduce((s, p) => s + p[k], 0) / out.length);
+  let shape = 0; for (const m of buildings.children) { let one = 0; const { array } = m.geometry.attributes.position; for (let i = 0; i < array.length; i++) one = (Math.imul(one, 31) + array[i] * 100) | 0; shape = (shape + one) | 0; }
+  // alguien que entra andando desde el este se para en la pared
+  const p = { x: Math.max(...out.map((q) => q[0])) + 3, z: c[1] }; for (let i = 0; i < 400; i++) { p.x -= 0.05; walls.push(p, 0.3, b.g + 0.6); }
+  return { area, c, n: out.length, stop: p.x, shape, here: footprints.at(x, z).includes(b), out }; }, lot);
+const roof = async (...l) => page.evaluate((q) => q.map(([x, z]) => window.editor.screen(x, z, window.editor.building.t - window.game.world.terrain.bare(x, z))), l);
+const pull = async (a, b) => { const [q, r] = await roof(a, b); await page.mouse.move(...q); await page.mouse.down(); await page.mouse.move(...r, { steps: 4 }); await page.mouse.up(); await state(); };
+await data("Qué cambiarforma");
+const still = await solid();
+await pull(still.c, [still.c[0] + 3, still.c[1]]);
+const slid = await solid();
+checks["mover un edificio con sus muros"] = Math.abs(slid.c[0] - still.c[0] - 3) < 0.15 && Math.abs(slid.stop - still.stop - 3) < 0.2 && Math.abs(slid.area - still.area) < 0.2 && slid.here;
+await page.keyboard.press("Control+z"); await state();
+const side = (await grip("pared")).at, away = [side[0] - still.c[0], side[1] - still.c[1]], far = Math.hypot(...away);
+await pull(side, [side[0] + (away[0] / far) * 2, side[1] + (away[1] / far) * 2]);
+const wider = await solid();
+await page.keyboard.press("Control+z"); await state();
+await page.click('#editor button:has-text("Recortar")');
+const [xs, zs] = [0, 1].map((k) => still.out.map((q) => q[k])), z = still.c[1];
+for (const q of await roof([Math.min(...xs) - 1, z], [Math.max(...xs) + 1, z])) { await page.mouse.move(...q); await page.mouse.down(); await page.mouse.up(); }
+await page.keyboard.press("Enter"); await state();
+const chopped = await solid();
+checks["llevar una pared y recortar por una línea"] = wider.area > still.area + 5 && chopped.area < still.area * 0.75 && chopped.area > still.area * 0.45;
+await page.click('#editor button:has-text("Devolver a su sitio")'); const same = await state(), shape = await solid();
+checks["y el edificio vuelve a ser el que era"] = same.count === 0 && shape.shape === still.shape && same.skin === first.skin && Math.abs(shape.stop - still.stop) < 0.01;
+await page.keyboard.press("Escape");
 await look(-295, 78, 75);
 
 await page.keyboard.press("2"); await data("Trazar una calle nueva"); await click(-303.6, 72); await click(-262, 72); await page.keyboard.press("Enter");

@@ -23,7 +23,7 @@ export type Tool = "elegir" | "calle" | "suelo" | "muro" | "hueco" | "aparcar" |
 export const TOOLS: [Tool, string, string, string][] = [
   ["elegir", "Seleccionar", "Haz clic en un elemento. Arrastra el fondo para moverte", "1"],
   ["borrar", "Borrar", "Clic para quitar lo que señalas. Arrastra para pasar la goma", "G"],
-  ["calle", "Calles", "Haz clic en una calle para cambiar su anchura, aceras y aparcamiento", "2"],
+  ["calle", "Calles", "Haz clic en una calle para moverla o cambiar su anchura, aceras y aparcamiento", "2"],
   ["pincel", "Pincel", "Arrastra para pintar el suelo", "B"],
   ["suelo", "Suelo", "Marca el contorno punto a punto. Doble clic o Intro para cerrar", "3"],
   ["muro", "Muros", "Marca la línea punto a punto. Doble clic o Intro para terminar", "4"],
@@ -32,7 +32,7 @@ export const TOOLS: [Tool, string, string, string][] = [
   ["arbol", "Árboles", "Clic para plantar uno. Arrastra para una hilera", "7"],
   ["objeto", "Mobiliario", "Clic para colocar uno. Arrastra para una fila. R gira", "8"],
   ["marca", "Marcas viales", "Marca la línea punto a punto. Doble clic o Intro para terminar", "9"],
-  ["edificio", "Edificios", "Haz clic en un edificio para cambiar su fachada y su cubierta", "T"],
+  ["edificio", "Edificios", "Haz clic en un edificio para cambiar su fachada, moverlo o darle otra forma", "T"],
   ["zona", "Limpiar zona", "Marca el contorno de la zona. Doble clic o Intro para aplicar", "0"],
 ];
 
@@ -54,6 +54,8 @@ const ICONS: Record<string, string> = {
   jugar: "M7 4l13 8-13 8z", salir: "M4 3h9v3H7v12h6v3H4zM15 7l6 5-6 5v-3.500h-5v-3h5z", guardar: "M10.500 2h3v9H18l-6 6.500L6 11h4.500zM3 18h2.500v2h13v-2H21v4.500H3z", abrir: "M10.500 17.500h3v-9H18L12 2 6 8.500h4.500zM3 18h2.500v2h13v-2H21v4.500H3z",
   pincel: "M20.800 2.200a2 2 0 00-2.800.200L9.500 12.300l2.700 2.700 9.100-10a2 2 0 00-.5-2.800zM8.200 13.700c-2.500 0-3.900 1.700-3.900 4 0 1.300-.8 2.200-2.300 2.500C3.300 21.400 5.200 22 7 22c2.900 0 5-1.800 5-4.500 0-.5-.1-.9-.2-1.300z",
   edificio: "M4 2h11v5h6v15h-8v-4H9v4H4zM6.500 5v2.200h2.300V5zM10.700 5v2.200H13V5zM6.500 9.500v2.200h2.300V9.500zM10.700 9.500v2.200H13V9.500zM6.500 14v2.200h2.300V14zM10.700 14v2.200H13V14zM16 10v2.200h2.300V10zM16 14.500v2.200h2.300v-2.200z",
+  libre: "M3 17c2-7 5-11 8-11 3.500 0 1.500 7 4 7 1.500 0 2.500-2 4-6l2.500 1c-2 6-4 8-6.500 8-5 0-2.500-7-4-7-1.500 0-3.500 4-5.500 9z", linea: "M4.200 21.500L2.500 19.800 19.800 2.500l1.700 1.700z", relleno: "M3 5h18v14H3z", borde: "M3 5h18v14H3zm3 3v8h12V8z",
+  redonda: "M12 4a8 8 0 100 16 8 8 0 000-16z", cuadrada: "M5 5h14v14H5z", recortar: "M4 3h16v8h-2.500V5.500h-11v13H11V21H4zM21 13.500l1.500 1.900-9 7.100-1.500-1.900z",
   copiar: "M8 2h12a2 2 0 012 2v12h-3V5H8zM4 7h10a2 2 0 012 2v11a2 2 0 01-2 2H4a2 2 0 01-2-2V9a2 2 0 012-2z",
   goma: "M14 2l8 8-9.500 9.500H22V22H8.500L2 15.500zM12.200 7.300l-6.500 6.500 4.700 4.700h.6l6-6z",
   borrar: "M9 2h6l1 2h5v2.500H3V4h5zM4.500 8h15L18 22H6z", girar: "M12 4a8 8 0 107.700 10.200l-2.500-.8A5.400 5.400 0 1112 6.600V10l6-4.700L12 1z", voltear: "M11 2h2v20h-2zM9 6v12H2zM15 6l7 12h-7z",

@@ -4,7 +4,8 @@ import { lotPlan, rowPlan, type Parking } from "./bays";
 import { GROUNDS, type Edits, type Facade, type Feature, type Mark, type Road, type Street, type Wipe, type Zone } from "./edits";
 import { paving, type Paving, type Shift, type Stripe } from "./repave";
 import { finish, layout, measure, slabOf, type Profile } from "./section";
-import { along, boxOf, crossing, meet, project, sweptBy, triangles, within, type Box, type Pt } from "./shapes";
+import { Shifts } from "./shift";
+import { along, boxOf, crossing, meet, project, simplify, sweptBy, triangles, within, type Box, type Pt } from "./shapes";
 
 /** Elementos del mapa. Los generados llevan clave; los añadidos a mano, el identificador de su cambio. */
 export interface Barrier { k: number; p: number[]; key: string; id?: string }
@@ -46,9 +47,11 @@ export class Composer {
   private lanes = new Map<string, Lane>();
   private profiles = new Map<Lane, Profile>();
   private roadCache = new Map<string, ReturnType<typeof layout>>();
+  private shifts: Shifts;
 
   constructor(private info: WorldInfo, private base: Scenery, readonly streets: StreetMap, private floor: (x: number, z: number) => Surface) {
     for (const e of streets.edges) this.lanes.set(keyOf.road(e, 10), e);
+    this.shifts = new Shifts(streets, (key) => this.lanes.get(key));
   }
 
   /** Olvida lo medido: el mapa original que hay debajo ha cambiado. */
@@ -57,6 +60,11 @@ export class Composer {
   lane(key: string) { return this.lanes.get(key); }
   /** Medidas actuales de una calle del mapa. */
   profile(e: Lane) { let p = this.profiles.get(e); if (!p) this.profiles.set(e, (p = measure(this.streets, e, this.floor))); return p; }
+
+  /** Metros que se aparta una calle, hacia su derecha, en cada punto de su perfil. */
+  offsets(r: Road, roads: Road[]) { const e = this.lanes.get(r.key), { cum, line } = e ? this.profile(e) : { cum: [], line: [] }; return r.shift && e ? this.shifts.along(r, roads, cum) : line.map(() => 0); }
+  /** Eje de una calle del mapa, donde esté ahora. */
+  axis(r: Road, roads: Road[]): Pt[] { const m = this.profile(this.lanes.get(r.key)!), off = this.offsets(r, roads); return m.line.map(([x, z], i) => [x + m.right[i][0] * off[i], z + m.right[i][1] * off[i]]); }
 
   compose(edits: Edits): Composed {
     const { base, info } = this, drop = new Set(edits.drop), found = new Set<string>();
@@ -67,7 +75,7 @@ export class Composer {
     const roads = of("calle"), lanes = of("via");
     if (roads.length || lanes.length) this.network(out, roads, lanes);
 
-    const barred = out.fences.filter((f) => f.k === RAISED), plans = [...roads, ...lanes].flatMap((r) => { const p = this.road(r, barred); return p ? [{ ...p, id: r.id }] : []; });
+    const barred = out.fences.filter((f) => f.k === RAISED), plans = [...roads, ...lanes].flatMap((r) => { const p = this.road(r, barred, r.t === "calle" && r.shift ? this.offsets(r, roads) : undefined); return p ? [{ ...p, id: r.id }] : []; });
     let cars: Car[] = [];
     const park = (id: string, list: Parking[]) => list.forEach((c, i) => cars.push({ ...c, key: `${id}#${i}`, id }));
     const clear: Pt[][] = [];
@@ -110,7 +118,7 @@ export class Composer {
   private lay(f: Zone | Wipe): Paving {
     let g = this.laid.get(f);
     if (g) return g;
-    const pieces = f.r ? sweptBy(f.p, f.r) : triangles(f.p);
+    const pieces = f.r ? sweptBy(f.p, f.r, f.t === "suelo" ? f.a : undefined) : triangles(f.p);
     if (f.t === "borrado" || f.k === "original") g = paving({ color: [0, 0, 0], variant: 0, back: f.t === "suelo", pieces });
     else {
       const how = finish(f.k, slabOf(this.streets.nearest(f.p[0][0], f.p[0][1], 60)?.e.n ?? ""));
@@ -123,14 +131,14 @@ export class Composer {
   private tinted(hex: string): [number, number, number] { const n = parseInt(hex.slice(1), 16) || 0; return [n >> 16, (n >> 8) & 255, n & 255]; }
 
   /** Sección de una calle cambiada o nueva. Se guarda: medir y rehacer cuesta, y en cada retoque solo cambia una. */
-  private road(r: Road | Street, gates: Barrier[]) {
-    const id = JSON.stringify(r), old = this.roadCache.get(id);
+  private road(r: Road | Street, gates: Barrier[], off?: number[]) {
+    const id = JSON.stringify(r) + (off ? off.map((v) => v.toFixed(2)).join() : ""), old = this.roadCache.get(id);
     if (old) return old;
     const e = r.t === "calle" ? this.lanes.get(r.key) : this.fresh(r);
     if (!e || e.u) return null;
     const zone = boxOf(Array.from({ length: e.p.length / 2 }, (_, i): Pt => [e.p[2 * i], e.p[2 * i + 1]]), 16);
     const doors = gates.flatMap((g) => { const m: Pt = [(g.p[0] + g.p[g.p.length - 2]) / 20, (g.p[1] + g.p[g.p.length - 1]) / 20]; return meet({ x0: m[0], z0: m[1], x1: m[0], z1: m[1] }, zone) ? [m] : []; });
-    const plan = layout(this.streets, e, { w: r.w ?? e.w, l: r.l, r: r.r, gone: r.t === "calle" ? r.gone : undefined }, r.t === "calle" ? this.profile(e) : null, (x, z) => doors.some((g) => Math.hypot(g[0] - x, g[1] - z) < 5.5));
+    const plan = layout(this.streets, e, { w: r.w ?? e.w, l: r.l, r: r.r, ...(r.t === "calle" ? { gone: r.gone, carry: r.carry, off } : {}) }, r.t === "calle" ? this.profile(e) : null, (x, z) => doors.some((g) => Math.hypot(g[0] - x, g[1] - z) < 5.5));
     if (this.roadCache.size > 400) this.roadCache.clear();
     this.roadCache.set(id, plan);
     return plan;
@@ -146,10 +154,15 @@ export class Composer {
   private network(out: Composed, roads: Road[], lanes: Street[]) {
     const nodes = this.info.nodes.map((n): [number, number] => [n[0], n[1]]), edges = [...this.info.edges];
     out.roads = JSON.stringify([roads, lanes]);
+    const moved = this.shifts.nodes(roads);
+    for (const [n, [x, z]] of moved) nodes[n] = [Math.round(nodes[n][0] + x * 10), Math.round(nodes[n][1] + z * 10)];
+    // las calles que llegan a un cruce movido van a buscarlo
+    if (moved.size) edges.forEach((e, id) => { if (moved.has(e.a) || moved.has(e.b)) edges[id] = { ...e, p: [...(moved.has(e.a) ? nodes[e.a] : e.p.slice(0, 2)), ...e.p.slice(2, -2), ...(moved.has(e.b) ? nodes[e.b] : e.p.slice(-2))] }; });
     for (const r of roads) {
       const id = this.lanes.get(r.key)?.id;
       if (id === undefined) { out.lost++; continue; }
       const e = { ...edges[id] };
+      if (r.shift && !r.gone) e.p = [...e.p.slice(0, 2), ...simplify(this.axis(r, roads), 0.05).slice(1, -1).flat().map((v) => Math.round(v * 10)), ...e.p.slice(-2)];
       if (r.w) e.w = r.w;
       if (r.r?.bay || r.l?.bay) e.k = 1;
       if (r.one !== undefined) { e.o = Math.abs(r.one); if (r.one < 0) { [e.a, e.b] = [e.b, e.a]; e.p = Array.from({ length: e.p.length / 2 }, (_, i) => e.p.slice(e.p.length - 2 * i - 2, e.p.length - 2 * i)).flat(); } e.l = r.one ? 1 : Math.max(2, e.l); }

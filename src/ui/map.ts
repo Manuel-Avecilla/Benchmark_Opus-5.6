@@ -65,6 +65,8 @@ export class MapView {
 
   /** Los edificios se añaden al plano a medida que se cargan sus sectores. */
   addBuildings(rings: number[][][]) { for (const r of rings) this.rings.push(r); this.fill(rings); }
+  /** Un edificio ha cambiado de planta. */
+  swap(old: number[][], now: number[][]) { const i = this.rings.indexOf(old); if (i >= 0) this.rings[i] = now; this.stale = true; }
   private fill(rings: number[][][]) {
     const g = this.plan.getContext("2d")!;
     g.fillStyle = "#8b6f58";

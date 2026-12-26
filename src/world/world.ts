@@ -1,19 +1,19 @@
 import * as THREE from "three";
 import { Composer, keyOf, type Composed, type Scenery } from "../map/compose";
-import { loadEdits, type Edits } from "../map/edits";
+import { loadEdits, type Edits, type Facade } from "../map/edits";
 import { rasterize, repave, type Paving } from "../map/repave";
-import { boxOf, meet, type Box } from "../map/shapes";
+import { boxOf, crossing, meet, within, type Box, type Pt } from "../map/shapes";
 import { buildingKey, buildingsGeometry, decksGeometry, footbridgeGeometry, landmarksGeometry } from "./buildings";
 import { Walls } from "./collision";
-import { loadBuildings, loadGround, loadWorld, Surface, type Building, type GroundData, type Terrain, type WorldInfo } from "./data";
+import { loadBuildings, loadGround, loadWorld, Surface, type Building, type GroundData, type Sign, type Terrain, type WorldInfo } from "./data";
 import { NIGHT } from "./daylight";
 import { Footprints } from "./footprints";
 import { fenceLayer } from "./fences";
-import type { Solid } from "./layer";
 import { furnish, thingLayer } from "./furniture";
 import { groundMesh } from "./ground";
 import { lettering } from "./lettering";
 import { Lamps, pylons, signs, treeLayer } from "./props";
+import { heirs, reshape, wallsOf, ringsOf } from "./reshape";
 import { Scrub } from "./scrub";
 import { buildingSite } from "./site";
 import { StreetMap } from "./streets";
@@ -40,7 +40,8 @@ export class World {
   private signs: ReturnType<typeof signs>;
   private scrub: Scrub;
   readonly streets: StreetMap;
-  readonly footprints = new Footprints();
+  /** Edificios donde están ahora, y donde los pone el mapa: las calles se miden siempre contra estos. */
+  readonly footprints = new Footprints(); private plots = new Footprints();
   private pending: { ix: number; iy: number; x: number; z: number }[];
   private done = new Set<string>();
   /** Texturas de suelos y fachadas, una por capa. */
@@ -53,6 +54,8 @@ export class World {
   reach = 1;
   /** Aviso con las huellas de cada sector cargado, para el plano. */
   onBuildings: (rings: number[][][]) => void = () => {};
+  /** Un edificio ha cambiado de planta: la de antes y la de ahora. */
+  onReshape: (old: number[][], now: number[][]) => void = () => {};
   /** El mapa ha cambiado a mano. */
   onEdit: () => void = () => {};
 
@@ -65,11 +68,11 @@ export class World {
     this.streets = new StreetMap(info);
     this.lamps = new Lamps(terrain);
     this.fences = fenceLayer(terrain, this.walls); this.forest = treeLayer(terrain, this.walls); this.furniture = thingLayer(terrain, this.walls);
-    this.composer = new Composer(info, this.generated(trees), new StreetMap(info), (x, z) => (this.footprints.has(x, z) ? Surface.Yard : terrain.original(x, z)));
+    this.composer = new Composer(info, this.generated(trees), new StreetMap(info), (x, z) => (this.plots.has(x, z) ? Surface.Yard : terrain.original(x, z)));
     this.edit(edits);
     this.signs = signs(info.signs, terrain);
     this.scrub = new Scrub(terrain);
-    this.group.add(this.forest.group, this.lamps.group, this.signs, this.scrub.mesh, pylons(info.pylons, terrain), lettering(info, this.walls), this.furniture.group, this.fences.group, this.grounds, this.buildings, buildingSite(terrain, this.walls));
+    this.group.add(this.forest.group, this.lamps.group, this.signs.mesh, this.scrub.mesh, pylons(info.pylons, terrain), lettering(info, this.walls), this.furniture.group, this.fences.group, this.grounds, this.buildings, buildingSite(terrain, this.walls));
     for (const geometry of [decksGeometry(info.decks, terrain, this.walls), footbridgeGeometry(info, terrain, this.walls), landmarksGeometry(info.landmarks, this.walls)]) {
       const mesh = new THREE.Mesh(geometry, this.buildMat);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -105,7 +108,7 @@ export class World {
   /** Descripción de un cambio de firme: dos iguales dejan el mismo suelo. */
   private text(g: Paving) { let t = this.texts.get(g); if (!t) this.texts.set(g, (t = `${g.back ? "o" : g.cls},${g.variant},${g.color}:${g.pieces.map((p) => p.map((q) => `${q[0].toFixed(2)},${q[1].toFixed(2)}`).join()).join()};`)); return t; }
   /** Edificios de cada sector, y en cuál está cada uno de los que han cambiado de aspecto. */
-  private blocks = new Map<string, { list: Building[]; mesh: THREE.Mesh | null }>();
+  private blocks = new Map<string, { list: Building[]; mesh: THREE.Mesh | null; walls: number[] }>();
   private homes = new Map<string, string>();
   /** Aplica unos cambios sobre el mapa generado y rehace solo lo que sale distinto. Espera al suelo nuevo. */
   async edit(edits: Edits) {
@@ -126,7 +129,9 @@ export class World {
     for (const b of boxes) rasterize(terrain.patch(b), b.x0, b.z0, sector, s.ground.filter((g) => meet(g.box, b)));
     this.fences.set(s.fences, boxes); this.forest.set(s.trees); this.furniture.set(s.things, boxes); this.lamps.set(s.things, boxes.length > 0);
     if (!old) return;
-    for (const k of new Set([...s.dresses.keys(), ...old.dresses.keys()].filter((k) => s.dresses.get(k) !== old.dresses.get(k)).map((k) => this.homes.get(k)))) if (k) this.build(k);
+    const altered = [...new Set([...s.dresses.keys(), ...old.dresses.keys()])].filter((k) => s.dresses.get(k) !== old.dresses.get(k)), form = (f?: Facade) => JSON.stringify([f?.plan, f?.move]);
+    const moved = this.reform(altered.filter((k) => form(s.dresses.get(k)) !== form(old.dresses.get(k))));
+    for (const k of new Set([...moved, ...altered.map((k) => this.homes.get(k))])) if (k) this.build(k, moved.has(k));
     this.onEdit();
     await Promise.all(changed.filter((k) => this.done.has(k)).map((k) => { const [ix, iy] = k.split(",").map(Number); return this.ground(ix, iy); }));
   }
@@ -159,9 +164,11 @@ export class World {
     return marks.length ? repave(step.data, x, z, size, bare, [], marks, []) : step.data;
   }
 
-  /** Levanta los edificios de un sector con el aspecto que tengan ahora. Los muros solo se cierran la primera vez: su planta no cambia. */
-  private build(k: string, walls: Solid = { add: () => 0, remove: () => {} }) {
-    const block = this.blocks.get(k)!, geo = buildingsGeometry(block.list, walls, this.scene.dresses);
+  /** Levanta los edificios de un sector como sean ahora. Los muros que cierran el paso solo se rehacen si cambia alguna planta. */
+  private build(k: string, solid: boolean) {
+    const block = this.blocks.get(k)!, { walls } = this;
+    if (solid) { block.walls.forEach((id) => walls.remove(id)); block.walls = []; }
+    const geo = buildingsGeometry(block.list.map((b) => this.current(b)), { add: (...w) => { if (!solid) return 0; const id = walls.add(...w); block.walls.push(id); return id; }, remove: () => {} }, this.scene.dresses);
     if (block.mesh) { this.buildings.remove(block.mesh); block.mesh.geometry.dispose(); }
     if (!geo) return;
     const m = (block.mesh = new THREE.Mesh(geo, this.buildMat));
@@ -169,9 +176,67 @@ export class World {
     geo.computeBoundingSphere();
     this.buildings.add(m);
   }
-  building(key: string) { const k = this.homes.get(key); return k === undefined ? undefined : this.blocks.get(k)!.list.find((b) => buildingKey(b) === key); }
+  /** Edificios que ya no son como los del mapa: han cambiado de planta o de sitio, o se han quedado con una medianera al aire. */
+  private shapes = new Map<string, Building>();
+  private current(b: Building) { return this.shapes.size ? this.shapes.get(buildingKey(b)) ?? b : b; }
+  private original(key: string) { const k = this.homes.get(key); return k === undefined ? undefined : this.blocks.get(k)!.list.find((b) => buildingKey(b) === key); }
+  /** Un edificio, como sea ahora. */
+  building(key: string) { const b = this.original(key); return b && this.current(b); }
+  /** Un edificio con otra forma, sin ponerlo en el mapa. */
+  mould(b: Building, f: Facade) { return reshape(b.from ?? b, buildingKey(b), f, (x, z) => this.terrain.bare(x, z)); }
   /** Edificios de la misma promoción que otro, él incluido. */
-  siblings(b: Building) { return b.y === undefined ? [b] : [...this.blocks.values()].flatMap(({ list }) => list.filter((o) => o.y === b.y)); }
+  siblings(b: Building) { return b.y === undefined ? [b] : [...this.blocks.values()].flatMap(({ list }) => list.filter((o) => o.y === b.y)).map((o) => this.current(o)); }
+  /** Cuerpos que forman un mismo edificio con otro, él incluido: los áticos y remates que tiene encima, o lo que lo sostiene. */
+  stack(b: Building) {
+    const found = new Set([b]), middle = (o: Building): Pt => { const q = boxOf(ringsOf(o)[0]); return [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2]; }, on = (a: Building, o: Building) => within(ringsOf(o)[0], ...middle(a));
+    for (const a of found) for (const o of this.footprints.around(this.footprints.box(a) ?? boxOf(ringsOf(a)[0]))) if (!found.has(o) && ((o.b !== undefined && on(o, a)) || (a.b !== undefined && on(a, o)))) found.add(o);
+    return [...found];
+  }
+
+  /**
+   * Da su forma a los edificios cambiados y repasa las medianeras de los que tienen al lado: donde dos casas se separan
+   * aparece un muro ciego. Devuelve los sectores que hay que volver a levantar.
+   */
+  private reform(keys: string[]) {
+    const { footprints, plots, shapes } = this, stale = new Set<string>(), near = new Set<Building>(), set = (o: Building, now: Building) => {
+      const key = buildingKey(o), was = this.current(o);
+      if (was === now) return;
+      if (now === o) shapes.delete(key); else shapes.set(key, now);
+      footprints.swap(was, now); stale.add(this.homes.get(key)!);
+      if (was.r !== now.r) this.onReshape(was.r, now.r);
+    };
+    for (const key of keys) {
+      const o = this.original(key), f = this.scene.dresses.get(key);
+      if (!o) continue;
+      const boxes = [this.current(o), o];
+      set(o, f?.plan || f?.move ? this.mould(o, f) : o);
+      for (const b of [...boxes, this.current(o)]) { const q = boxOf(ringsOf(b)[0], 1); for (const n of plots.around(q)) near.add(n); }
+      near.add(o);
+    }
+    for (const o of near) {
+      if (!o.p?.includes(1)) continue;
+      const now = this.current(o), walls = wallsOf(ringsOf(now)), old = wallsOf(ringsOf(o)), f = this.scene.dresses.get(buildingKey(o)), origin = f?.plan ? heirs(wallsOf(f.plan), old) : old.map((_, i) => i);
+      const p = walls.map((w, i) => { const v = origin[i] < 0 ? 0 : o.p![origin[i]]; return v === 1 && footprints.joined(w, now) < plots.joined(old[origin[i]], o) ? 3 : v; });
+      if (p.join() === now.p?.join()) continue;
+      set(o, !f?.plan && !f?.move && p.join() === o.p.join() ? o : { ...now, p, key: buildingKey(o), from: o });
+    }
+    if (stale.size) this.signs.place(this.info.signs.map((s) => this.hang(s)));
+    return stale;
+  }
+  /** Dónde queda un rótulo si su edificio ha cambiado: sobre la pared que mire a su mismo lado, o en ninguna parte. */
+  private hang(s: Sign): Sign | null {
+    const nx = Math.sin(s.a), nz = Math.cos(s.a), x = s.x / 10, z = s.z / 10, o = this.plots.at(x - nx * 0.6, z - nz * 0.6)[0], now = o && this.current(o);
+    if (!o || o === now || o.r === now.r) return s;
+    const [dx, dz] = this.scene.dresses.get(buildingKey(o))?.move ?? [0, 0];
+    /** Lo que hay desde un punto, siguiendo la normal del rótulo, hasta la pared más cercana que mira igual. */
+    const reach = (b: Building, px: number, pz: number) => {
+      let best = Infinity;
+      for (const { a, b: e } of wallsOf(ringsOf(b))) { const l = Math.hypot(e[0] - a[0], e[1] - a[1]) || 1; if ((-(e[1] - a[1]) / l) * nx + ((e[0] - a[0]) / l) * nz < 0.9) continue; const c = crossing([px - nx * 15, pz - nz * 15], [px + nx * 15, pz + nz * 15], a, e); if (c && Math.abs(c[0] * 30 - 15) < Math.abs(best)) best = c[0] * 30 - 15; }
+      return best;
+    };
+    const by = reach(now, x + dx, z + dz) - reach(o, x, z);
+    return Number.isFinite(by) ? { ...s, x: (x + dx + nx * by) * 10, z: (z + dz + nz * by) * 10 } : null;
+  }
   /** ¿Hay alguna marca vial pintada dentro de un recuadro, en un punto que cumpla `test`? */
   painted(b: Box, test: (x: number, z: number) => boolean) {
     for (const o of this.grounds.children as THREE.Mesh[]) {
@@ -206,6 +271,8 @@ export class World {
     await Promise.all(Array.from({ length: parallel }, worker));
     // hasta aquí no se sabía en qué fachadas acaban las aceras de las calles cambiadas
     if (this.edits.add.some((f) => f.t === "calle")) { this.composer.forget(); await this.edit(this.edits); }
+    const formed = this.reform([...this.scene.dresses].filter(([, f]) => f.plan || f.move).map(([k]) => k));
+    for (const k of formed) this.build(k, true);
     this.active--;
   }
 
@@ -213,9 +280,9 @@ export class World {
     const k = `${ix},${iy}`, [, list] = await Promise.all([this.ground(ix, iy), loadBuildings(ix, iy)]);
     this.done.add(k);
     this.onBuildings(list.map((b) => b.r));
-    for (const b of list) { this.footprints.add(b); this.homes.set(buildingKey(b), k); }
-    this.blocks.set(k, { list, mesh: null });
-    this.build(k, this.walls);
+    for (const b of list) { this.footprints.add(b); this.plots.add(b); this.homes.set(buildingKey(b), k); }
+    this.blocks.set(k, { list, mesh: null, walls: [] });
+    this.build(k, true);
   }
 
   /** ¿Están cargados todos los sectores a menos de r metros? */
@@ -232,7 +299,7 @@ export class World {
   draw(cam: THREE.Vector3) {
     this.scrub.draw(cam);
     // los rótulos no reciben luz: de noche quedan algo más vivos que la fachada
-    this.signs.material.color.setScalar(1 - 0.55 * NIGHT.value);
+    this.signs.mesh.material.color.setScalar(1 - 0.55 * NIGHT.value);
     for (const g of [this.grounds, this.buildings, this.fences.group, this.forest.group, this.furniture.group, this.lamps.group]) if (g.visible) for (const o of g.children) {
       if (o.userData.night && NIGHT.value < 0.02) { o.visible = false; continue; }
       const m = o as THREE.Mesh, many = (o as THREE.InstancedMesh).isInstancedMesh, sphere = many ? (o as THREE.InstancedMesh).boundingSphere! : m.geometry.boundingSphere!;

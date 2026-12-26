@@ -1,6 +1,6 @@
 import { BAYS, lotPlan } from "../map/bays";
-import { GROUNDS, isClosed, type Feature, type Road, type Street } from "../map/edits";
-import { along, areaOf, mitres, sweptBy, type Pt } from "../map/shapes";
+import { GROUNDS, isClosed, type Facade, type Feature, type Road, type Street, type Zone } from "../map/edits";
+import { along, areaOf, mitres, square, sweptBy, triangles, type Pt } from "../map/shapes";
 import type { Building } from "../world/data";
 import type { Editor, Section } from "./editor";
 import { edges, tall } from "./pick";
@@ -27,13 +27,13 @@ export class Overlay {
     else if (ed.hover?.t === "edificio") { if (!(ed.sel?.t === "edificio" && ed.building === ed.hover.o)) this.house(ed.hover.o, ed.style ? SUN : WHITE, 2); }
     else if (ed.hover && !ed.temp) { if (ed.hover.t === "coche") this.ring(ed.hover.o.x, ed.hover.o.z, 2.4, WHITE); else { const h = ed.viewOf(ed.hover); if (h && h.id + JSON.stringify(h) !== (f?.id ?? "") + JSON.stringify(f)) this.shape(h, WHITE, 2.5); } }
     if (ed.sel?.t === "coche") { const o = ed.world.scene.cars.find((k) => k.key === ed.sel!.key); if (o) this.ring(o.x, o.z, 2.4, SUN); }
-    if (ed.building) this.house(ed.building, SUN, 2.5, ed.walls(ed.building));
+    if (ed.building) { this.house(ed.building, SUN, 2.5, ed.molding ? null : ed.walls(ed.building)); if (ed.temp?.t === "edificio") this.moved(ed.building); }
     else if (f) {
       this.shape(f, SUN, 3);
       if (f.t === "calle" || f.t === "via") this.section(ed.section(f, ed.sel!.at), f); else if ("p" in f && ed.temp) this.sizes(f.p, isClosed(f));
-      for (const { g: k, at } of ed.grips()) this.grip(at, k.k, k.k === "punto" && k.i === ed.vertex);
     }
-    if (tool === "zona" || tool === "suelo" || tool === "muro" || tool === "aparcar" || tool === "marca" || tool === "calle") this.sketch();
+    for (const { g: k, at, up } of ed.grips()) this.grip(at, k.k, (k.k === "punto" && k.i === ed.vertex) || (k.k === "esquina" && k.i === ed.vertex && k.ring === ed.ring), up);
+    if (tool === "zona" || tool === "suelo" || tool === "muro" || tool === "aparcar" || tool === "marca" || tool === "calle" || ed.cutting) this.sketch();
     if (ed.tip) this.rubber();
     if ((tool === "arbol" || tool === "objeto") && draft.length && cursor) this.path([draft[0], cursor], false, WHITE, 1.5, [5, 5]);
     if (tool === "hueco") {
@@ -46,14 +46,24 @@ export class Overlay {
   /** Punta de la goma o del pincel, y lo que lleva recorrido. */
   private rubber() {
     const { ed, g } = this, { cursor, draft, tool, tip: r, opt } = ed, k = opt.pincel.k, color = tool === "borrar" ? "#ef5a3c" : k === "original" ? "#78c8ff" : GROUNDS[k].swatch;
-    const line = draft.length ? draft : ed.straight ? [ed.last!, cursor!] : [];
-    if (line.length) {
+    const line = draft.length ? draft : ed.straight ? [ed.last!, cursor!] : [], zone = tool === "pincel" && line.length ? ed.painted(line) : null, free = tool === "borrar" || !ed.figure;
+    if (line.length && (zone || tool === "borrar")) {
       // el ancho del trazo cambia con la distancia a la cámara: se dibuja tramo a tramo
       g.save(); g.globalAlpha = tool === "borrar" ? 0.4 : 0.75; g.fillStyle = color; g.beginPath();
-      for (const q of sweptBy(line, r)) { const pts = q.map(([x, z]) => ed.screen(x, z)); if (pts.some((s) => !s)) continue; pts.forEach((s, i) => (i ? g.lineTo(...s!) : g.moveTo(...s!))); g.closePath(); }
+      for (const q of zone ? this.pieces(zone) : sweptBy(line, r)) { const pts = q.map(([x, z]) => ed.screen(x, z)); if (pts.some((s) => !s)) continue; pts.forEach((s, i) => (i ? g.lineTo(...s!) : g.moveTo(...s!))); g.closePath(); }
       g.fill("nonzero"); g.restore();
     }
-    if (cursor) { this.ring(cursor[0], cursor[1], r, tool === "borrar" ? RED : WHITE, 2); if (tool === "pincel" && !line.length) { const q = ed.screen(...cursor); if (q) { g.beginPath(); g.arc(...q, 5, 0, 7); g.fillStyle = color; g.fill(); } } }
+    // en una figura importan sus medidas, y dónde están sus puntas
+    if (!free && line.length > 1) { const side = zone && zone.p.length > 3 ? [[zone.p[0], zone.p[1]], [zone.p[1], zone.p[2]]] : [[line[0], line[1]]]; for (const [a, b] of side) { const m = ed.screen((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); if (m) this.tag(`${num(Math.hypot(a[0] - b[0], a[1] - b[1]))} m`, m[0], m[1] - 14); } }
+    if (cursor && ed.snapped) { const q = ed.screen(...cursor); if (q) { g.strokeStyle = SUN; g.lineWidth = 2; g.strokeRect(q[0] - 6, q[1] - 6, 12, 12); } }
+    if (cursor) { const tip = tool === "pincel" ? (opt.pincel.figura === "relleno" ? null : ed.painted([cursor])) : null; if (tip?.a !== undefined) this.path(square(cursor, r, tip.a), true, WHITE, 2); else if (tool === "borrar" || tip) this.ring(cursor[0], cursor[1], r, tool === "borrar" ? RED : WHITE, 2); if (tool === "pincel" && !line.length) { const q = ed.screen(...cursor); if (q) { g.beginPath(); g.arc(...q, 5, 0, 7); g.fillStyle = color; g.fill(); } } }
+  }
+  /** Piezas de suelo que ocupa una zona o una pincelada. */
+  private pieces(f: Zone) { return f.r ? sweptBy(f.p, f.r, f.a) : triangles(f.p); }
+  /** Lo que se ha movido un edificio mientras se arrastra. */
+  private moved(b: Building) {
+    const { ed } = this, f = ed.temp, m = f?.t === "edificio" ? f.move : undefined, q = b.r[0], at = ed.screen(q[0] / 10, q[1] / 10, b.t - ed.world.terrain.bare(q[0] / 10, q[1] / 10));
+    if (at && ed.press?.act === "mover" && m) this.tag(`${num(Math.hypot(...m))} m desde su sitio`, at[0], at[1] - 22);
   }
   /** Lo que se llevaría un clic de la goma. */
   private doomed(h: NonNullable<Editor["hover"]>) {
@@ -79,9 +89,11 @@ export class Overlay {
     const { ed } = this, { draft, cursor, tool } = ed;
     if (cursor && ed.snapped) { const q = ed.screen(...cursor); if (q) { this.g.strokeStyle = SUN; this.g.lineWidth = 2; this.g.strokeRect(q[0] - 6, q[1] - 6, 12, 12); } }
     if (!draft.length || !cursor || ed.press) { if (cursor && !ed.snapped && !ed.hover && tool !== "calle") this.dot(cursor, WHITE, 2.5); return; }
-    const p = [...draft, cursor], { closed } = ed, f = tool === "zona" || (closed && p.length < 3) ? null : ed.shape(p);
+    const p = [...draft, cursor], { closed } = ed, f = ed.cutting || tool === "zona" || (closed && p.length < 3) ? null : ed.shape(p);
     if (f && f.t !== "muro") this.shape(f, WHITE, 2, true);
     if (tool === "zona" && p.length > 2) this.fill(p, ed.opt.accion === "vaciar" ? "rgba(239,90,60,.25)" : "rgba(120,200,255,.25)");
+    const two = ed.cutting ? ed.pieces(p) : null, [dx, dz] = two ? (ed.view() as Facade).move ?? [0, 0] : [0, 0];
+    if (two) this.fill(two[1][0].map(([x, z]): Pt => [x + dx, z + dz]), "rgba(239,90,60,.45)");
     this.path(p, closed && p.length > 2, tool === "zona" ? RED : SUN, 2);
     for (const q of draft) this.dot(q, SUN);
     this.sizes(p, closed);
@@ -112,11 +124,11 @@ export class Overlay {
   private dot([x, z]: Pt, color: string, r = 4) { const q = this.ed.screen(x, z); if (!q) return; const { g } = this; g.beginPath(); g.arc(...q, r, 0, 7); g.fillStyle = color; g.strokeStyle = "#000"; g.lineWidth = 1.5; g.fill(); g.stroke(); }
   private ring(x: number, z: number, r: number, color: string, width = 3) { this.path(Array.from({ length: 24 }, (_, i): Pt => [x + Math.cos((i / 24) * 6.283) * r, z + Math.sin((i / 24) * 6.283) * r]), true, color, width); }
   private tag(text: string, x: number, y: number) { const { g } = this, w = g.measureText(text).width + 12; g.fillStyle = INK; g.fillRect(x - w / 2, y - 10, w, 20); g.fillStyle = WHITE; g.fillText(text, x, y + 1); }
-  private grip(at: Pt, kind: string, on: boolean) {
-    const q = this.ed.screen(...at), { g } = this;
+  private grip(at: Pt, kind: string, on: boolean, up?: number) {
+    const q = this.ed.screen(...at, up), { g } = this;
     if (!q) return;
     g.beginPath(); g.fillStyle = on ? SUN : WHITE; g.strokeStyle = "#000"; g.lineWidth = 2;
-    if (kind === "punto") g.rect(q[0] - 5, q[1] - 5, 10, 10); else g.arc(...q, kind === "medio" ? 3.5 : 7, 0, 7);
+    if (kind === "punto" || kind === "esquina") g.rect(q[0] - 5, q[1] - 5, 10, 10); else if (kind === "eje") { g.moveTo(q[0], q[1] - 10); g.lineTo(q[0] + 10, q[1]); g.lineTo(q[0], q[1] + 10); g.lineTo(q[0] - 10, q[1]); g.closePath(); } else g.arc(...q, kind === "medio" ? 3.5 : kind === "pared" ? 5 : 7, 0, 7);
     if (kind === "medio") g.globalAlpha = 0.8;
     g.fill(); g.stroke(); g.globalAlpha = 1;
   }
@@ -126,7 +138,7 @@ export class Overlay {
     switch (f.t) {
       case "arbol": this.ring(f.x, f.z, f.r, color, width); { const { ed } = this, a = ed.screen(f.x, f.z), b = ed.screen(f.x, f.z, tall({ ...f, key: "", seed: 0 })); if (a && b) { const { g } = this; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.strokeStyle = color; g.lineWidth = 1.5; g.setLineDash([3, 4]); g.stroke(); g.setLineDash([]); } } break;
       case "objeto": this.ring(f.x, f.z, 1.1, color, width); this.path([[f.x, f.z], [f.x + Math.sin(f.a) * 1.1, f.z + Math.cos(f.a) * 1.1]], false, color, width); break;
-      case "suelo": if (f.r) { this.stroke(f.p, f.r, color, width); break; } if (full && f.k !== "original") this.fill(f.p, `${GROUNDS[f.k].swatch}aa`); this.path(f.p, true, color, width); break;
+      case "suelo": if (f.r && f.a !== undefined) { this.blocks(f, color, width); break; } if (f.r) { this.stroke(f.p, f.r, color, width); break; } if (full && f.k !== "original") this.fill(f.p, `${GROUNDS[f.k].swatch}aa`); this.path(f.p, true, color, width); break;
       case "recinto": this.path(f.p, true, color, width); if (full && Math.abs(areaOf(f.p)) < 40000) for (const s of lotPlan(f).stripes) this.path([s.p[0], s.p[2]], false, "rgba(255,255,255,.8)", 1); break;
       case "borrado": if (f.r) { this.stroke(f.p, f.r, color, width); break; } this.path(f.p, true, color, width, [6, 6]); break;
       case "fila": {
@@ -142,6 +154,14 @@ export class Overlay {
     }
   }
 
+  /** Pincelada cuadrada: su mancha y, si es de un solo trazo, el borde. */
+  private blocks(f: Zone, color: string, width: number) {
+    const { g } = this, parts = this.pieces(f);
+    g.save(); g.globalAlpha = 0.35; g.fillStyle = color; g.beginPath();
+    for (const p of parts) { const pts = p.map(([x, z]) => this.ed.screen(x, z)); if (pts.some((s) => !s)) continue; pts.forEach((s, i) => (i ? g.lineTo(...s!) : g.moveTo(...s!))); g.closePath(); }
+    g.fill("nonzero"); g.restore();
+    if (parts.length === 1) this.path(parts[0], true, color, width);
+  }
   /** Borde de una pincelada. */
   private stroke(p: Pt[], r: number, color: string, width: number) {
     if (p.length < 2) { this.ring(...p[0], r, color, width); return; }
@@ -157,12 +177,13 @@ export class Overlay {
       this.path(line((s.w / 2) * side), false, color, width);
       if (deep) this.path(line((s.w / 2 + deep) * side), false, "#8fc7ff", 1.5, [6, 5]);
       // el borde de una acera que no se ha tocado es el que tiene en el mapa
-      const own = f.t === "calle" ? f[side > 0 ? "r" : "l"]?.walk : h.walk;
+      const own = f.t === "calle" ? f[side > 0 ? "r" : "l"]?.walk ?? (f.carry && f.shift ? h.walk : undefined) : h.walk;
       if (own) this.path(line((s.w / 2 + deep + own) * side), false, color, 1.5, [2, 5]);
       else if (own === undefined && f.t === "calle") {
         const m = ed.world.composer.profile(ed.world.composer.lane(f.key)!);
+        const off = f.shift ? ed.world.composer.offsets(f, ed.doc.now.add.filter((o): o is Road => o.t === "calle")) : null;
         let run: Pt[] = [];
-        m.cuts[side > 0 ? 0 : 1].forEach((c, i, all) => { if (!c.cross && c.out > s.w / 2 + 0.3) run.push([m.line[i][0] + m.right[i][0] * c.out * side, m.line[i][1] + m.right[i][1] * c.out * side]); if ((c.cross || i === all.length - 1) && run.length) { if (run.length > 1) this.path(run, false, color, 1.5, [2, 5]); run = []; } });
+        m.cuts[side > 0 ? 0 : 1].forEach((c, i, all) => { if (!c.cross && c.out > s.w / 2 + 0.3 + (off ? off[i] * side : 0)) run.push([m.line[i][0] + m.right[i][0] * c.out * side, m.line[i][1] + m.right[i][1] * c.out * side]); if ((c.cross || i === all.length - 1) && run.length) { if (run.length > 1) this.path(run, false, color, 1.5, [2, 5]); run = []; } });
       }
     }
     // sentido de la marcha

@@ -1,13 +1,15 @@
-import { forget, isClosed, newId, type Facade, type Feature, type Ground, type Mark, type Bay, type Road, type Side, type Street } from "../map/edits";
+import { forget, isClosed, newId, type Facade, type Feature, type Ground, type Mark, type Bay, type Road, type Shape, type Side, type Street, type Zone } from "../map/edits";
 import type { Barrier, Plant, Thing } from "../map/compose";
 import { keyOf } from "../map/compose";
 import { BAYS } from "../map/bays";
 import { points } from "../map/section";
-import { along, areaOf, lengthOf, mitres, project, simplify, type Pt } from "../map/shapes";
+import { FARTHEST, moveTo, offsetAt } from "../map/shift";
+import { along, areaOf, lengthOf, mitres, project, rectangle, simplify, slash, within, type Pt } from "../map/shapes";
 import { clamp } from "../core/math";
 import type { Game } from "../game";
 import { buildingKey, facade } from "../world/buildings";
 import type { Building } from "../world/data";
+import { heirs, planOf, ringsOf, sound, wallsOf } from "../world/reshape";
 import type { Dress, Skin } from "../world/skins";
 import { Orbit } from "./camera";
 import { carRow, clearRow, cm, Doc, gap, restore, sameStreet, sweep, tidy, type Broom } from "./doc";
@@ -21,10 +23,10 @@ import { facing, Finder, linePoints, type Kind, type Pick } from "./pick";
 /** Lo seleccionado: un cambio, por su identificador, o un elemento del mapa, por su clave. */
 export interface Sel { t: Feature["t"] | "coche"; id?: string; key?: string; /** Dónde se ha hecho clic. */ at: Pt; /** Pared de un edificio. */ edge?: number }
 /** Asa que se puede arrastrar: vértice, punto nuevo entre dos, radio, giro o borde de una calle. */
-export type Grip = { k: "punto" | "medio"; i: number } | { k: "radio" | "giro" } | { k: "calzada" | "acera"; side: 1 | -1 };
+export type Grip = { k: "punto" | "medio"; i: number } | { k: "radio" | "giro" } | { k: "calzada" | "acera"; side: 1 | -1 } | { k: "eje" } | /** De un edificio: contorno y número de esquina o de pared. */ { k: "esquina" | "pared"; ring: number; i: number };
 /** Un lado de la calle con sus medidas a la vista. */
 export interface Half { bay: Bay; walk: number }
-export interface Section { x: number; z: number; nx: number; nz: number; w: number; r: Half; l: Half; deep: (h: Half) => number }
+export interface Section { x: number; z: number; nx: number; nz: number; w: number; r: Half; l: Half; deep: (h: Half) => number; /** Metros recorridos, y lo que está apartada ahí. */ s: number; off: number }
 
 /** Con qué dibuja cada herramienta. */
 const options = {
@@ -32,7 +34,8 @@ const options = {
   arbol: 1, copa: TREES[1][1], paso: 8, objeto: "contenedor", giro: 0, hueco: 2.2, marca: "discontinua" as Mark, accion: "vaciar" as "vaciar" | "original",
   limpiar: { muros: true, arboles: true, objetos: true, coches: true, marcas: true, suelo: false } as Broom,
   goma: { r: 1.5, fila: true, tramo: false, calles: false, que: { muros: true, arboles: true, objetos: true, coches: true, marcas: true, suelo: false } as Broom },
-  pincel: { k: "acera" as Ground | "original", r: 1.5, m: {} as Partial<Record<Ground, number>> }, edificio: { parte: "modelo" as "modelo" | "win" | "low" | "bay" | "color" | "cubierta", pared: false }, trazar: false, via: { w: 6, bay: "no" as Bay, walk: 2 },
+  pincel: { k: "acera" as Ground | "original", r: 1.5, m: {} as Partial<Record<Ground, number>>, punta: "redonda" as "redonda" | "cuadrada", figura: "libre" as "libre" | "linea" | "relleno" | "borde", eje: "calle" as "calle" | "vista" },
+  edificio: { parte: "modelo" as "modelo" | "win" | "low" | "bay" | "color" | "cubierta" | "forma", pared: false, punto: "pared" as "pared" | "esquina" }, trazar: false, tramo: "todo" as "todo" | "aqui", via: { w: 6, bay: "no" as Bay, walk: 2 },
 };
 export type Options = typeof options;
 const VIEWED = "quinto-editor", SNAP = 10;
@@ -40,17 +43,19 @@ const VIEWED = "quinto-editor", SNAP = 10;
 const tied = (f: { t: Feature["t"] | "coche" }) => f.t === "calle" || f.t === "edificio";
 const PICKS: Partial<Record<Tool, Kind[]>> = { elegir: ["muro", "arbol", "objeto", "coche", "zona", "edificio", "calle"], edificio: ["edificio"], calle: ["calle"], hueco: ["muro"] };
 
+/** Un edificio con la planta y el sitio dados. */
+const place = (o: Omit<Facade, "plan" | "move">, { plan, move }: Shape): Facade => ({ ...o, id: o.id || newId(), ...(plan ? { plan } : {}), ...(move && Math.hypot(...move) > 0.01 ? { move: [cm(move[0]), cm(move[1])] as Pt } : {}) });
 export class Editor {
   readonly orbit: Orbit; readonly photo: Photo; readonly doc: Doc; readonly models: Models; readonly finder: Finder;
   readonly opt = options;
   readonly overlay: Overlay; private panel: Panel;
-  tool: Tool = "elegir"; sel: Sel | null = null; hover: Pick | null = null; grip: Grip | null = null; /** Vértice activo. */ vertex = -1;
+  tool: Tool = "elegir"; sel: Sel | null = null; hover: Pick | null = null; grip: Grip | null = null; /** Vértice activo, y su contorno en un edificio. */ vertex = -1; ring = 0;
   /** Líneas a medio trazar, posición del cursor ajustada y a qué se ha ajustado. */
   draft: Pt[] = []; cursor: Pt | null = null; snapped = false;
   /** Cambio en curso, que aún no está en el mapa. */
   temp: Feature | null = null;
   note = "";
-  press: { x: number; y: number; button: number; at: Pt | null; moved: boolean; act: "nada" | "mover" | "girar" | "asa" | "pasear" | "hilera" | "frotar"; from?: Feature } | null = null;
+  press: { x: number; y: number; button: number; at: Pt | null; /** Altura a la que se arrastra, si no es la del suelo. */ level?: number; moved: boolean; act: "nada" | "mover" | "girar" | "asa" | "pasear" | "hilera" | "frotar"; from?: Feature } | null = null;
   private mouse = { x: 0, y: 0, shift: false, alt: false };
   private keys = new Set<string>(); private listening = new AbortController();
   private before = { hour: 10, near: 0, far: 0 };
@@ -139,8 +144,8 @@ export class Editor {
   /** El cambio al que señala el cursor, para resaltarlo. */
   viewOf(p: Pick): Feature | null { return p.t === "coche" ? null : this.view(this.toSel(p, [0, 0])); }
 
-  select(sel: Sel | null) { this.sel = sel; this.vertex = -1; this.grip = null; this.temp = null; this.models.show(); this.panel.draw(); }
-  use(tool: Tool) { this.cancel(); this.tool = tool; if (tool !== "elegir" && !(tool === "calle" && (this.sel?.t === "calle" || this.sel?.t === "via")) && !(tool === "edificio" && this.sel?.t === "edificio")) this.sel = null; this.style = null; this.last = null; this.hover = null; this.note = ""; this.point(); this.panel.draw(); }
+  select(sel: Sel | null) { this.sel = sel; this.cutting = false; this.other = null; this.vertex = -1; this.grip = null; this.temp = null; this.models.show(); this.panel.draw(); }
+  use(tool: Tool) { this.cancel(); this.cutting = false; this.other = null; this.tool = tool; if (tool !== "elegir" && !(tool === "calle" && (this.sel?.t === "calle" || this.sel?.t === "via")) && !(tool === "edificio" && this.sel?.t === "edificio")) this.sel = null; this.style = null; this.last = null; this.hover = null; this.note = ""; this.point(); this.panel.draw(); }
   private cancel() { this.draft = []; this.temp = null; this.grip = null; this.models.show(); }
 
   /** Cambia lo seleccionado. A un elemento del mapa lo releva desde aquí un cambio propio. */
@@ -164,6 +169,11 @@ export class Editor {
   erase() {
     const { sel } = this, f = this.view();
     if (!sel) return;
+    if (f?.t === "edificio" && this.molding) {
+      const plan = this.plan(f), r = plan[this.ring];
+      if (this.vertex >= 0 && r?.length > 3) this.settle(f, { plan: plan.map((q, k) => (k === this.ring ? r.filter((_, i) => i !== this.vertex) : q)) }); else this.say("Los edificios no se pueden quitar");
+      return;
+    }
     if (f && "p" in f && this.vertex >= 0 && f.p.length > (isClosed(f) ? 3 : 2)) { const i = this.vertex; this.vertex = -1; this.commit({ ...f, p: f.p.filter((_, k) => k !== i) } as Feature); return; }
     this.sel = null;
     if (tied(sel)) { if (f?.id) this.doc.remove(f.id); else this.panel.draw(); }
@@ -181,7 +191,11 @@ export class Editor {
   // ——— edificios ———
 
   /** Edificio seleccionado. */
-  get building() { return this.sel?.t === "edificio" ? this.world.building(this.sel.key!) : undefined; }
+  get building() {
+    if (this.sel?.t !== "edificio") return undefined;
+    const b = this.world.building(this.sel.key!);
+    return b && this.temp?.t === "edificio" ? this.world.mould(b, this.temp) : b;
+  }
   /** Paredes a las que afecta lo que se elija, o nada si es a todo el edificio. */
   walls(b: Building) { const { edge = -1 } = this.sel!; return this.opt.edificio.pared && edge >= 0 ? facing(b, edge) : null; }
   dress(f: Facade, change: Skin) {
@@ -192,14 +206,63 @@ export class Editor {
   style: Dress | null = null;
   /** Aspecto completo de un edificio, para ponérselo a otro. */
   look(b: Building, f: Facade): Dress {
-    const { id: _, t: __, key: ___, sides: ____, ...own } = f, look = own.look ?? b.l, now = facade(b, own);
+    const { id: _, t: __, key: ___, sides: ____, plan: _____, move: ______, ...own } = f, look = own.look ?? b.l, now = facade(b, own);
     if (look) return { ...own, look, wall: now.wall };
     return { ...own, win: now.win, ...(now.low ? { low: now.low } : {}), bay: now.bay, wall: now.wall, base: now.base };
   }
   /** Pone el mismo aspecto a varios edificios de una vez. */
   wear(list: Building[], d: Dress) {
-    const keys = new Set(list.map(buildingKey)), old = new Map(this.doc.now.add.flatMap((f) => (f.t === "edificio" && keys.has(f.key) ? [[f.key, f.id] as const] : [])));
-    this.doc.set({ v: 1, drop: this.doc.now.drop, add: [...this.doc.now.add.filter((f) => !(f.t === "edificio" && keys.has(f.key))), ...[...keys].map((key): Feature => ({ ...d, id: old.get(key) ?? newId(), t: "edificio", key }))] });
+    const keys = new Set(list.map(buildingKey)), old = new Map(this.doc.now.add.flatMap((f) => (f.t === "edificio" && keys.has(f.key) ? [[f.key, { id: f.id, ...(f.plan ? { plan: f.plan } : {}), ...(f.move ? { move: f.move } : {}) }] as const] : [])));
+    this.doc.set({ v: 1, drop: this.doc.now.drop, add: [...this.doc.now.add.filter((f) => !(f.t === "edificio" && keys.has(f.key))), ...[...keys].map((key): Feature => ({ ...d, id: newId(), ...old.get(key), t: "edificio", key }))] });
+  }
+
+  /** Se está dando forma al edificio seleccionado: sus asas están a la vista. */
+  get molding() { return this.sel?.t === "edificio" && this.opt.edificio.parte === "forma" && (this.tool === "elegir" || this.tool === "edificio"); }
+  /** Se está trazando la línea por la que se recorta. */
+  cutting = false;
+  /** El trozo que se ha quitado en el último recorte, por si era ese el que había que dejar. */
+  other: { key: string; plan: Pt[][] } | null = null;
+  /** Contornos de un edificio donde los pone el mapa, sin contar lo que se ha movido. */
+  plan(f: Facade): Pt[][] { return planOf(this.world.building(f.key)!, f); }
+  /** Pone a un edificio otra planta o lo cambia de sitio, y con él lo que tiene encima. */
+  settle(f: Facade, s: Shape): boolean {
+    const b = this.world.building(f.key)!, { plan: _, move: __, sides, ...rest } = f, was = this.plan(f), plan = s.plan?.map(tidy), next: Shape = { plan: plan ?? f.plan, move: s.move ?? f.move };
+    this.temp = null;
+    if (plan && !sound(plan)) { this.say("Así no se puede: las paredes se cruzan o el edificio queda demasiado pequeño"); this.panel.draw(); return false; }
+    // cada pared con aspecto propio lo conserva aunque cambie de número
+    let own = sides;
+    if (sides && plan) { const from = heirs(wallsOf(plan), wallsOf(was)); own = Object.fromEntries(from.flatMap((k, i) => (sides[k] ? [[i, sides[k]]] : []))); }
+    const list = [place({ ...rest, ...(own && Object.keys(own).length ? { sides: own } : {}) }, next)];
+    if (s.move) list.push(...this.above(b, s.move[0] - (f.move?.[0] ?? 0), s.move[1] - (f.move?.[1] ?? 0)));
+    if (plan && wallsOf(plan).length !== wallsOf(was).length) { this.vertex = -1; if (this.sel) this.sel = { ...this.sel, edge: -1 }; }
+    this.other = null;
+    this.doc.merge(list);
+    return true;
+  }
+  /** Lo que va encima de un edificio, o debajo, corrido con él. */
+  private above(b: Building, dx: number, dz: number): Facade[] {
+    return this.world.stack(b).filter((o) => o !== b).map((o) => { const { move, ...g } = this.view({ t: "edificio", key: buildingKey(o), at: [0, 0] }) as Facade; return place(g, { plan: g.plan, move: [(move?.[0] ?? 0) + dx, (move?.[1] ?? 0) + dz] }); });
+  }
+  /** Devuelve un edificio a su planta y su sitio y, si se pide, también a su aspecto. */
+  unsettle(f: Facade, bare = false) {
+    const { plan, move, sides, ...rest } = f, b = this.world.building(f.key)!, from = plan && sides ? heirs(wallsOf(ringsOf(b.from ?? b)), wallsOf(plan)) : null, own = from ? Object.fromEntries(from.flatMap((k, i) => (sides![k] ? [[i, sides![k]]] : []))) : sides, next: Facade = { ...rest, ...(own && Object.keys(own).length ? { sides: own } : {}) };
+    this.vertex = -1; this.other = null;
+    this.doc.merge([bare ? { id: f.id, t: f.t, key: f.key } : next, ...(move ? this.above(b, -move[0], -move[1]) : [])]);
+  }
+  /** Los dos trozos en que una línea parte el edificio seleccionado, el mayor primero, donde los pone el mapa. */
+  pieces(line: Pt[]): [Pt[][], Pt[][]] | null {
+    const f = this.view();
+    if (f?.t !== "edificio") return null;
+    const [dx, dz] = f.move ?? [0, 0], [ring, ...courts] = this.plan(f), two = slash(ring, line.map(([x, z]): Pt => [x - dx, z - dz]));
+    if (!two) return null;
+    const parts = two.map((r) => [r, ...courts.filter((c) => c.every((q) => within(r, ...q)))]);
+    if (parts[0].length + parts[1].length !== courts.length + 2) return null;
+    return parts.sort((a, b) => Math.abs(areaOf(b[0])) - Math.abs(areaOf(a[0]))) as [Pt[][], Pt[][]];
+  }
+  private cut(line: Pt[]) {
+    const f = this.view() as Facade, two = this.pieces(line);
+    if (!two) { this.say("La línea tiene que entrar por una pared y salir por otra, sin pasar por un patio"); return; }
+    if (this.settle(f, { plan: two[0] })) { this.cutting = false; this.other = { key: f.key, plan: two[1] }; this.panel.draw(); }
   }
 
   // ——— goma y pincel ———
@@ -207,20 +270,46 @@ export class Editor {
   /** Dónde acabó la última pincelada: Mayús y clic la continúa en línea recta. */
   last: Pt | null = null;
   /** Mayús, sin pulsar, enseña la recta que saldría desde la última pincelada. */
-  get straight() { return this.tool === "pincel" && this.mouse.shift && !this.press && !!this.last && !!this.cursor; }
+  get straight() { return this.tool === "pincel" && !this.figure && this.mouse.shift && !this.press && !!this.last && !!this.cursor; }
   /** Radio de la herramienta que frota, si se está usando una. */
   get tip() { return this.tool === "pincel" ? this.opt.pincel.r : this.tool === "borrar" ? this.opt.goma.r : 0; }
   resize(steps: number) {
     const o = this.tool === "pincel" ? this.opt.pincel : this.tool === "borrar" ? this.opt.goma : null;
     if (o) { o.r = clamp(Math.round(o.r * Math.pow(1.2, steps) * 20) / 20 || 0.1, 0.15, 15); this.panel.draw(); }
   }
+  /** Hacia dónde miran los lados del pincel cuadrado y de los rectángulos: como la calle más cercana o como la vista. */
+  private tilt([x, z]: Pt) {
+    const n = this.opt.pincel.eje === "calle" ? this.world.streets.nearest(x, z, 80) : null;
+    if (!n) return -this.orbit.yaw;
+    const { a } = this.world.streets.at(n.e, n.s);
+    return Math.atan2(-Math.cos(a), -Math.sin(a));
+  }
+  /** El pincel traza una figura de un punto a otro, en lugar de seguir la mano. */
+  get figure() { return this.tool === "pincel" && this.opt.pincel.figura !== "libre"; }
+  /** Suelo que saldría de una pincelada. */
+  painted(line: Pt[]): Zone | null {
+    const { pincel, pista } = this.opt, { k, r, figura, punta } = pincel, m = k === "original" ? undefined : pincel.m[k], a = line[0], b = line[line.length - 1], flat = punta === "cuadrada";
+    const base = { id: newId(), t: "suelo" as const, k, ...(k === "pista" ? { c: pista } : {}), ...(m === undefined ? {} : { m }) }, turned = (v: number) => (flat ? { a: Math.round(v * 1e4) / 1e4 } : {}), wide = Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.05;
+    if (figura === "libre" || !wide) return figura === "relleno" ? null : { ...base, p: tidy(simplify(line, Math.max(0.05, r * 0.05))), r, ...turned(this.tilt(a)) };
+    if (figura === "linea") return { ...base, p: tidy([a, b]), r, ...turned(Math.atan2(b[1] - a[1], b[0] - a[0])) };
+    const box = tidy(rectangle(a, b, this.tilt(a)));
+    if (Math.abs(areaOf(box)) < 0.05) return null;
+    return figura === "relleno" ? { ...base, p: box } : { ...base, p: [...box, box[0]], r, ...turned(this.tilt(a)) };
+  }
+  /** Esquina opuesta de un rectángulo; con Mayús, de un cuadrado. */
+  private corner(from: Pt, to: Pt): Pt {
+    if (!this.mouse.shift) return this.snap(to);
+    const a = this.tilt(from), c = Math.cos(a), s = Math.sin(a), u = (to[0] - from[0]) * c + (to[1] - from[1]) * s, v = (to[1] - from[1]) * c - (to[0] - from[0]) * s, d = Math.max(Math.abs(u), Math.abs(v)), p = d * (Math.sign(u) || 1), q = d * (Math.sign(v) || 1);
+    return [from[0] + c * p - s * q, from[1] + s * p + c * q];
+  }
   /** Aplica una pasada del pincel o de la goma. */
   private rub(p: Pt[]) {
-    const { opt, tip: r } = this, line = tidy(simplify(p, Math.max(0.05, r * 0.05)));
-    if (this.tool === "borrar") { const next = sweep(this.doc.now, this.world, { p: line, r }, opt.goma.que); if (next === this.doc.now) this.say("Ahí no hay nada que borrar"); else this.doc.set(next); return; }
-    const { k } = opt.pincel, m = k === "original" ? undefined : opt.pincel.m[k];
-    this.last = line[line.length - 1];
-    this.doc.put({ id: newId(), t: "suelo", k, p: line, r, ...(k === "pista" ? { c: opt.pista } : {}), ...(m === undefined ? {} : { m }) });
+    const { opt, tip: r } = this;
+    if (this.tool === "borrar") { const line = tidy(simplify(p, Math.max(0.05, r * 0.05))); const next = sweep(this.doc.now, this.world, { p: line, r }, opt.goma.que); if (next === this.doc.now) this.say("Ahí no hay nada que borrar"); else this.doc.set(next); return; }
+    const f = this.painted(p);
+    if (!f) { this.say("Arrastra de una esquina a la otra"); return; }
+    this.last = p[p.length - 1];
+    this.doc.put(f);
   }
   private say(text: string) { this.note = text; this.panel.status(); setTimeout(() => { if (this.note === text) { this.note = ""; this.panel.status(); } }, 2500); }
   /** Lo que se llevaría un clic de la goma. */
@@ -257,34 +346,46 @@ export class Editor {
     const e = this.world.composer.lane(f.key)!, [r, l] = this.world.composer.profile(e).now, mix = (s: Side | undefined, now: Half): Half => ({ bay: s?.bay ?? now.bay, walk: s?.walk ?? now.walk });
     return { w: f.w ?? e.w, r: mix(f.r, r), l: mix(f.l, l) };
   }
-  axis(f: Road | Street): Pt[] { return f.t === "via" ? f.p : points(this.world.composer.lane(f.key)!); }
+  axis(f: Road | Street): Pt[] { return f.t === "via" ? f.p : f.shift ? this.world.composer.axis(f, this.roads) : points(this.world.composer.lane(f.key)!); }
+  private get roads() { return this.doc.now.add.filter((f): f is Road => f.t === "calle"); }
+  /** Aparta una calle de su sitio en el punto en que se ha hecho clic: `v` metros hacia el lado A. */
+  shift(f: Road, s: number, v: number): Road {
+    const shift = moveTo(f.shift, s, clamp(Math.round(v * 20) / 20, -FARTHEST, FARTHEST), this.opt.tramo === "todo").map(([q, o]): Pt => [cm(q), cm(clamp(o, -FARTHEST, FARTHEST))]), { shift: _, ...rest } = f;
+    return shift.some((q) => q[1]) ? { ...rest, shift } : rest;
+  }
   /** Corte de la calle en el punto en que se ha hecho clic. */
   section(f: Road | Street, at: Pt): Section {
     const p = this.axis(f);
-    let best = { d: Infinity, x: 0, z: 0, i: 1 };
+    let best = { d: Infinity, x: 0, z: 0, i: 1, t: 0 };
     for (let i = 1; i < p.length; i++) { const q = project(at[0], at[1], p[i - 1], p[i]); if (q.d < best.d) best = { ...q, i }; }
     const a = p[best.i - 1], b = p[best.i], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const s = this.sides(f), deep = (h: Half) => (h.bay === "no" ? 0 : BAYS[h.bay].deep);
     // la acera sin tocar no es igual de ancha en toda la calle: aquí se enseña lo que mide en este punto
+    let far = 0, off = 0;
     if (f.t === "calle") {
-      const e = this.world.composer.lane(f.key)!, { line, cuts } = this.world.composer.profile(e), i = line.reduce((m, q, k) => (Math.hypot(q[0] - best.x, q[1] - best.z) < Math.hypot(line[m][0] - best.x, line[m][1] - best.z) ? k : m), 0);
-      for (const [k, side] of [["r", 0], ["l", 1]] as const) if (f[k]?.walk === undefined && !cuts[side][i].cross) s[k] = { ...s[k], walk: Math.max(0, Math.round((cuts[side][i].out - e.w / 2 - Math.max(cuts[side][i].bay, deep(s[k]))) * 10) / 10) };
+      const e = this.world.composer.lane(f.key)!, { line, cuts, cum } = this.world.composer.profile(e), i = f.shift ? (best.t > 0.5 ? best.i : best.i - 1) : line.reduce((m, q, k) => (Math.hypot(q[0] - best.x, q[1] - best.z) < Math.hypot(line[m][0] - best.x, line[m][1] - best.z) ? k : m), 0);
+      far = cum[i]; off = this.world.composer.offsets(f, this.roads)[i];
+      for (const [k, side] of [["r", 0], ["l", 1]] as const) if (f[k]?.walk === undefined && !cuts[side][i].cross) s[k] = { ...s[k], walk: Math.max(0, Math.round((cuts[side][i].out - (f.carry ? 0 : off * (side ? -1 : 1)) - e.w / 2 - Math.max(cuts[side][i].bay, deep(s[k]))) * 10) / 10) };
     }
-    return { x: best.x, z: best.z, nx: -(b[1] - a[1]) / l, nz: (b[0] - a[0]) / l, ...s, deep };
+    return { x: best.x, z: best.z, nx: -(b[1] - a[1]) / l, nz: (b[0] - a[0]) / l, ...s, deep, s: far, off };
   }
   /** Copia las medidas de un tramo a toda la calle. En los tramos dibujados al revés, los lados se cruzan. */
   spread(f: Road) {
     const e = this.world.composer.lane(f.key)!, all = sameStreet(this.world.composer.streets, e), { add, drop } = this.doc.now, keys = new Set([...all.keys()].map((o) => keyOf.road(o, 10)));
-    const { id: _, key: __, l, r, one, ...rest } = f;
-    const fresh = [...all].map(([o, flip]): Road => ({ ...rest, id: o === e && f.id ? f.id : newId(), key: keyOf.road(o, 10), ...(l || r ? (flip ? { l: r, r: l } : { l, r }) : {}), ...(one !== undefined ? { one: (flip ? -one || 0 : one) as Road["one"] } : {}) }));
+    const { id: _, key: __, l, r, one, shift, ...rest } = f, by = shift ? offsetAt(shift, this.section(f, this.sel!.at).s) : 0;
+    const fresh = [...all].map(([o, flip]): Road => ({ ...rest, id: o === e && f.id ? f.id : newId(), key: keyOf.road(o, 10), ...(l || r ? (flip ? { l: r, r: l } : { l, r }) : {}), ...(one !== undefined ? { one: (flip ? -one || 0 : one) as Road["one"] } : {}), ...(by ? { shift: [[cm(o.len / 2), flip ? -by : by]] as Pt[] } : {}) }));
     this.doc.set({ v: 1, drop, add: [...add.filter((o) => !(o.t === "calle" && keys.has(o.key))), ...fresh] });
   }
 
   // ——— asas ———
 
   /** Asas de lo seleccionado, con su sitio. */
-  grips(): { g: Grip; at: Pt }[] {
-    const f = this.view();
+  grips(): { g: Grip; at: Pt; /** Altura sobre el terreno. */ up?: number }[] {
+    const f = this.view(), b = this.building;
+    if (f?.t === "edificio" && b && this.molding && !this.cutting) return ringsOf(b).flatMap((r, ring) => {
+      const spot = (k: "esquina" | "pared", i: number, [x, z]: Pt) => ({ g: { k, ring, i } as Grip, at: [x, z] as Pt, up: b.t - this.world.terrain.bare(x, z) });
+      return [...r.map((q, i) => spot("esquina", i, q)), ...r.flatMap((q, i) => { const o = r[(i + 1) % r.length]; return Math.hypot(q[0] - o[0], q[1] - o[1]) > this.scale * 34 ? [spot("pared", i, [(q[0] + o[0]) / 2, (q[1] + o[1]) / 2])] : []; })];
+    });
     if (!f || f.t === "edificio" || (this.tool !== "elegir" && this.tool !== "calle")) return [];
     // una pincelada se mueve entera: sus puntos son demasiados para agarrarlos
     if ((f.t === "suelo" || f.t === "borrado") && f.r) return [];
@@ -295,6 +396,7 @@ export class Editor {
       if (f.t === "calle" && f.gone) return [];
       const s = this.section(f, this.sel!.at);
       for (const side of [1, -1] as const) { const h = side > 0 ? s.r : s.l, at = (d: number): Pt => [s.x + s.nx * d * side, s.z + s.nz * d * side]; out.push({ g: { k: "calzada", side }, at: at(s.w / 2) }, { g: { k: "acera", side }, at: at(s.w / 2 + s.deep(h) + h.walk) }); }
+      out.push({ g: { k: "eje" }, at: [s.x, s.z] });
       if (f.t === "calle") return out;
     }
     const { p } = f;
@@ -305,12 +407,28 @@ export class Editor {
   private gripAt(x: number, y: number): Grip | null {
     let best = 11, hit: Grip | null = null;
     // los vértices ganan a los puntos intermedios
-    for (const { g, at } of this.grips()) { const q = this.screen(...at); if (!q) continue; const d = Math.hypot(q[0] - x, q[1] - y) + (g.k === "medio" ? 3 : 0); if (d < best) { best = d; hit = g; } }
+    for (const { g, at, up } of this.grips()) { const q = this.screen(...at, up); if (!q) continue; const d = Math.hypot(q[0] - x, q[1] - y) + (g.k === "medio" || g.k === "pared" ? 3 : 0); if (d < best) { best = d; hit = g; } }
     return hit;
   }
-  screen(x: number, z: number, y = 0.15) { return this.orbit.screen(x, this.world.terrain.bare(x, z) + y, z, innerWidth, innerHeight); }
+  screen(x: number, z: number, y = this.cutting && this.building ? this.building.t - this.world.terrain.bare(x, z) : 0.15) { return this.orbit.screen(x, this.world.terrain.bare(x, z) + y, z, innerWidth, innerHeight); }
 
+  /** Planta de un edificio con una esquina o una pared llevadas a otro sitio. */
+  private bend(f: Facade, g: Extract<Grip, { ring: number }>, to: Pt): Pt[][] {
+    const [dx, dz] = f.move ?? [0, 0], plan = this.plan(f), r = plan[g.ring], n = r.length, at: Pt = [to[0] - dx, to[1] - dz], put = (ring: Pt[]) => plan.map((q, k) => (k === g.ring ? ring : q));
+    if (g.k === "esquina") return put(r.map((q, i) => (i === g.i ? at : q)));
+    if (this.opt.edificio.punto === "esquina") return put([...r.slice(0, g.i + 1), at, ...r.slice(g.i + 1)]);
+    // la pared se mueve en paralelo y sus esquinas resbalan por las paredes de al lado
+    const j = (g.i + 1) % n, a = r[g.i], b = r[j], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u: Pt = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], d = (at[0] - a[0]) * -u[1] + (at[1] - a[1]) * u[0];
+    const slide = (q: Pt, o: Pt): Pt[] => { const m = Math.hypot(o[0] - q[0], o[1] - q[1]) || 1, v: Pt = [(o[0] - q[0]) / m, (o[1] - q[1]) / m], k = -v[0] * u[1] + v[1] * u[0]; return Math.abs(k) > 0.25 ? [[q[0] + (v[0] * d) / k, q[1] + (v[1] * d) / k]] : [q, [q[0] - u[1] * d, q[1] + u[0] * d]]; };
+    const one = slide(a, r[(g.i + n - 1) % n]), two = slide(b, r[(j + 1) % n]).reverse();
+    return put(r.flatMap((q, i) => (i === g.i ? one : i === j ? two : [q])));
+  }
   private pull(f: Feature, g: Grip, to: Pt): Feature {
+    if ("ring" in g) return f.t === "edificio" ? { ...f, plan: this.bend(f, g, to) } : f;
+    if (g.k === "eje" && (f.t === "calle" || f.t === "via")) {
+      const s = this.section(f, this.sel!.at), by = (to[0] - s.x) * s.nx + (to[1] - s.z) * s.nz;
+      return f.t === "calle" ? this.shift(f, s.s, s.off + by) : { ...f, p: f.p.map(([x, z]): Pt => [x + s.nx * by, z + s.nz * by]) };
+    }
     if ((g.k === "calzada" || g.k === "acera") && (f.t === "calle" || f.t === "via")) {
       const s = this.section(f, this.sel!.at), d = Math.max(0, ((to[0] - s.x) * s.nx + (to[1] - s.z) * s.nz) * g.side), key = g.side > 0 ? "r" : "l", h = s[key];
       if (g.k === "calzada") return { ...f, w: clamp(Math.round(d * 20) / 10, 2.5, 24) };
@@ -339,20 +457,29 @@ export class Editor {
     addEventListener("blur", () => this.keys.clear(), { signal });
   }
   private where(e: PointerEvent) { this.mouse = { x: e.clientX, y: e.clientY, shift: e.shiftKey, alt: e.altKey }; }
-  private ground() { return this.orbit.ground(this.mouse.x, this.mouse.y, innerWidth, innerHeight); }
-  private get drawing() { return !["elegir", "hueco", "borrar", "pincel", "edificio"].includes(this.tool) && (this.tool !== "calle" || this.opt.trazar); }
+  /** Punto señalado: en el suelo o, si se trabaja con un edificio, a la altura de su cubierta. */
+  private ground() {
+    const y = this.press?.level ?? (this.cutting ? this.building?.t : undefined);
+    if (y !== undefined) return this.orbit.level(this.mouse.x, this.mouse.y, y, innerWidth, innerHeight);
+    return this.floor();
+  }
+  private floor() { return this.orbit.ground(this.mouse.x, this.mouse.y, innerWidth, innerHeight); }
+  get drawing() { return this.cutting || !["elegir", "hueco", "borrar", "pincel", "edificio"].includes(this.tool) && (this.tool !== "calle" || this.opt.trazar); }
 
   private down(e: PointerEvent) {
     const at = this.ground(), grip = e.button === 0 ? this.gripAt(e.clientX, e.clientY) : null, f = this.view();
     this.press = { x: e.clientX, y: e.clientY, button: e.button, at, moved: false, act: "nada", from: f ?? undefined };
     if (e.button === 2) this.press.act = "girar";
     else if (e.button === 1 || this.keys.has("Space")) this.press.act = "pasear";
-    else if (grip && !(this.drawing && this.tool === "calle")) { this.press.act = "asa"; this.grip = grip; if (grip.k === "punto") this.vertex = grip.i; }
+    else if (grip && !(this.drawing && this.tool === "calle")) { this.press.act = "asa"; this.grip = grip; this.vertex = grip.k === "punto" || grip.k === "esquina" ? grip.i : -1; if ("ring" in grip) { this.ring = grip.ring; this.lift(); } }
     else if (this.tool === "arbol" || this.tool === "objeto") this.press.act = "hilera";
-    else if (this.tip && at) { this.press.act = "frotar"; this.hover = null; this.draft = [at]; }
+    else if (this.tip && at) { this.press.act = "frotar"; this.hover = null; this.draft = [this.figure ? this.snap(at) : at]; }
+    else if (this.molding && !this.cutting && at && this.over(at)) { this.press.act = "mover"; this.lift(); }
     else if (this.tool === "elegir" && at && f && !tied(f) && f.t !== "via" && this.over(at)) this.press.act = "mover";
     else this.press.act = "pasear";
   }
+  /** Lo que se arrastra de un edificio se mide a la altura de su cubierta, que es donde están las asas. */
+  private lift() { const p = this.press!; p.level = this.building!.t; p.at = this.ground(); }
   /** ¿Está el cursor sobre lo seleccionado? */
   private over(at: Pt) { const h = this.find(at), s = this.sel; if (!h || !s) return false; const o = this.toSel(h, at); return o.t === s.t && o.id === s.id && o.key === s.key; }
   private find(at: Pt) {
@@ -375,27 +502,38 @@ export class Editor {
     if (!at || !p.at) return;
     if (p.act === "frotar") {
       this.cursor = at;
+      if (this.figure) { const [a] = this.draft, b = this.opt.pincel.figura === "linea" ? this.snap(at, a) : this.corner(a, at); this.cursor = b; this.draft = [a, b]; return; }
       const far = this.draft[this.draft.length - 1];
       if (this.mouse.shift) this.draft = [p.at, this.snap(at, p.at)]; else if (Math.hypot(at[0] - far[0], at[1] - far[1]) > Math.max(this.scale * 3, this.tip * 0.12)) this.draft.push(at);
       return;
     }
     if (p.act === "hilera") { this.cursor = at; this.draft = [p.at]; this.placing(); return; }
     if (!p.from) return;
-    if (p.act === "asa") { const g = this.grip!; const line = g.k === "punto" || g.k === "medio"; this.preview(this.pull(p.from, g, line ? this.snap(at, neighbour(p.from, g)) : at)); return; }
+    if (p.act === "asa") { const g = this.grip!, line = g.k === "punto" || g.k === "medio" || g.k === "esquina" || g.k === "pared"; this.preview(this.pull(p.from, g, line ? this.snap(at, "ring" in g ? undefined : neighbour(p.from, g)) : at)); if (g.k === "eje") this.panel.draw(); return; }
     if (p.act === "mover") {
       const f = p.from, dx = at[0] - p.at[0], dz = at[1] - p.at[1];
-      if ("p" in f) this.preview({ ...f, p: f.p.map(([x, z]): Pt => [x + dx, z + dz]) } as Feature);
-      else if (f.t !== "calle" && f.t !== "edificio") this.preview({ ...f, x: f.x + dx, z: f.z + dz });
+      if (f.t === "edificio") this.preview({ ...f, move: this.along(f, dx, dz) });
+      else if ("p" in f) this.preview({ ...f, p: f.p.map(([x, z]): Pt => [x + dx, z + dz]) } as Feature);
+      else if (f.t !== "calle") this.preview({ ...f, x: f.x + dx, z: f.z + dz });
     }
   }
 
+  /** Sitio de un edificio que se arrastra. Con Mayús va en la dirección de sus muros. */
+  private along(f: Facade, dx: number, dz: number): Pt {
+    if (this.mouse.shift) {
+      const long = wallsOf(this.plan(f)).map(({ a, b }): Pt => [b[0] - a[0], b[1] - a[1]]).sort((a, b) => Math.hypot(...b) - Math.hypot(...a))[0], l = Math.hypot(...long) || 1, u = [long[0] / l, long[1] / l], s = dx * u[0] + dz * u[1], t = dz * u[0] - dx * u[1];
+      [dx, dz] = Math.abs(s) > Math.abs(t) ? [u[0] * s, u[1] * s] : [-u[1] * t, u[0] * t];
+    }
+    return [(f.move?.[0] ?? 0) + dx, (f.move?.[1] ?? 0) + dz];
+  }
   private up() {
     const p = this.press;
     this.press = null;
     if (!p) return;
     if (p.moved) {
       const f = this.temp;
-      if ((p.act === "asa" || p.act === "mover") && f) { if (this.grip?.k === "medio") this.vertex = this.grip.i; this.commit("p" in f ? ({ ...f, p: tidy(f.p) } as Feature) : f.t === "calle" || f.t === "edificio" ? f : { ...f, x: cm(f.x), z: cm(f.z) }); }
+      if (f?.t === "edificio" && p.from?.t === "edificio") { if (p.act === "mover") this.settle(p.from, { move: f.move }); else this.settle(p.from, { plan: f.plan }); }
+      else if ((p.act === "asa" || p.act === "mover") && f) { if (this.grip?.k === "medio") this.vertex = this.grip.i; this.commit("p" in f ? ({ ...f, p: tidy(f.p) } as Feature) : f.t === "calle" || f.t === "edificio" ? f : { ...f, x: cm(f.x), z: cm(f.z) }); }
       else if (p.act === "hilera") { this.doc.add(this.row()); this.draft = []; }
       else if (p.act === "frotar") { const line = this.draft; this.draft = []; this.rub(line); }
       this.grip = null; this.point();
@@ -429,12 +567,13 @@ export class Editor {
   }
 
   /** Lo que se está trazando es un contorno. */
-  get closed() { return this.tool === "zona" || (this.tool === "suelo" && this.opt.forma === "zona") || (this.tool === "aparcar" && this.opt.aparcar === "recinto"); }
+  get closed() { return !this.cutting && (this.tool === "zona" || (this.tool === "suelo" && this.opt.forma === "zona") || (this.tool === "aparcar" && this.opt.aparcar === "recinto")); }
   /** Convierte el trazo en un cambio del mapa. */
   finish() {
     const p = tidy(this.draft), { tool, opt } = this;
     if (!this.drawing || p.length < (this.closed ? 3 : 2)) return;
     this.draft = []; this.note = "";
+    if (this.cutting) { this.cut(p); return; }
     if (tool === "zona") { const { now } = this.doc; this.doc.set(opt.accion === "vaciar" ? sweep(now, this.world, { p }, opt.limpiar) : restore(now, p, (k) => this.world.composer.lane(k))); return; }
     const f = this.shape(p);
     if (f) { if (f.t === "via") { this.sel = { t: "via", id: f.id, at: [(p[0][0] + p[1][0]) / 2, (p[0][1] + p[1][1]) / 2] }; opt.trazar = false; } this.doc.put(f); }
@@ -502,6 +641,7 @@ export class Editor {
     if (this.root.hidden || this.temp || this.press) return;
     const at = this.ground();
     this.cursor = at; this.snapped = false;
+    if (at && this.figure) { this.cursor = this.snap(at); return; }
     if (!at) { this.hover = null; return; }
     if (this.tool === "arbol" || this.tool === "objeto") { this.placing(); return; }
     this.hover = this.find(at);
@@ -536,7 +676,9 @@ export class Editor {
     const own = this.sel?.id ?? this.sel?.key;
     for (const f of this.world.scene.fences) { const { p } = f; if ((f.id ?? f.key) !== own && Math.abs(p[0] / 10 - at[0]) < 400 && Math.abs(p[1] / 10 - at[1]) < 400) look(p.length / 2, (i) => [p[2 * i] / 10, p[2 * i + 1] / 10], false); }
     for (const f of this.doc.now.add) if ("p" in f && f.t !== "muro" && f.id !== own) { if (!(f.t === "suelo" || f.t === "borrado") || !f.r) look(f.p.length, (i) => f.p[i], isClosed(f)); }
-    for (const b of this.game.map.rings) for (const g of b) if (Math.abs(g[0] / 10 - at[0]) < 150 && Math.abs(g[1] / 10 - at[1]) < 150) look(g.length / 2, (i) => [g[2 * i] / 10, g[2 * i + 1] / 10], true);
+    // al deformar un edificio se ajusta a los de al lado, no a sí mismo
+    const self = this.press && this.molding ? this.world.building(this.sel!.key!)?.r : null;
+    for (const b of this.game.map.rings) if (b !== self) for (const g of b) if (Math.abs(g[0] / 10 - at[0]) < 150 && Math.abs(g[1] / 10 - at[1]) < 150) look(g.length / 2, (i) => [g[2 * i] / 10, g[2 * i + 1] / 10], true);
     const hit = point.d < r ? point : side.d < r * 0.7 ? side : null;
     this.snapped = !!hit;
     return hit ? hit.q : at;
@@ -569,6 +711,7 @@ export class Editor {
     else if ((code === "Enter" || code === "NumpadEnter") && !busy) this.finish();
     else if (code === "Escape") {
       if (this.press) { this.press = null; this.cancel(); }
+      else if (this.cutting && !this.draft.length) { this.cutting = false; this.panel.draw(); }
       else if (this.draft.length || this.open_) { this.open_ = null; this.note = ""; this.cancel(); this.panel.status(); }
       else if (this.style) { this.style = null; this.panel.draw(); }
       else if (this.tool !== "elegir") this.use("elegir"); else this.select(null);

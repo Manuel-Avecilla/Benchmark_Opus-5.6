@@ -4,8 +4,10 @@ import { venueAt } from "./venues";
 export interface Edge { a: number; b: number; p: number[]; w: number; o: number; c: string; n: string; l: number; u: number; /** Acaba en una valla de corte. */ x?: number; /** Sin coches sueltos junto al bordillo: su aparcamiento está puesto a mano. */ k?: number; /** Quitada: conserva su sitio en la lista, pero no existe. */ gone?: number }
 export interface Building {
   r: number[][]; g: number; t: number; f: number; k: number; c: [number, number, number]; s: number; e: number; b?: number; n?: string;
-  /** Por arista: 1 medianera, 2 fachada a un patio interior. */
+  /** Por arista: 1 medianera, 2 fachada a un patio interior, 3 medianera que ha quedado a la vista. */
   p?: number[];
+  /** De un edificio cambiado de forma o de sitio: su clave y cómo era. */
+  key?: string; from?: Building;
   /** Estilo compartido por toda la promoción. */
   y?: number;
   /** Fachada de la promoción (looks.ts) y planta del casetón de cubierta (m). */

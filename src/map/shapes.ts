@@ -33,10 +33,11 @@ export function project(x: number, z: number, a: Pt, b: Pt) {
 export const lengthOf = (p: Pt[]) => p.reduce((s, q, i) => (i ? s + Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0), 0);
 
 /** Corta un polígono en triángulos, todos con el mismo giro. */
-export function triangles(p: Pt[]): Pt[][] {
-  const ring = p.filter((q, i) => { const o = p[(i + 1) % p.length]; return Math.hypot(q[0] - o[0], q[1] - o[1]) > 1e-3; });
-  if (ring.length < 3) return [];
-  return ShapeUtils.triangulateShape(ring.map(([x, z]) => new Vector2(x, z)), []).map((t) => oriented(t.map((i) => ring[i]))).filter((t) => Math.abs(areaOf(t)) > 1e-4);
+export function triangles(p: Pt[], holes: Pt[][] = []): Pt[][] {
+  const clean = (r: Pt[]) => r.filter((q, i) => { const o = r[(i + 1) % r.length]; return Math.hypot(q[0] - o[0], q[1] - o[1]) > 1e-3; }), rings = [clean(p), ...holes.map(clean)], all = rings.flat();
+  if (rings[0].length < 3) return [];
+  const [ring, ...inner] = rings.map((r) => r.map(([x, z]) => new Vector2(x, z)));
+  return ShapeUtils.triangulateShape(ring, inner).map((t) => oriented(t.map((i) => all[i]))).filter((t) => Math.abs(areaOf(t)) > 1e-4);
 }
 export const oriented = (p: Pt[]): Pt[] => (areaOf(p) < 0 ? [...p].reverse() : p);
 
@@ -107,8 +108,21 @@ export const quad = (a: Pt, b: Pt, c: Pt, d: Pt): Pt[][] => [[a, b, c], [a, c, d
 export function hash(text: string) { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); return h >>> 0; }
 
 const disc = ([x, z]: Pt, r: number): Pt[] => Array.from({ length: 12 }, (_, i): Pt => [x + Math.cos((i * Math.PI) / 6) * r, z + Math.sin((i * Math.PI) / 6) * r]);
-/** Piezas convexas que cubre un pincel redondo de radio `r` al recorrer una línea. */
-export function sweptBy(p: Pt[], r: number): Pt[][] {
+/** Cuadrado de medio lado `r`, girado. */
+export const square = ([x, z]: Pt, r: number, a: number): Pt[] => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]): Pt => [x + (Math.cos(a) * i - Math.sin(a) * j) * r, z + (Math.sin(a) * i + Math.cos(a) * j) * r]);
+/** Rectángulo entre dos esquinas opuestas, con los lados en la dirección `a`. */
+export function rectangle(p: Pt, q: Pt, a: number): Pt[] {
+  const c = Math.cos(a), s = Math.sin(a), u = (q[0] - p[0]) * c + (q[1] - p[1]) * s, v = (q[1] - p[1]) * c - (q[0] - p[0]) * s;
+  return [p, [p[0] + c * u, p[1] + s * u], q, [p[0] - s * v, p[1] + c * v]];
+}
+/** Contorno convexo de unos puntos. */
+function hull(points: Pt[]): Pt[] {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (list: Pt[]) => { const out: Pt[] = []; for (const q of list) { while (out.length > 1) { const [a, b] = [out[out.length - 2], out[out.length - 1]]; if ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) > 1e-7) break; out.pop(); } out.push(q); } return out.slice(0, -1); };
+  return oriented([...half(p), ...half(p.reverse())]);
+}
+/** Piezas convexas que cubre un pincel de radio `r` al recorrer una línea: redondo o, con `a`, cuadrado y girado ese ángulo. */
+export function sweptBy(p: Pt[], r: number, a?: number): Pt[][] {
+  if (a !== undefined) return p.length < 2 ? [oriented(square(p[0], r, a))] : p.slice(1).map((q, i) => hull([...square(p[i], r, a), ...square(q, r, a)]));
   const out: Pt[][] = [disc(p[0], r)];
   let run: Pt[] = [p[0]];
   for (let i = 1; i < p.length; i++) {
@@ -129,4 +143,46 @@ export function simplify(p: Pt[], slack: number): Pt[] {
   let far = 0, at = 0;
   for (let i = 1; i < p.length - 1; i++) { const { d } = project(p[i][0], p[i][1], p[0], p[p.length - 1]); if (d > far) { far = d; at = i; } }
   return far <= slack ? [p[0], p[p.length - 1]] : [...simplify(p.slice(0, at + 1), slack).slice(0, -1), ...simplify(p.slice(at), slack)];
+}
+
+/** ¿Es un contorno sin cruces consigo mismo y con algo dentro? */
+export function simple(p: Pt[], least = 3) {
+  if (p.length < 3 || Math.abs(areaOf(p)) < least) return false;
+  for (let i = 0; i < p.length; i++) for (let j = i + 2; j < p.length; j++) if ((i || j < p.length - 1) && crossing(p[i], p[i + 1], p[j], p[(j + 1) % p.length])) return false;
+  return true;
+}
+
+/** Contorno agrandado `d` metros hacia fuera, con las esquinas en punta. */
+export function grown(p: Pt[], d: number): Pt[] {
+  const out = areaOf(p) < 0 ? 1 : -1, n = p.length;
+  const dir = (i: number): Pt => { const a = p[(i + n) % n], b = p[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(-(b[1] - a[1]) / l) * out, ((b[0] - a[0]) / l) * out]; };
+  return p.map((q, i) => { const a = dir(i - 1), b = dir(i), k = d / Math.max(0.3, 1 + a[0] * b[0] + a[1] * b[1]); return [q[0] + (a[0] + b[0]) * k, q[1] + (a[1] + b[1]) * k]; });
+}
+
+/**
+ * Parte un contorno por una línea que entra por un lado y sale por otro. Las puntas que se quedan cortas se alargan hasta
+ * la pared. Devuelve los dos trozos, con el giro del original, o nada si la línea no lo atraviesa una sola vez.
+ */
+export function slash(ring: Pt[], line: Pt[]): [Pt[], Pt[]] | null {
+  const n = ring.length, reach = (from: Pt, to: Pt): Pt => {
+    const l = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1, u: Pt = [(to[0] - from[0]) / l, (to[1] - from[1]) / l], far: Pt = [to[0] + u[0] * 500, to[1] + u[1] * 500];
+    let d = 0.3;
+    if (within(ring, ...to)) { let best = Infinity; ring.forEach((q, i) => { const c = crossing(to, far, q, ring[(i + 1) % n]); if (c && c[0] * 500 > 0.02) best = Math.min(best, c[0] * 500); }); if (best < Infinity) d = best + 0.05; }
+    return [to[0] + u[0] * d, to[1] + u[1] * d];
+  };
+  if (line.length < 2) return null;
+  const p = [reach(line[1], line[0]), ...line.slice(1, -1), reach(line[line.length - 2], line[line.length - 1])], cuts: { at: Pt; i: number; s: number; k: number; u: number }[] = [];
+  for (let i = 1; i < p.length; i++) for (let k = 0; k < n; k++) { const c = crossing(p[i - 1], p[i], ring[k], ring[(k + 1) % n]); if (c) cuts.push({ at: [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * c[0], p[i - 1][1] + (p[i][1] - p[i - 1][1]) * c[0]], i, s: i + c[0], k, u: c[1] }); }
+  cuts.sort((a, b) => a.s - b.s);
+  // una línea que pasa por una esquina toca las dos paredes que la forman
+  const own = cuts.filter((c, i) => !i || Math.hypot(c.at[0] - cuts[i - 1].at[0], c.at[1] - cuts[i - 1].at[1]) > 0.03);
+  if (own.length !== 2) return null;
+  const [a, b] = own, path = p.slice(a.i, b.i);
+  // en una planta en L se puede ir de una pared a otra por fuera
+  const next = path[0] ?? b.at;
+  if (!within(ring, (a.at[0] + next[0]) / 2, (a.at[1] + next[1]) / 2)) return null;
+  const walk = (from: typeof a, to: typeof a) => { const out: Pt[] = []; let k = from.k, left = from.k === to.k && to.u > from.u ? 0 : ((to.k - from.k + n) % n) || n; for (; left > 0; left--) { k = (k + 1) % n; out.push(ring[k]); } return out; };
+  const clean = (q: Pt[]) => q.filter((o, i) => { const e = q[(i + 1) % q.length]; return Math.hypot(o[0] - e[0], o[1] - e[1]) > 0.04; });
+  const parts: [Pt[], Pt[]] = [clean([a.at, ...walk(a, b), b.at, ...[...path].reverse()]), clean([b.at, ...walk(b, a), a.at, ...path])];
+  return parts.every((q) => simple(q, 0.05)) ? parts : null;
 }

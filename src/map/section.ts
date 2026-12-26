@@ -16,7 +16,7 @@ export const finish = (g: Ground, slab: number) => { const { cls, floor, color, 
 
 /** Perfil de un lado en un punto: fondo del aparcamiento, borde exterior de la acera y qué hay detrás. Con `cross`, desemboca otra calle. */
 interface Cut { bay: number; out: number; beyond: Surface; cross: boolean }
-export interface Profile { /** Puntos medidos, y la dirección hacia la derecha en cada uno. */ line: Pt[]; right: Pt[]; cuts: [Cut[], Cut[]]; /** Lo que tiene la calle ahora. */ now: { bay: Bay; walk: number }[] }
+export interface Profile { /** Puntos medidos, los metros recorridos y la dirección hacia la derecha en cada uno. */ line: Pt[]; cum: number[]; right: Pt[]; cuts: [Cut[], Cut[]]; /** Lo que tiene la calle ahora. */ now: { bay: Bay; walk: number }[] }
 /** Resultado de rehacer una calle. */
 export interface Layout { ground: Paving[]; stripes: Stripe[]; cars: Parking[]; box: Box; /** Farolas, señales y árboles; coches y rayas de aparcamiento. */ things: Shift; parked: Shift }
 
@@ -73,8 +73,10 @@ export function measure(m: StreetMap, e: Edge, floor: (x: number, z: number) => 
     const open = side.filter((c) => !c.cross), bays = open.filter((c) => c.bay > 0), depth = median(bays.map((c) => c.bay));
     return { bay: (bays.length < open.length * 0.4 ? "no" : depth > 3.4 ? "bateria" : "linea") as Bay, walk: Math.round(Math.max(0, median(open.map((c) => c.out - half - c.bay))) * 10) / 10 };
   });
-  return { line: d.map((q) => q.q), right: n, cuts, now };
+  const line = d.map((q) => q.q);
+  return { line, cum: run(line), right: n, cuts, now };
 }
+const run = (line: Pt[]) => { const cum = [0]; line.forEach((q, i) => i && cum.push(cum[i - 1] + Math.hypot(q[0] - line[i - 1][0], q[1] - line[i - 1][1]))); return cum; };
 /** Distancia de un punto al eje de una calle. */
 export function near(o: Edge, x: number, z: number) {
   let best = Infinity;
@@ -85,7 +87,7 @@ export function near(o: Edge, x: number, z: number) {
   return best;
 }
 
-export interface Wish { w: number; l?: Side; r?: Side; gone?: Ground }
+export interface Wish { w: number; l?: Side; r?: Side; gone?: Ground; /** Metros que se aparta hacia la derecha en cada punto, y si las aceras se van con ella. */ off?: number[]; carry?: 1 }
 
 /**
  * Rehace una calle con otras medidas. Trabaja por secciones: en cada una sabe dónde acababan el asfalto y la acera y dónde
@@ -95,34 +97,40 @@ export function layout(m: StreetMap, e: Edge, wish: Wish, old: Profile | null, g
   const d = dense(points(e)), line = d.map((q) => q.q), [from, to] = tips(m, e), n = mitres([...(from ? [from] : []), ...line, ...(to ? [to] : [])]).slice(from ? 1 : 0).slice(0, line.length);
   const w0 = old ? e.w : 0, half = wish.w / 2, grow = half - w0 / 2, slab = slabOf(e.n), at = (i: number, r: number): Pt => [line[i][0] + n[i][0] * r, line[i][1] + n[i][1] * r];
   const tar: Pt[][] = [], walk: Pt[][] = [], wider: Pt[][] = [], back = new Map<Surface, Pt[][]>(), stripes: Stripe[] = [], cars: Parking[] = [];
-  const cum = [0]; line.forEach((q, i) => i && cum.push(cum[i - 1] + Math.hypot(q[0] - line[i - 1][0], q[1] - line[i - 1][1])));
+  // las distancias se siguen midiendo desde el eje original: una calle apartada tiene un lado más hondo y otro menos
+  const cum = run(line), off = wish.off && !wish.gone ? wish.off : line.map(() => 0), carry = !!wish.carry && off.some((v) => Math.abs(v) > 0.02);
   const others = old ? [] : m.near(line[0][0], line[0][1], cum[cum.length - 1] + 30).filter((o) => o !== e);
   const plan = ([1, -1] as const).map((side) => {
     const want = (side > 0 ? wish.r : wish.l) ?? {}, now = old?.cuts[side > 0 ? 0 : 1];
     const cross = line.map((_, i) => now ? now[i].cross : others.some((o) => near(o, ...at(i, side * (half + 1))) < o.w / 2 + 0.3));
+    /** Dónde acaba la acera: lo pedido, lo que medía o, si no, donde acababa. */
+    const edge = (out0: number, tar0: number, tar1: number) => (want.walk !== undefined ? tar1 + want.walk : carry ? tar1 + out0 - tar0 : Math.max(out0, tar1));
     const s = line.map((_, i) => {
       const was = now?.[i] ?? { bay: 0, out: 0, beyond: Surface.Base, cross: cross[i] };
       // las filas nuevas dejan libres las esquinas
       const corner = !!want.bay && cross.some((c, k) => c && Math.abs(cum[k] - cum[i]) < CORNER);
-      const bay = want.bay ? (want.bay === "no" || corner ? 0 : BAYS[want.bay].deep) : was.bay, tar1 = half + bay;
-      return { cross: cross[i], tar0: w0 / 2 + was.bay, out0: was.out, beyond: was.beyond, bay, tar1, out1: want.walk !== undefined ? tar1 + want.walk : Math.max(was.out, tar1) };
+      const bay = want.bay ? (want.bay === "no" || corner ? 0 : BAYS[want.bay].deep) : was.bay, tar1 = half + off[i] * side + bay, tar0 = w0 / 2 + was.bay;
+      return { cross: cross[i], tar0, out0: was.out, beyond: was.beyond, bay, tar1, out1: edge(was.out, tar0, tar1) };
     });
     for (let i = 1; i < line.length; i++) {
       const a = s[i - 1], b = s[i], c = a.bay <= b.bay ? a : b;
-      const strip = (list: Pt[][], r0: number, r1: number) => { if (r1 - r0 > 0.02) list.push(...quad(at(i - 1, r0 * side), at(i, r0 * side), at(i, r1 * side), at(i - 1, r1 * side))); };
-      if (wish.gone) { const q = back.get(c.beyond) ?? []; back.set(c.beyond, q); strip(q, 0, a.cross || b.cross ? w0 / 2 : c.out0 + 0.4); continue; }
-      strip(tar, 0, a.cross || b.cross ? half : c.tar1);
+      const strip = (list: Pt[][], [p0, q0]: Pt, [p1, q1]: Pt) => { if (Math.max(p1 - p0, q1 - q0) > 0.02) list.push(...quad(at(i - 1, p0 * side), at(i, q0 * side), at(i, Math.max(q0, q1) * side), at(i - 1, Math.max(p0, p1) * side))); };
+      /** Una medida en los dos extremos de la sección. */
+      const both = (f: (tar1: number, shift: number) => number): Pt => [i - 1, i].map((k) => f(half + off[k] * side + c.bay, off[k] * side)) as Pt, flat = (r: number): Pt => [r, r];
+      if (wish.gone) { const q = back.get(c.beyond) ?? []; back.set(c.beyond, q); strip(q, flat(0), flat(a.cross || b.cross ? w0 / 2 : c.out0 + 0.4)); continue; }
+      strip(tar, both((_, o) => Math.max(0, o - half)), a.cross || b.cross ? both((_, o) => half + o) : both((t) => t));
       if (a.cross || b.cross) continue;
       const q = back.get(c.beyond) ?? []; back.set(c.beyond, q);
-      if (c.out0 > c.out1 + 0.05) strip(q, c.out1, c.out0 + 0.8);
-      if (want.walk !== undefined) strip(walk, c.tar1, c.out1); else strip(wider, c.tar1, Math.max(c.tar0 + 0.3, Math.min(c.out0, c.tar1)));
+      const end = both((t) => edge(c.out0, c.tar0, t));
+      if (end.some((o) => c.out0 > o + 0.05)) strip(q, end, end.map((o) => (c.out0 > o + 0.05 ? c.out0 + 0.8 : o)) as Pt);
+      if (want.walk !== undefined || carry) strip(walk, both((t) => t), end); else strip(wider, both((t) => t), both((t) => Math.max(c.tar0 + 0.3, Math.min(c.out0, t))));
     }
     if (want.bay && want.bay !== "no" && !wish.gone) {
       // una fila por cada frente seguido
       for (let i = 0; i < s.length;) {
         if (!s[i].bay || s[i].cross) { i++; continue; }
         let j = i; while (j + 1 < s.length && s[j + 1].bay && !s[j + 1].cross) j++;
-        const front = Array.from({ length: j - i + 1 }, (_, k) => at(i + k, side * half));
+        const front = Array.from({ length: j - i + 1 }, (_, k) => at(i + k, side * half + off[i + k]));
         if (front.length > 2) { const r = bayRow(front, side, want.bay, 0.85, `${e.p[0]},${e.p[1]},${side},${i}`, (x, z) => !gate(x, z), e.o ? 1 : side); cars.push(...r.cars); stripes.push(...r.stripes); }
         i = j + 1;
       }
@@ -147,22 +155,27 @@ export function layout(m: StreetMap, e: Edge, wish: Wish, old: Profile | null, g
     for (let j = 1; j < line.length; j++) { const [ax, az] = line[j - 1], dx = line[j][0] - ax, dz = line[j][1] - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), q = Math.hypot(x - ax - dx * t, z - az - dz * t); if (q < best) { best = q; i = j; k = t; } }
     const [ax, az] = line[i - 1], dx = line[i][0] - ax, dz = line[i][1] - az, l = Math.hypot(dx, dz) || 1, side = dx * (z - az) - dz * (x - ax) >= 0 ? 1 : -1, beyond = (i === 1 && (x - ax) * dx + (z - az) * dz < -0.3 * l) || (i === line.length - 1 && k === 1 && (x - line[i][0]) * dx + (z - line[i][1]) * dz > 0.3 * l);
     const c = plan[side > 0 ? 0 : 1], push = (r: number): Pt => [x + (-dz / l) * side * (r - best), z + (dx / l) * side * (r - best)];
-    return beyond ? null : { r: best, c: c.s[i], want: c.want, push };
+    return beyond ? null : { r: best, c: c.s[i], want: c.want, push, shift: (off[i - 1] + (off[i] - off[i - 1]) * k) * side };
   };
   const things: Shift = (x, z) => {
     const f = find(x, z);
     if (!f || f.c.cross || f.r > f.c.out0 + 0.6 && f.r > f.c.tar1 + 0.4 || wish.gone) return undefined;
     // lo que ya estaba en la calzada, como los hitos, se queda
-    if (old && f.r < f.c.tar0 - 0.3) return undefined;
+    if (old && f.r < f.c.tar0 - 0.3) return Math.abs(f.shift) > 0.02 ? f.push(f.r + f.shift) : undefined;
     const edge = f.c.tar1 + 0.35, r = old && f.r <= f.c.out0 + 0.6 ? f.c.tar1 + (f.r - f.c.tar0) : Math.max(f.r, edge), end = Math.max(edge, f.c.out1 - 0.2);
     const to = Math.min(end, Math.max(edge, r));
     return Math.abs(to - f.r) < 0.05 ? undefined : f.push(to);
   };
   const parked: Shift = (x, z) => {
     const f = find(x, z);
-    if (!f || f.c.cross || f.r < w0 / 2 - 1 || (old ? f.r > f.c.tar0 + 0.6 : f.r > f.c.out1)) return undefined;
+    if (!f || (old ? f.r > f.c.tar0 + 0.6 : f.r > f.c.out1)) return undefined;
+    const moved = Math.abs(f.shift) > 0.02;
+    // lo pintado en la calzada va con ella; en la boca de otra calle, solo lo que es de esta
+    if (f.r < w0 / 2 - (f.c.cross ? 0.2 : 1)) return moved ? f.push(f.r + f.shift) : undefined;
+    if (f.c.cross) return undefined;
     if (wish.gone || f.want.bay || !old) return null;
-    return f.c.tar0 > w0 / 2 + 1 && Math.abs(grow) > 0.02 ? f.push(f.r + grow) : undefined;
+    const by = f.shift + (f.c.tar0 > w0 / 2 + 1 ? grow : 0);
+    return Math.abs(by) > 0.02 ? f.push(f.r + by) : undefined;
   };
   const reach = Math.max(...plan.flatMap((q) => q.s.flatMap((c) => [c.out0, c.out1])));
   return { ground, stripes, cars, box: boxOf(line, reach + 1.5), things, parked };

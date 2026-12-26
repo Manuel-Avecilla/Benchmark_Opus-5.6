@@ -68,7 +68,7 @@ const tone = ([r, g, b]: number[], vivid: number, light: number) => { const m = 
 const srgb = (hex: string) => { const c = new THREE.Color(); c.setStyle(hex, THREE.LinearSRGBColorSpace); return c; };
 
 /** Lo que distingue a un edificio de los demás, sacado de su posición: sirve de clave aunque el mapa se vuelva a generar. */
-export const buildingKey = ({ r: [r], b }: Building) => `e:${r[0]},${r[1]},${r[2]},${r[3]},${r.length}${b === undefined ? "" : `,${b}`}`;
+export const buildingKey = ({ r: [r], b, key }: Building) => key ?? `e:${r[0]},${r[1]},${r[2]},${r[3]},${r.length}${b === undefined ? "" : `,${b}`}`;
 
 export function buildingsGeometry(list: Building[], walls: Solid, dresses: Map<string, Dress>): THREE.BufferGeometry | null {
   if (!list.length) return null;
@@ -248,7 +248,7 @@ function traits(b: Building) {
   // el estilo es de la promoción; dentro de ella, alguna casa se sale de la norma
   const row = random(b.y ?? b.s), pick = b.k === Kind.House && rnd() < 0.22 ? rnd : row;
   const brick = b.k === Kind.Block && row() < 0.45;
-  const palette = brick ? BRICKS : PALETTE[b.k], own = random(b.s + b.r[0][0] * 7 + b.r[0][1] * 13);
+  const palette = brick ? BRICKS : PALETTE[b.k], [x, z] = (b.from ?? b).r[0], own = random(b.s + x * 7 + z * 13);
   const wall = b.w ?? (look ? look.wall[Math.floor(own() * look.wall.length)] : palette[Math.floor(pick() * palette.length)]);
   const model = row();
   const shops = b.k === Kind.Shop || (b.k === Kind.Block && row() < 0.4);
@@ -309,13 +309,13 @@ function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
     for (const [i, ax, az, bx, bz, hole] of ring.flatMap((p, i) => split(batch, i, p, ring[(i + 1) % ring.length], b.b === undefined))) {
       const len = Math.hypot(bx - ax, bz - az), e = first + i;
       if (len < 0.05) continue;
-      const party = b.p?.[e] === 1;
+      const party = b.p?.[e] === 1, blind = b.p?.[e] === 3 && !d?.sides?.[e];
       const edge = d?.sides?.[e], { look: face, wall: paint, low, top } = edge ? finish({ ...d, ...edge }) : whole;
       batch.low = hole;
       if (!party && b.b === undefined && hole === -Infinity) walls.add(ax, az, bx, bz);
-      if (face && !party && len >= 2.2) {
+      if (face && !party && !blind && len >= 2.2) {
         lookFacade(batch, face, face.court && b.p?.[e] === 2 && paint === color ? srgb(face.court) : paint, b, own, [ax, az, bx, bz, len], y0, upperBase, eave, floors, [[ax, az, 0, ring.length - 1], [bx, bz, 1, 1]].map(([x, z, k, d]) => ring[(i + k) % ring.length][0] === x && ring[(i + k) % ring.length][1] === z && b.p?.[first + (i + d) % ring.length] !== 1));
-      } else if (party || len < 2.2 || b.k === Kind.Annex) {
+      } else if (party || blind || len < 2.2 || b.k === Kind.Annex) {
         batch.paint(paint, Tex.Plain).wall(ax, az, bx, bz, party ? Math.max(y0, b.t - 5) : y0, b.t, len / 3, (b.t - y0) / 3);
       } else if (b.k === Kind.Hall) {
         batch.paint(paint, Tex.Hall).wall(ax, az, bx, bz, y0, b.t, Math.round(len / 4), 1);
@@ -360,7 +360,7 @@ function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
 /** Lo que se ve en las azoteas: castillete y depósito o placa en las casas, y chimeneas en los bloques. Su sitio exacto es inventado. */
 function rooftop(batch: Batch, b: Building, ring: number[][], y: number, wall: THREE.Color, roof: THREE.Color) {
   if (b.k !== Kind.House && b.k !== Kind.Block) return;
-  const rnd = random(b.s + ring[0][0] * 11 + ring[0][1] * 5), xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+  const [ox, oz] = (b.from ?? b).r[0], rnd = random(b.s + (ox / 10) * 11 + (oz / 10) * 5), xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), [a, c] = [ring[0], ring[1]], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, ux = (c[0] - a[0]) / l, uz = (c[1] - a[1]) / l;
   const inside = (x: number, z: number) => { let hit = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const p = ring[i], q = ring[j]; if (p[1] > z !== q[1] > z && x < (q[0] - p[0]) * (z - p[1]) / (q[1] - p[1]) + p[0]) hit = !hit; } return hit; };
   /** Caja alineada con la fachada, si cabe entera. */

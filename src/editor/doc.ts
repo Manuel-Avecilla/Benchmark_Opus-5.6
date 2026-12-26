@@ -36,6 +36,8 @@ export class Doc {
     const { add } = this.now, i = add.findIndex((o) => o.id === f.id);
     this.set({ v: 1, drop: drop ? [...this.now.drop, drop] : this.now.drop, add: i < 0 ? [...add, f] : add.map((o, k) => (k === i ? f : o)) });
   }
+  /** Pone varios cambios de una vez, cada uno en el sitio del que tenga su identificador. Un edificio al que ya no le queda nada cambiado se quita. */
+  merge(list: Feature[]) { const next = new Map(list.map((f) => [f.id, f])), add = this.now.add.map((o) => { const f = next.get(o.id); next.delete(o.id); return f ?? o; }); this.set({ ...this.now, add: [...add, ...next.values()].filter((f) => f.t !== "edificio" || Object.keys(f).length > 3) }); }
   add(list: Feature[]) { if (list.length) this.set({ ...this.now, add: [...this.now.add, ...list] }); }
   remove(id: string) { this.set({ ...this.now, add: this.now.add.filter((f) => f.id !== id) }); }
   drop(key: string) { this.set({ ...this.now, drop: [...this.now.drop, key] }); }

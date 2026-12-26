@@ -276,11 +276,12 @@ export function merge(parts: THREE.BufferGeometry[]) {
 const SIGN_COLORS = [["#1f5f3f", "#fff"], ["#8e2420", "#ffe9b8"], ["#f0e6cc", "#3b2413"], ["#1d3f6e", "#fff"], ["#e0a024", "#2a1a08"], ["#2b2b2b", "#f4d35e"]];
 
 /** Rótulos con el nombre real y diseño propio, sin logotipos. */
+/** Rótulos de los comercios. `place` los lleva a otro sitio; los que ya no tienen fachada se quitan. */
 export function signs(list: Sign[], terrain: Terrain) {
   const W = 256, H = 40, COLS = 8, rows = Math.ceil(list.length / COLS);
   const c = document.createElement("canvas");
   c.width = W * COLS; c.height = H * rows;
-  const g = c.getContext("2d")!, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  const g = c.getContext("2d")!, uv: number[] = [];
   g.textAlign = "center"; g.textBaseline = "middle";
   list.forEach((s, i) => {
     const cx = (i % COLS) * W, cy = Math.floor(i / COLS) * H, [bg, fg] = s.c === "pharmacy" ? ["#0c7a43", "#fff"] : s.r === 2 ? ["#efe7d4", "#3a2a1a"] : SIGN_COLORS[[...s.n].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 6];
@@ -290,22 +291,28 @@ export function signs(list: Sign[], terrain: Terrain) {
     let size = 26;
     do { g.font = `700 ${size}px "Trebuchet MS", sans-serif`; size--; } while (size > 9 && g.measureText(s.n).width > W - 20);
     g.fillText(s.n, cx + W / 2, cy + H / 2 + 1, W - 16);
-    const x = s.x / 10, z = s.z / 10, w = Math.min(s.w, 5.6, Math.max(2.4, s.n.length * 0.42)) / 2, h = w * 2 * H / W;
-    const nx = Math.sin(s.a), nz = Math.cos(s.a), y = terrain.height(x + nx * 2, z + nz * 2) + 2.2 + s.u * 0.92;
-    const px = x + nx * 0.14, pz = z + nz * 0.14, b = pos.length / 3;
-    pos.push(px - nz * w, y, pz + nx * w, px + nz * w, y, pz - nx * w, px + nz * w, y + h, pz - nx * w, px - nz * w, y + h, pz + nx * w);
     const u0 = cx / c.width, u1 = (cx + W) / c.width, v0 = 1 - (cy + H) / c.height, v1 = 1 - cy / c.height;
     uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
-    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
   });
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(idx);
+  const shape = (at: (Sign | null)[]) => {
+    const pos: number[] = [], idx: number[] = [], geo = new THREE.BufferGeometry();
+    at.forEach((s, i) => {
+      if (!s) { pos.push(...new Array<number>(12).fill(0)); return; }
+      const x = s.x / 10, z = s.z / 10, w = Math.min(s.w, 5.6, Math.max(2.4, s.n.length * 0.42)) / 2, h = w * 2 * H / W, b = i * 4;
+      const nx = Math.sin(s.a), nz = Math.cos(s.a), y = terrain.height(x + nx * 2, z + nz * 2) + 2.2 + s.u * 0.92, px = x + nx * 0.14, pz = z + nz * 0.14;
+      pos.push(px - nz * w, y, pz + nx * w, px + nz * w, y, pz - nx * w, px + nz * w, y + h, pz - nx * w, px - nz * w, y + h, pz + nx * w);
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    });
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    return geo;
+  };
   const map = new THREE.CanvasTexture(c);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }));
+  const mesh = new THREE.Mesh(shape(list), new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }));
+  return { mesh, place: (at: (Sign | null)[]) => { mesh.geometry.dispose(); mesh.geometry = shape(at); } };
 }
 
 /** Torres de alta tensión con sus cables, en su posición real. */
