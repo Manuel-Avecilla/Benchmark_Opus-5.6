@@ -29,7 +29,7 @@ Los cambios se guardan solos en tu navegador, pero **solo en ese navegador**. Pa
 | M | Figuras | Tu propio catálogo de objetos, escaparates y decoraciones, y el taller para crearlos |
 | N | Pegatinas y vados | Alcantarillas, sumideros, baldosas y señales pintadas; bordillos rebajados y pasos de peatones elevados |
 | 9 | Marcas viales | Líneas y pasos de peatones |
-| T | Edificios | Pone a un edificio, o a una sola pared, otra fachada, ventanas, bajo, terrazas, colores o cubierta de las que ya hay en el juego. También cambia la forma del tejado, lo mueve, le da otra altura o forma, lo recorta o lo quita |
+| T | Edificios | Pone a un edificio, o a una sola pared, otra fachada, ventanas, bajo, terrazas, colores o cubierta de las que ya hay en el juego. También cambia la forma del tejado, lo mueve, lo gira, lo eleva o lo baja, le da otra altura o forma, lo recorta o lo quita |
 | 0 | Limpiar zona | Vacía lo que elijas dentro de un contorno, o lo devuelve al original |
 
 ## Pincel
@@ -89,10 +89,13 @@ En «Aparcar», elige «Quitar plazas». Un clic quita la plaza con su coche y s
 
 ### Alto, sitio y forma
 ![Recorte de un edificio](img/editor_forma.jpg)
+![Edificio girado y elevado sobre pilares](img/editor_elevado.jpg)
 
 - **Alto:** con el mando o de planta en planta. Lo que tenga encima sube o baja con él, y las ventanas se reparten de nuevo.
+- **Girar:** con el mando, con R (15°) o arrastrando el círculo de la flecha. Gira sobre su centro. Con Mayús va de 15 en 15 grados y con Alt, sin ajustar.
+- **Elevar o bajar:** con el mando o arrastrando el círculo de las dos flechas. Al elevarlo eliges qué queda debajo: un muro hasta el suelo, pilares o nada. Con pilares o sin nada se puede pasar por debajo. Al bajarlo se hunde en el terreno, y siempre asoma medio metro.
 - **Quitar el edificio:** o Supr. Eliges qué suelo queda. Su planta sigue marcada con una línea discontinua: haz clic en ella y pulsa «Recuperar el edificio».
-- **Mover:** arrastra el edificio. Con Mayús va en la dirección de sus muros. Los áticos y volúmenes que tiene encima van con él.
+- **Mover:** arrastra el edificio. Con Mayús va en la dirección de sus muros. Los áticos y volúmenes que tiene encima van con él, también al girarlo y al elevarlo.
 - **Deformar:** arrastra un cuadrado para llevar una esquina, o un círculo para llevar la pared entera en paralelo. Con «Crean una esquina», los círculos añaden una. Supr borra la esquina elegida.
 - **Recortar con una línea:** márcala punto a punto sobre la cubierta, de una pared a otra. Se quita el trozo pequeño, marcado en rojo; «Quedarse con el otro trozo» lo cambia.
 - El tejado se rehace con la misma pendiente, los rótulos siguen a su fachada y, donde dos casas se separan, queda un muro ciego.
@@ -132,14 +135,14 @@ Desde ese momento está en el catálogo. Al cambiar una figura cambian todas las
 | Terminar / quitar el último punto / cancelar | Doble clic o Intro / Retroceso o clic derecho / Esc |
 | Ancho del pincel y de la goma | + y −, o Mayús y rueda |
 | Pincelada recta | Mayús al arrastrar, o Mayús y clic para seguir desde la última |
-| Girar un mueble / borrar / duplicar | R / Supr / Ctrl+D |
+| Girar un mueble o un edificio / borrar / duplicar | R / Supr / Ctrl+D |
 | Deshacer / rehacer / guardar | Ctrl+Z / Ctrl+Y / Ctrl+S |
 
 ## Límites
 - No se cambia el texto de los rótulos. Un edificio con local interior no se puede quitar.
 - Una calle no puede quedar en menos de 4 metros, ni dividirse a menos de esa distancia de una punta.
 - Las plazas del mapa se reconocen por sus rayas. En las filas en línea, sin rayas entre plazas, solo se reconoce la que tiene coche.
-- El editor no toca los interiores: si mueves o recortas un edificio que tiene uno, el interior se queda donde estaba y su entrada puede quedar tapada.
+- El editor no toca los interiores: si mueves, giras, elevas o recortas un edificio que tiene uno, el interior se queda donde estaba y su entrada puede quedar tapada.
 - Una figura admite 150 piezas y 40 metros. No se pueden importar modelos de otros programas.
 - Un vado necesita un bordillo cerca, y un paso elevado, una calle.
 - Una línea de recorte no puede pasar por un patio.

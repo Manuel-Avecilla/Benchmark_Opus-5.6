@@ -59,15 +59,19 @@ export interface Cap {
   /** Hacia dónde cae el agua, en grados; sin él, hacia la pared más larga. */ a?: number;
   /** Dónde está la cumbrera a dos aguas, de 0 a 1. */ s?: number; /** Lo que vuela el alero. */ v?: number;
 }
+/** Sobre pilares o en el aire. */
+export type Foot = "pilares" | "aire";
 /** Planta, sitio y alto de un edificio, si no son los del mapa. */
 export interface Shape {
   /** Contorno y patios, en el sitio original. */ plan?: Pt[][]; /** Lo que se ha movido. */ move?: Pt;
-  /** Metros que ha crecido, o menguado. */ high?: number; /** Metros que sube entero, si está apoyado en otro que ha crecido. */ lift?: number;
+  /** Metros que ha crecido, o menguado. */ high?: number; /** Metros que sube o baja entero, por sí solo o con el edificio en que se apoya. */ lift?: number;
+  /** Grados que gira, a derechas visto desde arriba, alrededor del centro de su planta original. */ turn?: number;
+  /** Lo que queda debajo si se ha elevado. Si no se dice, su muro llega hasta el suelo. */ foot?: Foot;
   /** Tejado, si no es el suyo. */ cap?: Cap;
   /** Edificio quitado, y el suelo que queda en su lugar. */ gone?: Ground;
 }
 /** De un edificio, solo lo que toca a su forma. */
-export const formOf = ({ plan, move, high, lift, cap, gone }: Shape): Shape => ({ ...(plan ? { plan } : {}), ...(move ? { move } : {}), ...(high ? { high } : {}), ...(lift ? { lift } : {}), ...(cap ? { cap } : {}), ...(gone ? { gone } : {}) });
+export const formOf = ({ plan, move, turn, high, lift, foot, cap, gone }: Shape): Shape => ({ ...(plan ? { plan } : {}), ...(move ? { move } : {}), ...(turn ? { turn } : {}), ...(high ? { high } : {}), ...(lift ? { lift } : {}), ...(foot ? { foot } : {}), ...(cap ? { cap } : {}), ...(gone ? { gone } : {}) });
 /** Aspecto y forma de un edificio del mapa. */
 export interface Facade extends Base, Dress, Shape { t: "edificio"; key: string }
 export type Feature = Fence | Tree | Item | Zone | Road | Street | Row | Lot | Stroke | Wipe | Facade | Split | Joint | Bare | Ramp | Sticker;
@@ -128,7 +132,7 @@ export function parse(data: unknown): Edits {
     return f.t === "edificio" && typeof f.key === "string";
   };
   const figures = readFigures(d.figures);
-  return { v: 1, ...(figures.length ? { figures } : {}), drop: d.drop.filter((k) => typeof k === "string"), add: d.add.filter(good).map((f) => (f.t === "edificio" ? { id: f.id, t: f.t, key: f.key, ...cleanDress(f), ...formOf({ plan: Array.isArray(f.plan) && f.plan.length && f.plan.every((r) => isPoints(r, 3)) ? f.plan : undefined, move: isPoints([f.move], 1) ? f.move : undefined, high: num(f.high) ? f.high : undefined, lift: num(f.lift) ? f.lift : undefined, cap: capped(f.cap), gone: f.gone && f.gone in GROUNDS ? f.gone : undefined }) } : f)) };
+  return { v: 1, ...(figures.length ? { figures } : {}), drop: d.drop.filter((k) => typeof k === "string"), add: d.add.filter(good).map((f) => (f.t === "edificio" ? { id: f.id, t: f.t, key: f.key, ...cleanDress(f), ...formOf({ plan: Array.isArray(f.plan) && f.plan.length && f.plan.every((r) => isPoints(r, 3)) ? f.plan : undefined, move: isPoints([f.move], 1) ? f.move : undefined, high: num(f.high) ? f.high : undefined, lift: num(f.lift) ? f.lift : undefined, turn: num(f.turn) && Math.abs(f.turn!) <= 180 ? f.turn : undefined, foot: f.foot === "pilares" || f.foot === "aire" ? f.foot : undefined, cap: capped(f.cap), gone: f.gone && f.gone in GROUNDS ? f.gone : undefined }) } : f)) };
 }
 
 /** Los cambios del proyecto y, si lo hay, el borrador de este navegador, que manda sobre ellos. */

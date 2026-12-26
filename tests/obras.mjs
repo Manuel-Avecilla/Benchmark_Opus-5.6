@@ -1,4 +1,4 @@
-// Prueba de las obras del editor: quitar y dar altura a edificios y muros, recortar, partir y unir calles, plazas sueltas, hierba y tonos.
+// Prueba de las obras del editor: quitar, girar, elevar y dar altura a edificios, altura de muros, recortar, partir y unir calles, plazas sueltas, hierba y tonos.
 import { bench } from "./bench.mjs";
 
 const { page, checks, ready, look, drag, click, data, state, close } = await bench(4198);
@@ -30,6 +30,57 @@ checks["y recuperarlo"] = (await state()).skin === first.skin && (await house())
 await clean();
 const shop = await page.evaluate(() => { const { game, editor } = window, { world } = game, { cx, cz } = game.interiors.rooms[2]; let tried = 0; for (const [key] of world.homes) if (world.footprints.at(cx, cz).includes(world.building(key))) { tried++; editor.raze({ id: "", t: "edificio", key }); } return { tried, same: editor.doc.now.add.length === 0 }; });
 checks["los locales con interior no se quitan"] = shop.tried > 0 && shop.same;
+
+// edificios: girarlos y elevarlos, con lo que tienen encima
+const base = await page.evaluate(() => {
+  const { world } = window.game, middle = (o) => { const q = world.footprints.box(o); return [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2]; };
+  const all = new Map([...world.blocks.values()].flatMap((o) => o.list).map((o) => [o, `e:${o.r[0].slice(0, 4)},${o.r[0].length}${o.b === undefined ? "" : `,${o.b}`}`]));
+  const b = [...all.keys()].find((o) => { if (o.b !== undefined || o.t - o.g > 15 || o.p?.includes(1) || o.r.length > 1) return false; const s = world.stack(o).filter((q) => q !== o); return s.length === 1 && s[0].b > o.g + 3 && world.footprints.at(...middle(o)).includes(o); });
+  const [x, z] = middle(b); return { x, z, h: b.t - b.g, keys: world.stack(b).map((o) => all.get(o)) };
+});
+/** El edificio y lo que tiene encima: esquinas, alturas y si se puede cruzar por debajo. */
+const tower = () => page.evaluate((keys) => {
+  const { world } = window.game, [b, top] = keys.map((k) => world.building(k)), at = (o, i) => [o.r[0][2 * i] / 10, o.r[0][2 * i + 1] / 10], p = at(b, 0), q = at(b, 1), n = at(top, 0), l = Math.hypot(q[0] - p[0], q[1] - p[1]), m = [p[0] + (q[0] - p[0]) * 0.27, p[1] + (q[1] - p[1]) * 0.27], u = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l];
+  // de fuera hacia dentro por la primera pared, a la altura del suelo o a la que se diga
+  const enter = (y) => { const w = { x: m[0] + u[0] * 0.8, z: m[1] + u[1] * 0.8 }, g = world.terrain.height(w.x, w.z); for (let i = 0; i < 40; i++) { w.x -= u[0] * 0.05; w.z -= u[1] * 0.05; world.walls.push(w, 0.3, g + y); } return (w.x - m[0]) * u[0] + (w.z - m[1]) * u[1] < -0.5; };
+  return { a: Math.atan2(q[1] - p[1], q[0] - p[0]), l, gap: Math.hypot(n[0] - p[0], n[1] - p[1]), up: top.b - b.t, t: b.t, posts: b.o?.length ?? 0, under: enter(0), above: enter(4) };
+}, base.keys);
+const swept = (a, b) => ((((b.a - a.a) * 180) / Math.PI + 540) % 360) - 180, rigid = (a, b) => Math.abs(a.l - b.l) < 0.05 && Math.abs(a.gap - b.gap) < 0.05 && Math.abs(a.up - b.up) < 0.02;
+await look(base.x, base.z, base.h + 60, 1.5); await page.keyboard.press("t");
+await page.evaluate((key) => window.editor.select({ t: "edificio", key, at: [0, 0] }), base.keys[0]);
+await data("Qué cambiarforma");
+const still = await tower();
+await type("Girar", 30); await state();
+const spun = await tower();
+checks["girar un edificio con lo que tiene encima"] = Math.abs(swept(still, spun) - 30) < 0.3 && rigid(still, spun) && !spun.under;
+await page.keyboard.press("r"); await state();
+checks["y otros 15 grados con la R"] = Math.abs(swept(still, await tower()) - 45) < 0.3;
+await type("Elevar o bajar", 5); await state();
+const plinth = await tower();
+await data("Debajopilares"); await state();
+const poles = await tower();
+await data("Debajoaire"); await state();
+const afloat = await tower();
+checks["elevarlo sobre un muro"] = Math.abs(plinth.t - still.t - 5) < 0.02 && rigid(still, plinth) && !plinth.under;
+checks["sobre pilares, o en el aire, y pasar por debajo"] = poles.posts > 9 && !afloat.posts && poles.under && afloat.under && !poles.above && !afloat.above;
+await page.reload(); await ready();
+const saved = (await doc()).add.find((f) => f.foot);
+checks["el giro y la altura siguen ahí al recargar"] = saved?.turn === 45 && saved.lift === 5 && saved.foot === "aire";
+await page.evaluate(() => window.editor.discard()); await state();
+await look(base.x, base.z, base.h + 45, 0.9); await page.keyboard.press("t");
+await page.evaluate((key) => window.editor.select({ t: "edificio", key, at: [0, 0] }), base.keys[0]); await data("Qué cambiarforma");
+await type("Elevar o bajar", -2); await state();
+const sunk = await tower();
+checks["bajarlo"] = Math.abs(sunk.t - still.t + 2) < 0.02 && rigid(still, sunk) && !sunk.under;
+const pull = async (k, dx, dy) => { const [x, y] = await page.evaluate((n) => { const { at, up } = window.editor.grips().find((o) => o.g.k === n); return window.editor.screen(...at, up); }, k); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + dx / 2, y + dy / 2); await page.mouse.move(x + dx, y + dy); await page.mouse.up(); await state(); };
+await pull("nivel", 0, -40);
+const lifted = await tower();
+await pull("rumbo", 60, 40);
+const dragged = await tower();
+checks["subirlo y girarlo arrastrando"] = lifted.t > sunk.t + 0.5 && swept(still, dragged) > 5 && rigid(still, dragged) && Math.abs(dragged.t - lifted.t) < 0.02;
+await data("Quitar el giro"); await data("A su altura original");
+checks["y dejarlo como estaba"] = (await state()).skin === first.skin && (await doc()).add.length === 0;
+await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
 
 // muros
 await look(-295, 78, 75); await page.keyboard.press("4"); await data("m0"); await type("Alto", 3.5); await click(-292, 86); await click(-280, 86); await page.keyboard.press("Enter"); await state();
@@ -94,4 +145,4 @@ const kept2 = await state(); await page.reload(); await ready(); const again = a
 checks["todo sigue ahí al recargar"] = again.hash === kept2.hash && again.count === 2 && Math.abs(again.area - kept2.area) < 0.01;
 await data("Descartar"); await data("Pulsa otra vez para descartar");
 checks["y descartarlo deja el mapa como estaba"] = (await state()).hash === first.hash;
-await close({ low, high, razed, lawn, shop, wall, cut, whole, parts, two: two.edges, first, touch, linked, tar, kept2, again, packed, freed, row: row.length, kept, floor });
+await close({ base, still, spun, plinth, poles, afloat, saved, sunk, lifted, dragged, low, high, razed, lawn, shop, wall, cut, whole, parts, two: two.edges, first, touch, linked, tar, kept2, again, packed, freed, row: row.length, kept, floor });

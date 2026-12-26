@@ -224,7 +224,7 @@ function inStrip({ p, w }: Deck, x: number, z: number) {
   return s > -w && s < l + w && Math.abs((x - p[0]) * dz - (z - p[1]) * dx) / l < w / 2 + 0.2;
 }
 /** Pilar cuadrado de medio lado `r`. */
-function post(batch: Batch, x: number, z: number, y0: number, y1: number, r: number, walls?: Walls) {
+function post(batch: Batch, x: number, z: number, y0: number, y1: number, r: number, walls?: Solid) {
   const c = [[x - r, z + r], [x + r, z + r], [x + r, z - r], [x - r, z - r]];
   c.forEach((p, j) => { const q = c[(j + 1) % 4]; batch.wall(p[0], p[1], q[0], q[1], y0, y1, 0.3, 1.5); walls?.add(p[0], p[1], q[0], q[1], -999, y1 - 1.2); });
 }
@@ -273,7 +273,7 @@ function outfit(b: Building, t: Traits, s: Dress): Look | undefined {
   };
 }
 /** Una nave de una sola planta muy alta se reparte en plantas cuando se le elige la fachada: si no, una ventana la ocuparía entera. */
-const lofty = (b: Building) => b.f <= 1 && b.b === undefined && b.t - b.g > 5.2;
+const lofty = (b: Building) => b.f <= 1 && b.b === undefined && b.t - (b.sill ?? b.g) > 5.2;
 const storeys = (b: Building, y0: number, d: Dress) => (lofty(b) && [d, ...Object.values(d.sides ?? {})].some(restyled) ? Math.round((b.t - y0) / 3.2) : Math.max(1, b.f));
 
 /** Cómo está ahora una pared de un edificio, para enseñarlo. */
@@ -289,7 +289,7 @@ const roofColor = (b: Building) => (b.l || b.m ? tone(b.c, 1, 1.13) : tone(b.c, 
 const cover = (b: Building) => (b.flat ? (b.k === Kind.Hall ? "metal" : "flat") : b.q ? "tile" : b.k === Kind.Hall ? "metal" : reddish(b) && (b.k === Kind.School || b.k === Kind.House) ? "tile" : "flat");
 
 /** Lo que ha crecido un edificio al que se le ha cambiado el alto. */
-const grown = ({ t, b = 0, from }: Building) => (from ? t - from.t - (b - (from.b ?? 0)) : 0);
+const grown = ({ t, b = 0, from, sill }: Building) => (from ? t - from.t - (b - (from.b ?? 0)) - (sill === undefined ? 0 : sill - from.g) : 0);
 
 const parapetOf = (b: Building) => b.a ?? (b.k === Kind.Annex || b.k === Kind.Hall ? 0.2 : 0.8);
 /** Las casas de planta rectangular con la cubierta rojiza llevan tejado a dos aguas: dónde empieza su cumbrera, o nulo si no lo tienen. */
@@ -316,7 +316,7 @@ function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
   const roof = d?.top ? srgb(d.top) : roofColor(b), roofed = d?.roof ?? b.m;
   const red = reddish(b);
   const rings = b.r.map((r) => Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i] / 10, r[2 * i + 1] / 10]));
-  const y0 = b.b ?? b.g;
+  const y0 = b.b ?? b.sill ?? b.g;
   const parapet = parapetOf(b), { ridge, eaves } = housetop(b, rings);
   // la planta baja llega hasta el suelo aunque haya desnivel
   const floors = storeys(b, y0, d ?? {});
@@ -331,7 +331,9 @@ function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
       const party = b.p?.[e] === 1, blind = b.p?.[e] === 3 && !d?.sides?.[e];
       const edge = d?.sides?.[e], { look: face, wall: paint, low, top } = edge ? finish({ ...d, ...edge }) : whole;
       batch.low = hole;
-      if (!party && b.b === undefined && hole === -Infinity) walls.add(ax, az, bx, bz);
+      if ((!party || b.bare) && b.b === undefined && hole === -Infinity) { if (b.air) walls.add(ax, az, bx, bz, y0 - 1.7, b.t); else walls.add(ax, az, bx, bz); }
+      // zócalo de un edificio elevado
+      if (y0 > b.g && b.b === undefined && !b.air) batch.paint(face?.groundWall ? srgb(face.groundWall) : low, Tex.Plain).wall(ax, az, bx, bz, b.g, y0, len / 3, (y0 - b.g) / 3);
       if (face && !party && !blind && len >= 2.2) {
         lookFacade(batch, face, face.court && b.p?.[e] === 2 && paint === color ? srgb(face.court) : paint, b, own, [ax, az, bx, bz, len], y0, upperBase, eave, floors, [[ax, az, 0, ring.length - 1], [bx, bz, 1, 1]].map(([x, z, k, d]) => ring[(i + k) % ring.length][0] === x && ring[(i + k) % ring.length][1] === z && b.p?.[first + (i + d) % ring.length] !== 1));
       } else if (party || blind || len < 2.2 || b.k === Kind.Annex) {
@@ -361,7 +363,7 @@ function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
     flatRoof(batch.paint(roof, Tex.RoofFlat), [ring], y + 3.4, false);
   }
   if (!pitched && b.b === undefined && (!roofed || (d?.roof === "flat" && !b.m)) && floors > 1) rooftop(batch, b, rings[0], b.t - parapet, wallColor, roof);
-  if (b.b !== undefined) flatRoof(batch.paint(wallColor, Tex.Plain), rings, y0, true);
+  if (b.b !== undefined || b.air) flatRoof(batch.paint(wallColor, Tex.Plain), rings, y0, true);
   if (b.u) {
     batch.paint(wallColor, Tex.Plain);
     for (let i = 0; i < b.u.length; i += 6) {
@@ -370,7 +372,7 @@ function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
       batch.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
     }
   }
-  if (b.o) for (let i = 0; i < b.o.length; i += 3) post(batch.paint(srgb(b.oc ?? "#e6e4de"), Tex.Plain), b.o[i], b.o[i + 1], b.o[i + 2], y0, b.oc ? 0.08 : 0.14);
+  if (b.o) for (let i = 0; i < b.o.length; i += 3) post(batch.paint(srgb(b.oc ?? "#e6e4de"), Tex.Plain), b.o[i], b.o[i + 1], b.o[i + 2], y0, b.oc ? 0.08 : 0.14, b.air ? walls : undefined);
   if (b.q) hipped(batch.paint(roof, ROOFS[roofed ?? "tile"]), b.q, b.t - 0.15);
   if (b.q && b.open) hipped(batch.paint(wallColor, Tex.Plain), b.q, b.t - 0.17, true);
   if (b.q) return;
@@ -381,13 +383,13 @@ function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
 /** Lo que se ve en las azoteas: castillete y depósito o placa en las casas, y chimeneas en los bloques. Su sitio exacto es inventado. */
 function rooftop(batch: Batch, b: Building, ring: number[][], y: number, wall: THREE.Color, roof: THREE.Color) {
   if (b.k !== Kind.House && b.k !== Kind.Block) return;
-  const [ox, oz] = (b.from ?? b).r[0], rnd = random(b.s + (ox / 10) * 11 + (oz / 10) * 5), xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+  const [ox, oz] = (b.from ?? b).r[0], rnd = random(b.s + (ox / 10) * 11 + (oz / 10) * 5), { spin = 0 } = b, cos = Math.cos(spin), sin = Math.sin(spin), xs = ring.map((p) => p[0] * cos + p[1] * sin), zs = ring.map((p) => p[1] * cos - p[0] * sin);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), [a, c] = [ring[0], ring[1]], l = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1, ux = (c[0] - a[0]) / l, uz = (c[1] - a[1]) / l;
   const inside = (x: number, z: number) => { let hit = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const p = ring[i], q = ring[j]; if (p[1] > z !== q[1] > z && x < (q[0] - p[0]) * (z - p[1]) / (q[1] - p[1]) + p[0]) hit = !hit; } return hit; };
   /** Caja alineada con la fachada, si cabe entera. */
   const box = (w: number, d: number, h: number, side: THREE.Color, top: THREE.Color, tex: Tex, margin = 0.5) => {
     for (let k = 0; k < 6; k++) {
-      const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0), at = (s: number, t: number) => [x + ux * s - uz * t, z + uz * s + ux * t], W = w / 2, D = d / 2;
+      const px = x0 + rnd() * (x1 - x0), pz = z0 + rnd() * (z1 - z0), x = px * cos - pz * sin, z = px * sin + pz * cos, at = (s: number, t: number) => [x + ux * s - uz * t, z + uz * s + ux * t], W = w / 2, D = d / 2;
       if (![[-W, -D], [W, -D], [W, D], [-W, D]].every(([s, t]) => { const p = at(s + Math.sign(s) * margin, t + Math.sign(t) * margin); return inside(p[0], p[1]); })) continue;
       const q = [at(-W, D), at(W, D), at(W, -D), at(-W, -D)];
       batch.paint(side, Tex.Plain);
@@ -439,7 +441,7 @@ function lookFacade(batch: Batch, look: Look, wall: THREE.Color, b: Building, rn
   const strip = (i: number, j: number, lo: number, hi: number, u: number, v: number) => batch.wall(ax + tx * w * i, az + tz * w * i, ax + tx * w * j, az + tz * w * j, lo, hi, u, v);
   const trim = look.trim ? srgb(look.trim) : wall;
   batch.paint(trim, Tex.Plain).wall(ax, az, bx, bz, y2, b.t, len / 3, 0.3);
-  if (look.side && (look.ends ? len < look.ends : Math.abs(nz) > 0.7)) {
+  if (look.side && (look.ends ? len < look.ends : Math.abs(b.spin ? nz * Math.cos(b.spin) - nx * Math.sin(b.spin) : nz) > 0.7)) {
     const color = srgb(look.side[b.s % look.side.length]), half = len > 9 ? 1.5 / len : 0;
     const part = (s: number, e: number) => batch.wall(ax + (bx - ax) * s, az + (bz - az) * s, ax + (bx - ax) * e, az + (bz - az) * e, y0, y2, len * (e - s) / 3, (y2 - y0) / 3);
     batch.paint(color, Tex.Plain);

@@ -299,7 +299,7 @@ export function signs(list: Sign[], terrain: Terrain) {
     at.forEach((s, i) => {
       if (!s) { pos.push(...new Array<number>(12).fill(0)); return; }
       const x = s.x / 10, z = s.z / 10, w = Math.min(s.w, 5.6, Math.max(2.4, s.n.length * 0.42)) / 2, h = w * 2 * H / W, b = i * 4;
-      const nx = Math.sin(s.a), nz = Math.cos(s.a), y = terrain.height(x + nx * 2, z + nz * 2) + 2.2 + s.u * 0.92, px = x + nx * 0.14, pz = z + nz * 0.14;
+      const nx = Math.sin(s.a), nz = Math.cos(s.a), y = terrain.height(x + nx * 2, z + nz * 2) + 2.2 + s.u * 0.92 + (s.y ?? 0), px = x + nx * 0.14, pz = z + nz * 0.14;
       pos.push(px - nz * w, y, pz + nx * w, px + nz * w, y, pz - nx * w, px + nz * w, y + h, pz - nx * w, px - nz * w, y + h, pz + nx * w);
       idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
     });

@@ -13,7 +13,7 @@ import { figureOf } from "../world/figures";
 import { buildingKey, capOf, facade } from "../world/buildings";
 import type { Building } from "../world/data";
 import { KINDS } from "../world/fences";
-import { heirs, LOWEST, planOf, ringsOf, sound, wallsOf } from "../world/reshape";
+import { heirs, LOWEST, planOf, pose, ringsOf, sound, wallsOf } from "../world/reshape";
 import { toWorld, VENUES } from "../world/venues";
 import type { Dress, Skin } from "../world/skins";
 import { Orbit } from "./camera";
@@ -33,7 +33,7 @@ import { facing, Finder, linePoints, type Kind, type Pick } from "./pick";
 /** Lo seleccionado: un cambio, por su identificador, o un elemento del mapa, por su clave. */
 export interface Sel { t: Feature["t"] | "coche"; id?: string; key?: string; /** Dónde se ha hecho clic. */ at: Pt; /** Pared de un edificio. */ edge?: number }
 /** Asa que se puede arrastrar: vértice, punto nuevo entre dos, radio, giro o borde de una calle. */
-export type Grip = { k: "punto" | "medio"; i: number } | { k: "radio" | "giro" } | { k: "calzada" | "acera"; side: 1 | -1 } | { k: "eje" } | /** Giro de una calle, y alto de un tejado. */ { k: "timon" | "cumbre" } | /** Medidas de una pegatina o de un vado. */ { k: "ancho" | "largo" } | /** Principio o final de una calle. */ { k: "punta"; end: 0 | 1 } | /** De un edificio: contorno y número de esquina o de pared. */ { k: "esquina" | "pared"; ring: number; i: number };
+export type Grip = { k: "punto" | "medio"; i: number } | { k: "radio" | "giro" } | { k: "calzada" | "acera"; side: 1 | -1 } | { k: "eje" } | /** Giro de una calle, y alto de un tejado. */ { k: "timon" | "cumbre" } | /** Giro y altura de un edificio. */ { k: "rumbo" | "nivel" } | /** Medidas de una pegatina o de un vado. */ { k: "ancho" | "largo" } | /** Principio o final de una calle. */ { k: "punta"; end: 0 | 1 } | /** De un edificio: contorno y número de esquina o de pared. */ { k: "esquina" | "pared"; ring: number; i: number };
 /** Un lado de la calle con sus medidas a la vista. */
 export interface Half { bay: Bay; walk: number }
 export interface Section { x: number; z: number; nx: number; nz: number; w: number; r: Half; l: Half; deep: (h: Half) => number; /** Metros recorridos, y lo que está apartada ahí. */ s: number; off: number }
@@ -55,11 +55,19 @@ const tied = (f: { t: Feature["t"] | "coche" }) => f.t === "calle" || f.t === "e
 const still = (f: { t: Feature["t"] | "coche" }) => tied(f) || f.t === "via" || f.t === "corte";
 const PICKS: Partial<Record<Tool, Kind[]>> = { elegir: ["nudo", "muro", "arbol", "objeto", "coche", "zona", "edificio", "calle"], edificio: ["edificio"], calle: ["nudo", "calle"], hueco: ["muro"] };
 
+/** Un edificio sin nada de lo que toca a su forma. */
+const bareOf = ({ plan: _, move: _a, turn: _b, high: _c, lift: _d, foot: _e, cap: _f, gone: _g, ...rest }: Facade) => rest;
 /** Un edificio con la planta y el sitio dados. */
 const place = (f: Facade, s: Shape): Facade => {
-  const { plan: _, move: __, high: ___, lift: ____, cap: _____, gone: ______, ...rest } = f, tiny = (v = 0) => (Math.abs(v) < 0.01 ? undefined : cm(v)), { move } = s;
-  return { ...rest, id: f.id || newId(), ...formOf({ ...s, move: move && Math.hypot(...move) > 0.01 ? [cm(move[0]), cm(move[1])] : undefined, high: tiny(s.high), lift: tiny(s.lift) }) };
+  const rest = bareOf(f), tiny = (v = 0) => (Math.abs(v) < 0.01 ? undefined : cm(v)), { move } = s;
+  return { ...rest, id: f.id || newId(), ...formOf({ ...s, move: move && Math.hypot(...move) > 0.01 ? [cm(move[0]), cm(move[1])] : undefined, high: tiny(s.high), lift: tiny(s.lift), turn: tiny(s.turn) }) };
 };
+/** Ángulo en grados, de −180 a 180. */
+const round = (a: number) => Math.round((((a % 360) + 540) % 360 - 180) * 10) / 10;
+/** Centro de masas de un contorno. */
+const middle = (r: Pt[]): Pt => { let x = 0, z = 0, k = 0; const [o] = r; r.forEach((p, i) => { const q = r[(i + 1) % r.length], c = (p[0] - o[0]) * (q[1] - o[1]) - (q[0] - o[0]) * (p[1] - o[1]); k += c; x += (p[0] + q[0] - 2 * o[0]) * c; z += (p[1] + q[1] - 2 * o[1]) * c; }); return [o[0] + x / (3 * k), o[1] + z / (3 * k)]; };
+/** Lo menos que asoma del suelo un edificio al bajarlo, y lo más que se eleva. */
+const SHOWN = 0.5, SOARING = 40;
 export class Editor {
   readonly orbit: Orbit; readonly photo: Photo; readonly doc: Doc; readonly models: Models; readonly finder: Finder;
   readonly opt = options;
@@ -225,7 +233,7 @@ export class Editor {
   style: Dress | null = null;
   /** Aspecto completo de un edificio, para ponérselo a otro. */
   look(b: Building, f: Facade): Dress {
-    const { id: _, t: __, key: ___, sides: ____, plan: _____, move: ______, high: _______, lift: ________, cap: _________, gone: __________, ...own } = f, look = own.look ?? b.l, now = facade(b, own);
+    const { id: _, t: _a, key: _b, sides: _c, ...own } = bareOf(f), look = own.look ?? b.l, now = facade(b, own);
     if (look) return { ...own, look, wall: now.wall };
     return { ...own, win: now.win, ...(now.low ? { low: now.low } : {}), bay: now.bay, wall: now.wall, base: now.base };
   }
@@ -252,31 +260,60 @@ export class Editor {
     let own = sides;
     if (sides && plan) { const from = heirs(wallsOf(plan), wallsOf(was)); own = Object.fromEntries(from.flatMap((k, i) => (sides[k] ? [[i, sides[k]]] : []))); }
     const list = [place({ ...rest, ...(own && Object.keys(own).length ? { sides: own } : {}) }, next)];
-    if (s.move) list.push(...this.above(b, s.move[0] - (f.move?.[0] ?? 0), s.move[1] - (f.move?.[1] ?? 0)));
+    if ("move" in s) list.push(...this.follow(b, f, next));
     if (plan && wallsOf(plan).length !== wallsOf(was).length) { this.vertex = -1; if (this.sel) this.sel = { ...this.sel, edge: -1 }; }
     this.other = null;
     this.doc.merge(list);
     return true;
   }
   private facadeOf(b: Building) { return this.view({ t: "edificio", key: buildingKey(b), at: [0, 0] }) as Facade; }
-  /** Lo que va encima de un edificio, o debajo, corrido con él. */
-  private above(b: Building, dx: number, dz: number): Facade[] {
-    return this.world.stack(b).filter((o) => o !== b).map((o) => { const g = this.facadeOf(o); return place(g, { ...formOf(g), move: [(g.move?.[0] ?? 0) + dx, (g.move?.[1] ?? 0) + dz] }); });
+  /** Lo que va encima de un edificio, o debajo, llevado con él cuando cambia de sitio o gira. */
+  private follow(b: Building, was: Shape, now: Shape): Facade[] {
+    const from = pose(b, was), to = pose(b, now), by = (now.turn ?? 0) - (was.turn ?? 0);
+    return this.world.stack(b).filter((o) => o !== b).map((o) => { const g = this.facadeOf(o), at = pose(o, g), c = to.to(from.back(at.to(at.mid))); return place(g, { ...formOf(g), turn: round((g.turn ?? 0) + by), move: [c[0] - at.mid[0], c[1] - at.mid[1]] }); });
   }
+  /** Punto del suelo o de la cubierta, en la planta original de un edificio. */
+  private back(f: Facade, p: Pt) { return pose(this.world.building(f.key)!, f).back(p); }
+  /** Centro de un edificio donde está ahora: no cambia al girarlo. */
+  private heart(f: Facade): Pt { return pose(this.world.building(f.key)!, f).to(middle(this.plan(f)[0])); }
+  /** Giro y sitio de un edificio que gira sobre su centro hasta quedar a `turn` grados de su dirección original. */
+  private swung(f: Facade, turn: number): Required<globalThis.Pick<Shape, "turn" | "move">> {
+    const b = this.world.building(f.key)!, c = middle(this.plan(f)[0]), at = pose(b, f).to(c), to = pose(b, { turn }).to(c), move: Pt = [at[0] - to[0], at[1] - to[1]];
+    turn = round(turn);
+    return { turn, move: !turn && Math.hypot(...move) < 0.03 ? [0, 0] : move };
+  }
+  /** Gira un edificio, y con él lo que tiene encima. Sin `done`, solo lo enseña. */
+  swing(f: Facade, turn: number, done: boolean) {
+    const s = this.swung(f, turn);
+    if (done) this.settle(f, s); else this.preview({ ...f, ...s });
+  }
+  /** Lo que se puede bajar y subir un edificio respecto a su altura original. */
+  reachOf(f: Facade): [number, number] { return [Math.min(f.lift ?? 0, SHOWN - this.tallness(this.world.building(f.key)!)), SOARING]; }
+  /** Sube o baja un edificio entero, y con él lo que tiene encima. Sin `done`, solo lo enseña. */
+  raise(f: Facade, lift: number, done: boolean) {
+    lift = cm(clamp(lift, ...this.reachOf(f)));
+    if (!done) { this.preview({ ...f, lift }); return; }
+    this.temp = null;
+    this.doc.merge([place(f, { ...formOf(f), lift, foot: lift > 0 ? f.foot : undefined }), ...this.hoist(this.world.building(f.key)!, lift - (f.lift ?? 0))]);
+  }
+  /** Lo que hay sobre un edificio, subido unos metros. */
+  private hoist(b: Building, by: number) { return this.resting(b).map((o) => { const g = this.facadeOf(o); return place(g, { ...formOf(g), lift: (g.lift ?? 0) + by }); }); }
   /** Cuerpos apoyados en la cubierta de otro. */
-  private resting(b: Building) { return this.world.stack(b).filter((o) => o !== b && o.b !== undefined && o.b > (b.b ?? b.g) + 1); }
+  private resting(b: Building) { return this.world.stack(b).filter((o) => o !== b && o.b !== undefined && o.b > (b.b ?? b.sill ?? b.g) + 1); }
 
   /** Alto de un edificio, del suelo o de donde se apoya a su punto más alto sin contar el tejado. */
-  tallness(b: Building) { return cm(b.t - (b.b ?? ringsOf(b)[0].reduce((s, [x, z], _, r) => s + this.world.terrain.bare(x, z) / r.length, 0))); }
+  tallness(b: Building) { return cm(b.t - (b.sill === undefined ? 0 : b.sill - (b.from ?? b).g) - (b.b ?? ringsOf(b)[0].reduce((s, [x, z], _, r) => s + this.world.terrain.bare(x, z) / r.length, 0))); }
+  /** Lo más bajo que puede quedar un edificio: si se ha hundido, tiene que seguir asomando. */
+  lowest(f: Facade) { return this.world.building(f.key)!.b === undefined ? Math.max(LOWEST, SHOWN - (f.lift ?? 0)) : 0.3; }
   /** Le da a un edificio otro alto; lo que tiene encima sube o baja con él. Sin `done`, solo lo enseña. */
   grow(f: Facade, to: number, done: boolean) {
-    const b = this.world.building(f.key)!, by = Math.max(to, b.b === undefined ? LOWEST : 0.3) - this.tallness(b), high = (f.high ?? 0) + by;
+    const b = this.world.building(f.key)!, by = Math.max(to, this.lowest(f)) - this.tallness(b), high = (f.high ?? 0) + by;
     if (!done) { this.preview({ ...f, high }); return; }
     this.temp = null;
-    this.doc.merge([place(f, { ...formOf(f), high }), ...this.resting(b).map((o) => { const g = this.facadeOf(o); return place(g, { ...formOf(g), lift: (g.lift ?? 0) + by }); })]);
+    this.doc.merge([place(f, { ...formOf(f), high }), ...this.hoist(b, by)]);
   }
   /** Tejado de un edificio: el que se le ha puesto o, si no, el que trae. */
-  capOf(f: Facade): Cap { return f.cap ?? capOf(this.world.mould(this.world.building(f.key)!, f)); }
+  capOf(f: Facade): Cap { return f.cap ?? capOf(this.world.mould(this.world.building(f.key)!, { ...f, turn: undefined })); }
   /** Le pone a un edificio otro tejado o, sin él, le devuelve el suyo. Sin `done`, solo lo enseña. */
   roof(f: Facade, cap: Cap | undefined, done: boolean) {
     if (!done) { this.preview({ ...f, cap }); return; }
@@ -294,14 +331,14 @@ export class Editor {
   }
   /** Vuelve a poner un edificio quitado, con lo que tenía encima. */
   rebuild(f: Facade) {
-    const { world } = this, b = world.building(f.key)!, [ring] = ringsOf(b.from ?? b), over = [...world.scene.dresses.values()].filter((g) => { const o = g.gone && g.key !== f.key && world.building(g.key), q = o && ringsOf(o.from ?? o)[0]; return q && o.b !== undefined && o.b > (b.b ?? b.g) + 1 && within(ring, q.reduce((s, p) => s + p[0] / q.length, 0), q.reduce((s, p) => s + p[1] / q.length, 0)); });
+    const { world } = this, b = world.building(f.key)!, [ring] = ringsOf(b.from ?? b), over = [...world.scene.dresses.values()].filter((g) => { const o = g.gone && g.key !== f.key && world.building(g.key), q = o && ringsOf(o.from ?? o)[0]; return q && o.b !== undefined && o.b > (b.b ?? b.sill ?? b.g) + 1 && within(ring, q.reduce((s, p) => s + p[0] / q.length, 0), q.reduce((s, p) => s + p[1] / q.length, 0)); });
     this.doc.merge([f, ...over].map((g) => place(g, { ...formOf(g), gone: undefined })));
   }
   /** Devuelve un edificio a su planta y su sitio y, si se pide, también a su aspecto. */
   unsettle(f: Facade, bare = false) {
-    const { plan, move, sides, ...rest } = f, by = bare && f.high ? this.world.building(f.key)!.t - this.world.mould(this.world.building(f.key)!, { ...f, high: 0 }).t : 0, b = this.world.building(f.key)!, from = plan && sides ? heirs(wallsOf(ringsOf(b.from ?? b)), wallsOf(plan)) : null, own = from ? Object.fromEntries(from.flatMap((k, i) => (sides![k] ? [[i, sides![k]]] : []))) : sides, next: Facade = { ...rest, ...(own && Object.keys(own).length ? { sides: own } : {}) };
+    const { plan, move, turn, sides, ...rest } = f, by = bare && (f.high || f.lift) ? this.world.building(f.key)!.t - this.world.mould(this.world.building(f.key)!, { ...f, high: 0, lift: 0 }).t : 0, b = this.world.building(f.key)!, from = plan && sides ? heirs(wallsOf(ringsOf(b.from ?? b)), wallsOf(plan)) : null, own = from ? Object.fromEntries(from.flatMap((k, i) => (sides![k] ? [[i, sides![k]]] : []))) : sides, next: Facade = { ...rest, ...(own && Object.keys(own).length ? { sides: own } : {}) };
     this.vertex = -1; this.other = null;
-    const back = new Map((move ? this.above(b, -move[0], -move[1]) : []).map((g) => [g.key, g]));
+    const back = new Map((move || turn ? this.follow(b, f, {}) : []).map((g) => [g.key, g]));
     if (by) for (const o of this.resting(b)) { const g = back.get(buildingKey(o)) ?? this.facadeOf(o); back.set(g.key, place(g, { ...formOf(g), lift: (g.lift ?? 0) - by })); }
     this.doc.merge([bare ? { id: f.id, t: f.t, key: f.key } : next, ...back.values()]);
   }
@@ -309,7 +346,7 @@ export class Editor {
   pieces(line: Pt[]): [Pt[][], Pt[][]] | null {
     const f = this.view();
     if (f?.t !== "edificio") return null;
-    const [dx, dz] = f.move ?? [0, 0], [ring, ...courts] = this.plan(f), two = slash(ring, line.map(([x, z]): Pt => [x - dx, z - dz]));
+    const [ring, ...courts] = this.plan(f), two = slash(ring, line.map((p) => this.back(f, p)));
     if (!two) return null;
     const parts = two.map((r) => [r, ...courts.filter((c) => c.every((q) => within(r, ...q)))]);
     if (parts[0].length + parts[1].length !== courts.length + 2) return null;
@@ -555,10 +592,10 @@ export class Editor {
       const c = this.capOf(f), [r] = ringsOf(b), q = boxOf(r), x = (q.x0 + q.x1) / 2, z = (q.z0 + q.z1) / 2;
       return c.k === "plano" ? [] : [{ g: { k: "cumbre" }, at: [x, z], up: b.t + c.h - this.world.terrain.bare(x, z) }];
     }
-    if (f?.t === "edificio" && b && !f.gone && this.molding && !this.cutting) return ringsOf(b).flatMap((r, ring) => {
+    if (f?.t === "edificio" && b && !f.gone && this.molding && !this.cutting) return [...this.handles(f, b), ...ringsOf(b).flatMap((r, ring) => {
       const spot = (k: "esquina" | "pared", i: number, [x, z]: Pt) => ({ g: { k, ring, i } as Grip, at: [x, z] as Pt, up: b.t - this.world.terrain.bare(x, z) });
       return [...r.map((q, i) => spot("esquina", i, q)), ...r.flatMap((q, i) => { const o = r[(i + 1) % r.length]; return Math.hypot(q[0] - o[0], q[1] - o[1]) > this.scale * 34 ? [spot("pared", i, [(q[0] + o[0]) / 2, (q[1] + o[1]) / 2])] : []; })];
-    });
+    })];
     if (!f || f.t === "edificio" || f.t === "corte" || f.t === "union" || f.t === "plaza" || (this.tool !== "elegir" && this.tool !== "calle")) return [];
     // una pincelada se mueve entera: sus puntos son demasiados para agarrarlos
     if ((f.t === "suelo" || f.t === "borrado") && f.r) return [];
@@ -582,6 +619,11 @@ export class Editor {
     for (let i = isClosed(f) ? 0 : 1; i < p.length; i++) { const a = p[(i + p.length - 1) % p.length], b = p[i]; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > this.scale * 34) out.push({ g: { k: "medio", i }, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }); }
     return out;
   }
+  /** Asas de un edificio para girarlo y subirlo. Van fuera de su cubierta, que es por donde se agarra para moverlo. */
+  private handles(f: Facade, b: Building): { g: Grip; at: Pt; up: number }[] {
+    const c = this.heart(f), far = Math.max(...ringsOf(b)[0].map((q) => Math.hypot(q[0] - c[0], q[1] - c[1]))), d = Math.min(far + this.scale * 34, this.scale * 250), a = ((f.turn ?? 0) * Math.PI) / 180, spot = (by: number): Pt => [c[0] + Math.sin(a) * d + Math.cos(a) * by, c[1] - Math.cos(a) * d + Math.sin(a) * by];
+    return ([[{ k: "nivel" }, spot(this.scale * 32)], [{ k: "rumbo" }, spot(0)]] as [Grip, Pt][]).map(([g, at]) => ({ g, at, up: b.t - this.world.terrain.bare(...at) }));
+  }
   private gripAt(x: number, y: number): Grip | null {
     let best = 11, hit: Grip | null = null;
     // los vértices ganan a los puntos intermedios
@@ -592,7 +634,7 @@ export class Editor {
 
   /** Planta de un edificio con una esquina o una pared llevadas a otro sitio. */
   private bend(f: Facade, g: Extract<Grip, { ring: number }>, to: Pt): Pt[][] {
-    const [dx, dz] = f.move ?? [0, 0], plan = this.plan(f), r = plan[g.ring], n = r.length, at: Pt = [to[0] - dx, to[1] - dz], put = (ring: Pt[]) => plan.map((q, k) => (k === g.ring ? ring : q));
+    const plan = this.plan(f), r = plan[g.ring], n = r.length, at = this.back(f, to), put = (ring: Pt[]) => plan.map((q, k) => (k === g.ring ? ring : q));
     if (g.k === "esquina") return put(r.map((q, i) => (i === g.i ? at : q)));
     if (this.opt.edificio.punto === "esquina") return put([...r.slice(0, g.i + 1), at, ...r.slice(g.i + 1)]);
     // la pared se mueve en paralelo y sus esquinas resbalan por las paredes de al lado
@@ -603,10 +645,17 @@ export class Editor {
   }
   private pull(f: Feature, g: Grip, to: Pt): Feature {
     if ("ring" in g) return f.t === "edificio" ? { ...f, plan: this.bend(f, g, to) } : f;
-    if (g.k === "cumbre") {
+    if (g.k === "rumbo") {
+      if (f.t !== "edificio") return f;
+      const c = this.heart(f), a = (Math.atan2(to[0] - c[0], c[1] - to[1]) * 180) / Math.PI, step = this.mouse.shift ? 15 : this.mouse.alt ? 0.1 : 1;
+      return { ...f, ...this.swung(f, Math.round(a / step) * step) };
+    }
+    if (g.k === "cumbre" || g.k === "nivel") {
       if (f.t !== "edificio") return f;
       // se mide en vertical: cuántos píxeles ocupa un metro a esa altura
-      const [{ at, up = 0 }] = this.grips(), a = this.screen(...at, up), b = this.screen(...at, up + 1), c = this.capOf(f), by = a && b ? (this.press!.y - this.mouse.y) / Math.max(3, a[1] - b[1]) : 0;
+      const [{ at, up = 0 }] = this.grips(), a = this.screen(...at, up), b = this.screen(...at, up + 1), by = a && b ? (this.press!.y - this.mouse.y) / Math.max(3, a[1] - b[1]) : 0;
+      if (g.k === "nivel") return { ...f, lift: cm(clamp(Math.round(((f.lift ?? 0) + by) * 20) / 20, ...this.reachOf(f))) };
+      const c = this.capOf(f);
       return { ...f, cap: { ...c, h: cm(clamp(Math.round((c.h + by) * 20) / 20, 0.2, HIGHEST)) } };
     }
     if (g.k === "timon" && (f.t === "calle" || f.t === "via")) {
@@ -665,7 +714,7 @@ export class Editor {
     this.press = { x: e.clientX, y: e.clientY, button: e.button, at, moved: false, act: "nada", from: f ?? undefined };
     if (e.button === 2) this.press.act = "girar";
     else if (e.button === 1 || this.keys.has("Space")) this.press.act = "pasear";
-    else if (grip && !(this.drawing && this.tool === "calle")) { this.press.act = "asa"; this.grip = grip; this.vertex = grip.k === "punto" || grip.k === "esquina" ? grip.i : -1; if ("ring" in grip) { this.ring = grip.ring; this.lift(); } }
+    else if (grip && !(this.drawing && this.tool === "calle")) { this.press.act = "asa"; this.hover = null; this.grip = grip; this.vertex = grip.k === "punto" || grip.k === "esquina" ? grip.i : -1; if ("ring" in grip) this.ring = grip.ring; if ("ring" in grip || grip.k === "rumbo") this.lift(); }
     else if (this.striking && at) { this.press.act = "tachar"; this.struck = []; }
     else if (this.planting) this.press.act = "hilera";
     else if (this.tip && at) { this.press.act = "frotar"; this.hover = null; this.draft = [this.figure ? this.snap(at) : at]; }
@@ -716,7 +765,7 @@ export class Editor {
     if (p.act === "tachar") { this.strike(at); return; }
     if (p.act === "hilera") { this.cursor = at; this.draft = [p.at]; this.placing(); return; }
     if (!p.from) return;
-    if (p.act === "asa") { const g = this.grip!, line = g.k === "punto" || g.k === "medio" || g.k === "esquina" || g.k === "pared"; this.preview(this.pull(p.from, g, line ? this.snap(at, "ring" in g ? undefined : neighbour(p.from, g)) : at)); if (g.k === "eje" || g.k === "punta" || g.k === "timon" || g.k === "cumbre" || g.k === "ancho" || g.k === "largo") this.panel.draw(); return; }
+    if (p.act === "asa") { const g = this.grip!, line = g.k === "punto" || g.k === "medio" || g.k === "esquina" || g.k === "pared"; this.preview(this.pull(p.from, g, line ? this.snap(at, "ring" in g ? undefined : neighbour(p.from, g)) : at)); if (g.k === "eje" || g.k === "punta" || g.k === "timon" || g.k === "cumbre" || g.k === "rumbo" || g.k === "nivel" || g.k === "ancho" || g.k === "largo") this.panel.draw(); return; }
     if (p.act === "mover") {
       const f = p.from, dx = at[0] - p.at[0], dz = at[1] - p.at[1];
       if (f.t === "edificio") this.preview({ ...f, move: this.along(f, dx, dz) });
@@ -730,7 +779,7 @@ export class Editor {
   /** Sitio de un edificio que se arrastra. Con Mayús va en la dirección de sus muros. */
   private along(f: Facade, dx: number, dz: number): Pt {
     if (this.mouse.shift) {
-      const long = wallsOf(this.plan(f)).map(({ a, b }): Pt => [b[0] - a[0], b[1] - a[1]]).sort((a, b) => Math.hypot(...b) - Math.hypot(...a))[0], l = Math.hypot(...long) || 1, u = [long[0] / l, long[1] / l], s = dx * u[0] + dz * u[1], t = dz * u[0] - dx * u[1];
+      const long = wallsOf(ringsOf(this.world.building(f.key)!)).map(({ a, b }): Pt => [b[0] - a[0], b[1] - a[1]]).sort((a, b) => Math.hypot(...b) - Math.hypot(...a))[0], l = Math.hypot(...long) || 1, u = [long[0] / l, long[1] / l], s = dx * u[0] + dz * u[1], t = dz * u[0] - dx * u[1];
       [dx, dz] = Math.abs(s) > Math.abs(t) ? [u[0] * s, u[1] * s] : [-u[1] * t, u[0] * t];
     }
     return [(f.move?.[0] ?? 0) + dx, (f.move?.[1] ?? 0) + dz];
@@ -742,7 +791,7 @@ export class Editor {
     if (p.moved) {
       const f = this.temp, { reach } = this;
       this.reach = null;
-      if (f?.t === "edificio" && p.from?.t === "edificio") { if (this.grip?.k === "cumbre") this.roof(p.from, f.cap, true); else if (p.act === "mover") this.settle(p.from, { move: f.move }); else this.settle(p.from, { plan: f.plan }); }
+      if (f?.t === "edificio" && p.from?.t === "edificio") { if (this.grip?.k === "cumbre") this.roof(p.from, f.cap, true); else if (this.grip?.k === "nivel") this.raise(p.from, f.lift ?? 0, true); else if (this.grip?.k === "rumbo") this.settle(p.from, { move: f.move, turn: f.turn }); else if (p.act === "mover") this.settle(p.from, { move: f.move }); else this.settle(p.from, { plan: f.plan }); }
       else if (reach && f?.t === "calle") { const via = this.extend(f, reach); this.temp = null; this.sel = { t: "via", id: via.id, at: [(via.p[0][0] + via.p[1][0]) / 2, (via.p[0][1] + via.p[1][1]) / 2] }; const { now } = this.doc; this.doc.set({ ...now, add: [...now.add.map((o) => (o.id === f.id ? f : o)), via] }); }
       else if (p.act === "tachar") { const { struck } = this; this.struck = []; this.doc.add(struck); }
       else if ((p.act === "asa" || p.act === "mover") && f) { if (this.grip?.k === "medio") this.vertex = this.grip.i; this.commit("p" in f ? ({ ...f, p: tidy(f.p) } as Feature) : still(f) ? f : ({ ...f, x: cm((f as Tree).x), z: cm((f as Tree).z) } as Feature)); }
@@ -860,7 +909,7 @@ export class Editor {
   }
   spin(steps: number) {
     const f = this.view(), a = (steps * Math.PI) / 12;
-    if (f?.t === "objeto" || f?.t === "pegatina") this.commit({ ...f, a: Math.atan2(Math.sin(f.a + a), Math.cos(f.a + a)) }); else if (this.tool === "pegatina") { stamps.giro += a; this.point(); } else if (this.planting) { this.opt.giro += a; this.point(); }
+    if (f?.t === "objeto" || f?.t === "pegatina") this.commit({ ...f, a: Math.atan2(Math.sin(f.a + a), Math.cos(f.a + a)) }); else if (f?.t === "edificio" && !f.gone && !this.cutting && !this.planting) this.swing(f, (f.turn ?? 0) + steps * 15, true); else if (this.tool === "pegatina") { stamps.giro += a; this.point(); } else if (this.planting) { this.opt.giro += a; this.point(); }
   }
 
   /** El cursor se ha movido sin nada pulsado. */

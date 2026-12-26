@@ -1,5 +1,5 @@
 import type { Cap, Shape } from "../map/edits";
-import { areaOf, crossing, simple, within, type Pt } from "../map/shapes";
+import { areaOf, boxOf, crossing, grown, simple, within, type Pt } from "../map/shapes";
 import type { Building } from "./data";
 import { capped, reroof } from "./roofs";
 
@@ -39,7 +39,7 @@ export const LOWEST = 2.2;
 /** Un edificio con más o menos alto. Gana o pierde plantas de tres metros; lo que no llega a una se lo queda el bajo. */
 function resize(b: Building, { high = 0, lift = 0 }: Shape): Partial<Building> {
   const base = b.b ?? b.g, by = Math.max(high, (b.b === undefined ? LOWEST : 0.3) - (b.t - base));
-  return { t: b.t + by + lift, f: Math.max(1, b.f + Math.round(by / STOREY)), ...(b.b === undefined ? {} : { b: b.b + lift }) };
+  return { t: b.t + by + lift, f: Math.max(1, b.f + Math.round(by / STOREY)), ...(b.b !== undefined ? { b: b.b + lift } : lift ? { sill: b.g + lift } : {}) };
 }
 /** Naves: sus tejados son de chapa. */
 const HALL = 4;
@@ -51,9 +51,23 @@ function recap(b: Building, rings: Pt[][], c: Cap) {
   delete b.x;
   if (c.k === "boveda" || c.k === "sierra" || b.k === HALL) b.m ??= "metal"; else if (b.c[0] <= b.c[2] * 1.22) b.c = [178, 108, 80];
 }
+/** Lleva puntos de la planta original de un edificio a donde está ahora, y al revés. `mid` es el centro sobre el que gira. */
+export function pose(b: Building, { move: [dx, dz] = [0, 0], turn = 0 }: Shape) {
+  const q = boxOf(ringsOf(b.from ?? b)[0]), mid: Pt = [(q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2], a = (turn * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const about = ([x, z]: Pt, k: number): Pt => { const u = x - mid[0], v = z - mid[1]; return [mid[0] + u * c - v * s * k, mid[1] + u * s * k + v * c]; };
+  return { mid, a, to: ([x, z]: Pt): Pt => { const p = turn ? about([x, z], 1) : [x, z]; return [p[0] + dx, p[1] + dz]; }, back: ([x, z]: Pt): Pt => { const p: Pt = [x - dx, z - dz]; return turn ? about(p, -1) : p; } };
+}
+/** Lo más separados que van los pilares. */
+const SPAN = 5;
+/** Pilares bajo el borde de un edificio elevado: en las esquinas y a lo largo de las paredes. */
+function stilts(ring: Pt[], bare: (x: number, z: number) => number): number[] {
+  const line = grown(ring, -0.4), out: Pt[] = [];
+  wallsOf([line]).forEach(({ a, b }) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / SPAN)); for (let i = 0; i < n; i++) { const p: Pt = [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]; if (within(ring, ...p) && !out.some((o) => Math.hypot(o[0] - p[0], o[1] - p[1]) < 1.2)) out.push(p); } });
+  return out.flatMap(([x, z]) => [x, z, bare(x, z) - 0.3]);
+}
 /** Un edificio del mapa con otra planta, otro alto o en otro sitio. Conserva su clave, y con ella su aspecto. */
 export function reshape(b: Building, key: string, s: Shape, bare: (x: number, z: number) => number): Building {
-  const [dx, dz] = s.move ?? [0, 0], from = ringsOf(b), out: Building = { ...b, ...(s.high || s.lift ? resize(b, s) : {}), key, from: b }, plan = planOf(b, s);
+  const at = pose(b, s), from = ringsOf(b), out: Building = { ...b, ...(s.high || s.lift ? resize(b, s) : {}), key, from: b }, plan = planOf(b, s);
   // el giro de los contornos dice qué cara de la pared da a la calle
   const rings = plan.map((r, i) => (areaOf(r) > 0 === areaOf(from[Math.min(i, from.length - 1)]) > 0 ? r : [...r].reverse()));
   if (s.plan) {
@@ -62,15 +76,19 @@ export function reshape(b: Building, key: string, s: Shape, bare: (x: number, z:
     if (b.x && !Array.from({ length: b.x.length / 2 }, (_, i) => within(rings[0], b.x![2 * i], b.x![2 * i + 1])).every(Boolean)) delete out.x;
   }
   if (s.cap) recap(out, rings, s.cap);
-  const shift = (list: number[], size: number, k = 1, at = [0, 1]) => list.map((v, i) => (at.includes(i % size) ? v + (at.indexOf(i % size) % 2 ? dz : dx) * k : v));
-  if (dx || dz) {
+  /** Cambia de sitio una lista en la que cada `size` números empiezan por x y z, en unidades de 1/`k` metros. */
+  const shift = (list: number[], size: number, k = 1) => { const all = [...list]; for (let i = 0; i < all.length; i += size) { const p = at.to([all[i] / k, all[i + 1] / k]); all[i] = p[0] * k; all[i + 1] = p[1] * k; } return all; };
+  if (s.move || s.turn) {
     if (out.q) out.q = [shift(out.q[0], 3, 10), out.q[1]];
-    if (out.u) out.u = shift(out.u, 6, 1, [0, 1, 3, 4]);
+    if (out.u) out.u = shift(out.u, 3);
     if (out.x) out.x = shift(out.x, 2);
     if (out.o) out.o = shift(out.o, 3);
   }
-  out.r = rings.map((r) => r.flatMap(([x, z]) => [(x + dx) * 10, (z + dz) * 10]));
+  if (s.turn) out.spin = at.a;
+  const here = rings.map((r) => r.map(at.to));
+  out.r = here.map((r) => r.flatMap(([x, z]) => [x * 10, z * 10]));
   // el muro baja lo que haga falta para llegar al terreno en su sitio nuevo
-  if (b.b === undefined) out.g = Math.min(b.g, ...rings[0].map(([x, z]) => bare(x + dx, z + dz) - 0.6));
+  if (b.b === undefined) out.g = Math.min(b.g, ...here[0].map(([x, z]) => bare(x, z) - 0.6));
+  if (s.foot && s.lift && s.lift > 0 && b.b === undefined) { out.air = 1; if (s.foot === "pilares") out.o = stilts(here[0], bare); }
   return out;
 }

@@ -3,7 +3,7 @@ import { SHORTEST } from "../map/graph";
 import { KINDS } from "../world/fences";
 import { foot, trimmed, twirl } from "./roads";
 import { formOf, GROUNDS, HIGHEST, newId, type Bay, type Cap, type Slopes, type Facade, type Feature, type Ground, type Road, type Side, type Street } from "../map/edits";
-import { LOWEST, ringsOf } from "../world/reshape";
+import { ringsOf } from "../world/reshape";
 import { adrift, FARTHEST, steepest } from "../map/shift";
 import { lengthOf } from "../map/shapes";
 import { figureKind, pack, SHELVES, unpack, type Figure } from "../map/figures";
@@ -265,7 +265,7 @@ export class Panel {
 
   /** Forma del tejado de un edificio. */
   private roof(f: Facade): Child[] {
-    const { ed } = this, b = ed.world.building(f.key)!, plan = ringsOf(ed.world.mould(b, { ...f, cap: undefined })), c = ed.capOf(f), base = across(plan), ring = plan[0], set = (n: Partial<Cap>, done = true) => ed.roof(f, { ...c, ...n }, done);
+    const { ed } = this, b = ed.world.building(f.key)!, plan = ringsOf(ed.world.mould(b, { ...f, cap: undefined, turn: undefined })), c = ed.capOf(f), base = across(plan), ring = plan[0], set = (n: Partial<Cap>, done = true) => ed.roof(f, { ...c, ...n }, done);
     /** Lo que mide la planta de lado a lado, para dar un alto que le vaya. */
     const wide = () => { const t = (base * Math.PI) / 180, d = ring.map(([x, z]) => x * Math.cos(t) + z * Math.sin(t)); return Math.max(...d) - Math.min(...d); }, high = (k: Slopes) => cm(clamp(wide() * { plano: 0, una: 0.18, dos: 0.22, cuatro: 0.22, mansarda: 0.4, boveda: 0.3, sierra: 0.12 }[k], 0.8, 6));
     const swap = (k: Slopes) => { if (k !== c.k) ed.roof(f, k === "plano" ? { k, h: 0.8 } : { k, h: c.k === "plano" || k === "sierra" || c.k === "sierra" ? high(k) : c.h, ...(c.a !== undefined ? { a: c.a } : {}), ...(c.v !== undefined ? { v: c.v } : {}) }, true); };
@@ -310,16 +310,21 @@ export class Panel {
   private form(f: Facade): Child[] {
     const { ed } = this, o = ed.opt.edificio, { other } = ed;
     if (ed.cutting) return [h("p", {}, "Marca la línea de corte punto a punto sobre la cubierta: entra por una pared y sale por otra. Doble clic o Intro para cortar. Lo rojo es lo que se quita."), this.button("salir", "Dejar de recortar", () => { ed.use(ed.tool); })];
-    const b = ed.world.building(f.key)!, tall = ed.tallness(b), step = (by: number) => ed.grow(f, tall + by, true);
+    const b = ed.world.building(f.key)!, tall = ed.tallness(b), step = (by: number) => ed.grow(f, tall + by, true), low = ed.lowest(f), { lift = 0, turn = 0 } = f, [down, up] = ed.reachOf(f);
     return [
-      this.slider("Alto", tall, b.b === undefined ? LOWEST : 0.3, Math.max(40, Math.ceil(tall + 12)), 0.1, "m", (v, d) => ed.grow(f, v, d)), h("p", {}, `${b.f === 1 ? "Una planta" : `${num(b.f)} plantas`}. Gana o pierde una cada tres metros.`),
-      h("div", { className: "acts" }, this.button("subir", "Una planta más", () => step(3)), this.button("bajar", "Una planta menos", () => step(-3), { off: tall < LOWEST + 3 }), !!f.high && this.button("undo", "Alto original", () => ed.grow(f, tall - f.high!, true))),
+      this.slider("Alto", tall, low, Math.max(40, Math.ceil(tall + 12)), 0.1, "m", (v, d) => ed.grow(f, v, d)), h("p", {}, `${b.f === 1 ? "Una planta" : `${num(b.f)} plantas`}. Gana o pierde una cada tres metros.`),
+      h("div", { className: "acts" }, this.button("subir", "Una planta más", () => step(3)), this.button("bajar", "Una planta menos", () => step(-3), { off: tall < low + 3 }), !!f.high && this.button("undo", "Alto original", () => ed.grow(f, tall - f.high!, true))),
+      this.slider("Elevar o bajar", lift, Math.max(down, Math.min(-5, Math.floor(lift - 5))), Math.min(up, Math.max(10, Math.ceil(lift + 5))), 0.05, "m", (v, d) => ed.raise(f, v, d)),
+      lift > 0 && b.b === undefined && this.choice<string>("Debajo", [["", "Muro hasta el suelo"], ["pilares", "Pilares"], ["aire", "Nada"]], f.foot ?? "", (v) => ed.commit({ ...f, foot: (v || undefined) as Facade["foot"] })),
+      this.slider("Girar", turn, -180, 180, 1, "°", (v, d) => ed.swing(f, v, d)),
+      h("div", { className: "acts" }, this.button("girar", "Girar 90°", () => ed.swing(f, turn + 90, true)), !!turn && this.button("undo", "Quitar el giro", () => ed.swing(f, 0, true)), lift !== 0 && this.button("undo", "A su altura original", () => ed.raise(f, 0, true))),
+      h("p", {}, "Los dos círculos amarillos lo giran y lo suben o bajan. R lo gira 15°."),
       h("p", {}, "Arrastra el edificio para moverlo, un cuadrado para llevar esa esquina o un círculo para esa pared. Con Mayús se mueve en la dirección de sus muros."),
       this.choice("Los círculos", [["pared", "Mueven la pared"], ["esquina", "Crean una esquina"]], o.punto, (v) => { o.punto = v; this.draw(); }),
       h("div", { className: "acts" }, this.button("recortar", "Recortar con una línea", () => { ed.cutting = true; ed.vertex = -1; this.draw(); ed.point(); }),
         other?.key === f.key && this.button("voltear", "Quedarse con el otro trozo", () => ed.settle(f, { plan: other.plan })),
         ed.vertex >= 0 && this.button("borrar", "Borrar esquina", () => ed.erase(), { key: "Supr" }),
-        (f.plan || f.move) && this.button("undo", "Devolver a su sitio y forma", () => ed.unsettle(f))),
+        (f.plan || f.move || turn !== 0) && this.button("undo", "Devolver a su sitio y forma", () => ed.unsettle(f))),
       f.move && h("p", {}, `Está a ${num(Math.hypot(...f.move), 2)} m de su sitio.`),
     ];
   }

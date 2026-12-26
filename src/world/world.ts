@@ -15,7 +15,7 @@ import { furnish, thingLayer } from "./furniture";
 import { groundMesh } from "./ground";
 import { lettering } from "./lettering";
 import { Lamps, pylons, signs, treeLayer } from "./props";
-import { heirs, reshape, wallsOf, ringsOf } from "./reshape";
+import { heirs, reshape, wallsOf, ringsOf, pose } from "./reshape";
 import { Scrub } from "./scrub";
 import { buildingSite } from "./site";
 import { stickerLayer } from "./stickers";
@@ -269,15 +269,15 @@ export class World {
     const nx = Math.sin(s.a), nz = Math.cos(s.a), x = s.x / 10, z = s.z / 10, o = this.plots.at(x - nx * 0.6, z - nz * 0.6)[0], now = o && this.current(o);
     if (o && this.razed(o)) return null;
     if (!o || o === now || o.r === now.r) return s;
-    const [dx, dz] = this.scene.dresses.get(buildingKey(o))?.move ?? [0, 0];
-    /** Lo que hay desde un punto, siguiendo la normal del rótulo, hasta la pared más cercana que mira igual. */
-    const reach = (b: Building, px: number, pz: number) => {
+    const f = this.scene.dresses.get(buildingKey(o)), at = pose(o, f ?? {}), [mx, mz] = at.to([x, z]), a = s.a - at.a, wx = Math.sin(a), wz = Math.cos(a);
+    /** Lo que hay desde un punto, siguiendo la dirección en la que mira el rótulo, hasta la pared más cercana que mira igual. */
+    const reach = (b: Building, px: number, pz: number, nx: number, nz: number) => {
       let best = Infinity;
       for (const { a, b: e } of wallsOf(ringsOf(b))) { const l = Math.hypot(e[0] - a[0], e[1] - a[1]) || 1; if ((-(e[1] - a[1]) / l) * nx + ((e[0] - a[0]) / l) * nz < 0.9) continue; const c = crossing([px - nx * 15, pz - nz * 15], [px + nx * 15, pz + nz * 15], a, e); if (c && Math.abs(c[0] * 30 - 15) < Math.abs(best)) best = c[0] * 30 - 15; }
       return best;
     };
-    const by = reach(now, x + dx, z + dz) - reach(o, x, z);
-    return Number.isFinite(by) ? { ...s, x: (x + dx + nx * by) * 10, z: (z + dz + nz * by) * 10 } : null;
+    const by = reach(now, mx, mz, wx, wz) - reach(o, x, z, nx, nz);
+    return Number.isFinite(by) ? { ...s, x: (mx + wx * by) * 10, z: (mz + wz * by) * 10, a, y: f?.lift } : null;
   }
   /** ¿Hay alguna marca vial pintada dentro de un recuadro, en un punto que cumpla `test`? */
   painted(b: Box, test: (x: number, z: number) => boolean) {

@@ -192,3 +192,4 @@
 | D-188 | Los vados y pasos elevados cambian la altura del suelo; las pegatinas solo se dibujan encima | Un vado se nota al andar y conducir; una alcantarilla no | Tomada |
 | D-189 | Las figuras son listas de piezas simples en JSON, no modelos 3D importados | Se crean en el navegador, pesan poco y no traen problemas de licencia | Tomada |
 | D-190 | Las figuras de serie están en `public/figuras.json`, con el formato que exporta el editor | Una figura del usuario pasa a ser del juego copiando un fichero | Tomada, a petición del usuario |
+| D-191 | El giro de un edificio se guarda en grados alrededor del centro de su planta original, y la elevación, en metros | La planta sigue guardada donde la pone el mapa, así que deformar, recortar y cambiar el tejado funcionan igual con el edificio girado | Tomada, a petición del usuario |

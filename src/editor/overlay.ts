@@ -1,9 +1,9 @@
 import { BAYS, lotPlan, spotIn, type Space } from "../map/bays";
-import { GROUNDS, isClosed, type Facade, type Feature, type Item, type Road, type Street, type Zone } from "../map/edits";
+import { GROUNDS, isClosed, type Feature, type Item, type Road, type Street, type Zone } from "../map/edits";
 import { along, areaOf, mitres, square, sweptBy, triangles, type Pt } from "../map/shapes";
 import type { Building } from "../world/data";
 import type { Editor, Section } from "./editor";
-import { ringsOf } from "../world/reshape";
+import { pose, ringsOf } from "../world/reshape";
 import { outlineOf, spotOf } from "../map/ramps";
 import { adrift } from "../map/shift";
 import { figureOf } from "../world/figures";
@@ -105,10 +105,12 @@ export class Overlay {
   }
   /** Piezas de suelo que ocupa una zona o una pincelada. */
   private pieces(f: Zone) { return f.r ? sweptBy(f.p, f.r, f.a) : triangles(f.p); }
-  /** Lo que se ha movido un edificio mientras se arrastra. */
+  /** Lo que se ha movido, girado o elevado un edificio mientras se arrastra. */
   private moved(b: Building) {
     const { ed } = this, f = ed.temp, m = f?.t === "edificio" ? f.move : undefined, q = b.r[0], at = ed.screen(q[0] / 10, q[1] / 10, b.t - ed.world.terrain.bare(q[0] / 10, q[1] / 10));
-    if (at && ed.press?.act === "mover" && m) this.tag(`${num(Math.hypot(...m))} m desde su sitio`, at[0], at[1] - 22);
+    if (!at || f?.t !== "edificio") return;
+    const text = ed.press?.act === "mover" && m ? `${num(Math.hypot(...m))} m desde su sitio` : ed.grip?.k === "rumbo" ? `${num(f.turn ?? 0)}°` : ed.grip?.k === "nivel" ? `${(f.lift ?? 0) > 0 ? "+" : ""}${num(f.lift ?? 0)} m` : "";
+    if (text) this.tag(text, at[0], at[1] - 22);
   }
   /** Alto que va a tener un edificio mientras se cambia. */
   private raised(b: Building) {
@@ -128,7 +130,7 @@ export class Overlay {
   private house(b: Building, color: string, width: number, only: number[] | null = null) {
     const { g, ed } = this, { terrain } = ed.world, all = edges(b), bold = width;
     if (only) width = 1;
-    const at = ([x, z]: Pt, y: number) => ed.screen(x, z, y - terrain.bare(x, z)), low = b.b ?? b.g, wall = (e: { a: Pt; b: Pt }) => [at(e.a, low), at(e.b, low), at(e.b, b.t), at(e.a, b.t)];
+    const at = ([x, z]: Pt, y: number) => ed.screen(x, z, y - terrain.bare(x, z)), low = b.b ?? (b.air ? b.sill! : b.g), wall = (e: { a: Pt; b: Pt }) => [at(e.a, low), at(e.b, low), at(e.b, b.t), at(e.a, b.t)];
     const draw = (pts: (Pt | null)[], close: boolean) => { if (pts.some((q) => !q)) return; g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(...q!) : g.moveTo(...q!))); if (close) g.closePath(); g.strokeStyle = "rgba(0,0,0,.5)"; g.lineWidth = width + 2; g.stroke(); g.strokeStyle = color; g.lineWidth = width; g.stroke(); };
     for (const e of all) { draw([at(e.a, b.t), at(e.b, b.t)], false); draw([at(e.a, low), at(e.b, low)], false); if (Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]) > 1.5) draw([at(e.a, low), at(e.a, b.t)], false); }
     width = bold + 1;
@@ -143,8 +145,8 @@ export class Overlay {
     const p = [...draft, cursor], { closed } = ed, f = ed.cutting || tool === "zona" || (closed && p.length < 3) ? null : ed.shape(p);
     if (f && f.t !== "muro") this.shape(f, WHITE, 2, true);
     if (tool === "zona" && p.length > 2) this.fill(p, ed.opt.accion === "vaciar" ? "rgba(239,90,60,.25)" : "rgba(120,200,255,.25)");
-    const two = ed.cutting ? ed.pieces(p) : null, [dx, dz] = two ? (ed.view() as Facade).move ?? [0, 0] : [0, 0];
-    if (two) this.fill(two[1][0].map(([x, z]): Pt => [x + dx, z + dz]), "rgba(239,90,60,.45)");
+    const two = ed.cutting ? ed.pieces(p) : null, whole = ed.view();
+    if (two && whole?.t === "edificio") this.fill(two[1][0].map(pose(ed.world.building(whole.key)!, whole).to), "rgba(239,90,60,.45)");
     this.path(p, closed && p.length > 2, tool === "zona" ? RED : SUN, 2);
     for (const q of draft) this.dot(q, SUN);
     this.sizes(p, closed);
@@ -181,7 +183,7 @@ export class Overlay {
     // las dos puntas de una calle, con su nombre
     if (kind === "punta") { g.beginPath(); g.arc(...q, 9, 0, 7); g.fillStyle = SUN; g.strokeStyle = "#000"; g.lineWidth = 2; g.fill(); g.stroke(); this.tag(end ? "Final" : "Principio", q[0], q[1] - 22); return; }
     g.beginPath(); g.fillStyle = on ? SUN : WHITE; g.strokeStyle = "#000"; g.lineWidth = 2;
-    if (kind === "timon" || kind === "cumbre") { const q0 = q; g.arc(...q0, 11, 0, 7); g.fillStyle = SUN; g.fill(); g.stroke(); g.beginPath(); g.lineWidth = 2; if (kind === "cumbre") { g.moveTo(q0[0] - 4, q0[1] - 3); g.lineTo(q0[0], q0[1] - 7); g.lineTo(q0[0] + 4, q0[1] - 3); g.moveTo(q0[0] - 4, q0[1] + 3); g.lineTo(q0[0], q0[1] + 7); g.lineTo(q0[0] + 4, q0[1] + 3); } else { g.arc(...q0, 5.5, -2.6, 1.6); g.lineTo(q0[0] + 3.5, q0[1] + 7.5); } g.stroke(); return; }
+    if (kind === "timon" || kind === "cumbre" || kind === "rumbo" || kind === "nivel") { const q0 = q; g.arc(...q0, 11, 0, 7); g.fillStyle = SUN; g.fill(); g.stroke(); g.beginPath(); g.lineWidth = 2; if (kind === "cumbre" || kind === "nivel") { g.moveTo(q0[0] - 4, q0[1] - 3); g.lineTo(q0[0], q0[1] - 7); g.lineTo(q0[0] + 4, q0[1] - 3); g.moveTo(q0[0] - 4, q0[1] + 3); g.lineTo(q0[0], q0[1] + 7); g.lineTo(q0[0] + 4, q0[1] + 3); } else { g.arc(...q0, 5.5, -2.6, 1.6); g.lineTo(q0[0] + 3.5, q0[1] + 7.5); } g.stroke(); return; }
     if (kind === "punto" || kind === "esquina" || kind === "ancho" || kind === "largo") g.rect(q[0] - 5, q[1] - 5, 10, 10); else if (kind === "eje") { g.moveTo(q[0], q[1] - 10); g.lineTo(q[0] + 10, q[1]); g.lineTo(q[0], q[1] + 10); g.lineTo(q[0] - 10, q[1]); g.closePath(); } else g.arc(...q, kind === "medio" ? 3.5 : kind === "pared" ? 5 : 7, 0, 7);
     if (kind === "medio") g.globalAlpha = 0.8;
     g.fill(); g.stroke(); g.globalAlpha = 1;

@@ -19,10 +19,14 @@ export interface Building {
   q?: [number[], number[]];
   /** De un tejado puesto a mano: es una azotea aunque el mapa le diera otra cosa; o vuela, y se le ve la cara de abajo. */
   flat?: 1; open?: 1;
+  /** De uno elevado o bajado a mano: altura en la que empieza su fachada, y si debajo queda hueco. */
+  sill?: number; air?: 1;
+  /** Lo que ha girado, en radianes. */
+  spin?: number;
   /** Piezas de edificios singulares (tools/sites.json): remates de muro bajo la cubierta [x, z, alto]·2, material de cubierta, color de muro, pretil y pilares [x, z, suelo]. */
   u?: number[]; m?: string; w?: string; a?: number; o?: number[]; /** Color de los pilares, que entonces son de acero y más finos. */ oc?: string;
 }
-export interface Sign { /** Fila, para no pisar a otro rótulo. */ u: number; n: string; x: number; z: number; a: number; w: number; c: string; r: number }
+export interface Sign { /** Metros que ha subido con su edificio. */ y?: number; /** Fila, para no pisar a otro rótulo. */ u: number; n: string; x: number; z: number; a: number; w: number; c: string; r: number }
 /** Tablero elevado: eje, altura por punto, ancho y tramo de vano abierto (índices). */
 export interface Deck { p: number[]; y: number[]; w: number; o: [number, number]; /** Pasarela peatonal: 1 tablero cubierto, 2 rampa o escalera. */ foot?: number }
 /** Volumen de cubierta de un edificio emblemático: planta en metros, base y alto (0 = solo color). */
