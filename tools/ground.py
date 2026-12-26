@@ -126,7 +126,7 @@ def surfaces(osm, roads, paths, rails, items, bands):
     garden = street.pool_gardens(osm, items).difference(shapely.union_all([out[c] for c in (ASPHALT, RAIL, CYCLE, SIDEWALK, PITCH, PLAZA, TRACK)] + [solid]))
     lawn = garden.difference(used)
     out[GRASS] = u([out[GRASS], lawn])
-    out[SIDEWALK] = u([out[SIDEWALK], street.frontage(u([out[ASPHALT], out[SIDEWALK]]), items).simplify(0.2).difference(u([used, lawn]))])
+    out[SIDEWALK] = u([out[SIDEWALK], street.frontage(u([out[ASPHALT], out[SIDEWALK]]), items).simplify(0.2).difference(u([used, lawn, street.communes(osm, out[ASPHALT], items)]))])
     # patio delantero de las hileras: la acera no llega hasta su puerta
     rows = [b["geom"] for b in items if b["kind"] == HOUSE and not b.get("lone") and "site" not in b]
     shops = u([shapely.Point(osm.nodes[r]).buffer(9) for r, t in osm.node_tags.items() if "shop" in t or t.get("amenity") in ("bar", "cafe", "restaurant", "pub", "fast_food", "pharmacy", "bank")])

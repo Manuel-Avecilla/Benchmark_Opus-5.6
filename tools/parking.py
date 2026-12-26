@@ -67,12 +67,12 @@ def bridge():
     return shapely.unary_union([shapely.LineString(sites.utm(w)).buffer(3.5) for w in decks.FOOTBRIDGE["ways"] + [decks.FOOTBRIDGE["deck"]]])
 
 
-def unbuilt(r, tree):
+def unbuilt(r, tree, share=0.15):
     """¿Calle de un sector urbanizado pero sin edificar? Sus alcorques en fila se confunden con coches aparcados."""
     if r["cls"] not in ("residential", "tertiary", "secondary", "unclassified") or r["line"].length < 40:
         return False
     pts = shapely.line_interpolate_point(r["line"], np.arange(5, r["line"].length, 10))
-    return len(np.unique(tree.query(pts, predicate="dwithin", distance=17)[0])) < 0.15 * len(pts)
+    return len(np.unique(tree.query(pts, predicate="dwithin", distance=17)[0])) < share * len(pts)
 
 
 def bays(osm, roads, items, image):
@@ -92,33 +92,87 @@ def bays(osm, roads, items, image):
     lane_tree, taken = shapely.STRtree(lanes), shapely.STRtree(taken)
     shapely.prepare(seen)
     out, marked = read, {b[:2] for b in read}  # lo anotado de una acera manda sobre lo detectado en ella
+    room = {}  # por acera, dónde cabría una fila
     for i, r in enumerate(roads):
         if r["cls"] in SKIP or r["ring"] or r["under"] or r["line"].length < 14 or r["aisle"] or unbuilt(r, tree):
             continue
         gaps = facades(r["line"], tree, geoms)
         s, mid, _, _ = rail(r["line"], [-(r["w"] / 2 + DEPTH / 2), r["w"] / 2 + DEPTH / 2])
         for k, side in enumerate((1, -1)):
-            if (i, side) in marked:
-                continue
             start = r["w"] / 2
-            force, leaf = rhythm(grey, green, r["line"], side, start)
-            ok = (force > 13) & (leaf < 0.3)
             spots = shapely.points(mid[:, 1 if side > 0 else 0])
             hit, other = lane_tree.query(spots, predicate="dwithin", distance=DEPTH / 2)
             free = gaps[k] > start + DEPTH + 1.2
             free[hit[other != i]] = False
-            free[shapely.contains(seen, spots)] = False
             free[taken.query(spots, predicate="dwithin", distance=1.5)[0]] = False
+            room[i, side] = free.copy()
+            if (i, side) in marked:
+                continue
+            force, leaf = rhythm(grey, green, r["line"], side, start)
+            ok = (force > 13) & (leaf < 0.3)
+            free[shapely.contains(seen, spots)] = False
             # la fila sigue aunque falten coches o los tape un árbol, hasta 9 m
             ok = binary_opening(binary_closing(np.pad(ok & free, 20), iterations=9)[20:-20] & free, iterations=8)
             out += [(i, side, float(s[a]), float(s[b]), 0) for a, b in whole(ok, free)]
+    return out + complete(roads, out, {k: v for k, v in room.items() if not unbuilt(roads[k[0]], tree, 0.4)})
+
+
+def spans(m):
+    c = np.flatnonzero(np.diff(np.r_[0, np.asarray(m).astype(int), 0]))
+    return list(zip(c[::2], c[1::2] - 1))
+
+
+def complete(roads, bands, room, share=0.2, corner=4):
+    """Una fila de aparcamiento recorre su acera entera: si se ve en un trozo de la calle, sigue por los demás donde quepa.
+    Los tramos de OSM con el mismo nombre que se continúan son una sola calle. Devuelve lo que falta."""
+    group = {k: k for k in room}
+
+    def head(k):
+        while group[k] != k:
+            k = group[k]
+        return k
+
+    ends = {}
+    for i in {i for i, _ in room}:
+        if roads[i]["name"]:
+            for last, ref in enumerate((roads[i]["refs"][0], roads[i]["refs"][-1])):
+                ends.setdefault((roads[i]["name"], roads[i]["oneway"], ref), []).append((i, last))
+    for tips in ends.values():
+        if len(tips) == 2 and tips[0][0] != tips[1][0]:
+            (i, a), (j, b) = tips
+            for side in (1, -1):  # dos tramos dibujados en sentidos opuestos cambian de mano
+                group[head((i, side))] = head((j, side if a != b else -side))
+    streets, known = {}, {}
+    for k in room:
+        streets.setdefault(head(k), []).append(k)
+    for b in bands:
+        known.setdefault(b[:2], []).append(b[2:])
+    out = []
+    for members in streets.values():
+        seen = [b for k in members for b in known.get(k, ())]
+        long = sum(b - a for a, b, _ in seen)
+        if long < 14 or long < share * STEP * sum(room[k].sum() for k in members):
+            continue
+        skew = max(seen, key=lambda b: b[1] - b[0])[2]
+        for k in members:
+            left = room[k].copy()
+            s = np.arange(len(left)) * STEP + STEP / 2
+            for a, b in spans(left):  # las esquinas quedan libres
+                left[a:a + int(corner / STEP)] = left[max(a, b + 1 - int(corner / STEP)):b + 1] = False
+            for a, b, _ in known.get(k, ()):
+                left[(s > a - 0.3) & (s < b + 0.3)] = False
+            for a, b in spans(left):
+                near = min(known.get(k, ()), key=lambda q: max(q[0] - s[b], s[a] - q[1]), default=(-99, -99, skew))
+                # un trozo suelto de menos de tres coches no es una fila
+                if s[b] - s[a] > (PITCH * 1.6 if max(near[0] - s[b], s[a] - near[1]) < 3 else PITCH * 3.2):
+                    out.append((*k, float(s[a]), float(s[b]), near[2]))
+    print("aparcamiento en calle (m):", round(sum(b[3] - b[2] for b in bands)), "leídos o detectados y", round(sum(b[3] - b[2] for b in out)), "por continuidad de la fila")
     return out
 
 
 def whole(ok, free, gap=44, end=30, least=40):
     """Tramos enteros: en la calle la banda va de esquina a esquina, no a trozos. Une lo que dista menos de `gap` celdas dentro del
     mismo frente libre, la lleva hasta el final si le faltan menos de `end` y descarta lo que no llega a ocho coches."""
-    spans = lambda m: (lambda c: list(zip(c[::2], c[1::2] - 1)))(np.flatnonzero(np.diff(np.r_[0, m.astype(int), 0])))
     out = []
     for a, b in spans(free):
         runs = []
@@ -246,6 +300,7 @@ def cars(slots, trees, playable, fences, walls, roads):
     ok[shapely.STRtree(fences).query(centre, predicate="dwithin", distance=1.4)[0]] = False
     ok[shapely.STRtree(walls).query(centre, predicate="dwithin", distance=1.2)[0]] = False
     ok[shapely.STRtree([r["line"] for r in roads if not r["aisle"]]).query(centre, predicate="dwithin", distance=2.2)[0]] = False
+    ok[shapely.STRtree([r["line"] for r in roads]).query(centre, predicate="dwithin", distance=1.8)[0]] = False
     ok &= ~shapely.dwithin(bridge(), centre, 2)
     rnd = np.random.default_rng(11)
     out = []

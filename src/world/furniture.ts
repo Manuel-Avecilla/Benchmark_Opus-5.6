@@ -119,21 +119,31 @@ export function streetFurniture(info: WorldInfo, terrain: Terrain, streets: Stre
   // lo que no se puede atravesar: tramos a lo largo del modelo [desde, hasta]
   const SOLID: Record<string, [number, number][]> = { pilares: [[-8.2, -3.3], [3.3, 7.5]], ropa: [[-0.6, 0.6]], seto: [[-1.9, 1.9]], portada: [[-7.4, -3], [-0.4, 0.4], [3, 7.4]], surtidor: [[-1.8, 1.8]], red: [[-6.3, 6.3]], contenedor: [[-1, 1]], papel: [[-1, 1]], envases: [[-1, 1]] };
   for (const [kind, x, z, a] of info.extras) for (const [s, e] of SOLID[kind] ?? []) walls.add(x / 10 + Math.cos(a) * s, z / 10 - Math.sin(a) * s, x / 10 + Math.cos(a) * e, z / 10 - Math.sin(a) * e);
-  // contenedores inventados, en la banda de aparcamiento de algunas calles
-  const bins: Spot[] = [], paper: Spot[] = [], cans: Spot[] = [], glass: Spot[] = [], clothes: Spot[] = [];
+  // contenedores inventados: ocupan sitio en la fila de aparcamiento o, si no la hay, el borde de la acera; nunca el carril
+  const bins: Spot[] = [], paper: Spot[] = [], cans: Spot[] = [], glass: Spot[] = [], clothes: Spot[] = [], islands: Spot[] = [];
   for (const e of streets.edges) {
     if (!/residential|unclassified/.test(e.c) || e.w < 5.6 || e.len < 70 || e.id % 3) continue;
     // en una de cada dos, isla completa de reciclaje
     const set = e.id % 2 ? [bins, bins] : [bins, paper, cans, glass, clothes];
+    const fits = (from: number, kind: Surface) => set.every((_, n) => [-1.1, 1.1].every((d) => [0.4, 1.7].every((off) => {
+      const p = streets.at(e, from + n * 2.2 + d, e.w / 2 + off);
+      return streets.inside(p.x, p.z) && terrain.surface(p.x, p.z) === kind && streets.nearest(p.x, p.z, 20)?.e === e;
+    })));
+    const starts = [0, 6, -6, 12, -12, 18, -18].map((d) => e.len * 0.35 + d).filter((from) => from > 8 && from + set.length * 2.2 < e.len - 8);
+    const from = starts.find((f) => fits(f, Surface.Asphalt)) ?? starts.find((f) => fits(f, Surface.Sidewalk));
+    if (from === undefined) continue;
     for (const [n, list] of set.entries()) {
-      const o = n * 2.2;
-      const p = streets.at(e, e.len * 0.35 + o, e.w / 2 - 0.75);
-      if (!streets.inside(p.x, p.z)) continue;
-      list.push([p.x, p.z, p.a + Math.PI / 2]);
-      const dx = Math.sin(p.a), dz = Math.cos(p.a);
+      const p = streets.at(e, from + n * 2.2, e.w / 2 + 0.95), dx = Math.sin(p.a), dz = Math.cos(p.a);
+      list.push([p.x, p.z, p.a + Math.PI / 2]); islands.push([p.x, p.z, p.a]);
       walls.add(p.x - dx, p.z - dz, p.x + dx, p.z + dz, -999, 999);
     }
   }
+  // los coches de la fila les dejan el sitio
+  const cars = info.cars, free = (i: number) => islands.every(([x, z, a]) => {
+    const dx = cars[i] / 10 - x, dz = cars[i + 1] / 10 - z, turn = cars[i + 2] / 1000 - a, along = Math.abs(dx * Math.sin(a) + dz * Math.cos(a)), across = Math.abs(dx * Math.cos(a) - dz * Math.sin(a));
+    return across > 3.5 || along > 1.2 + Math.abs(Math.cos(turn)) * 2.3 + Math.abs(Math.sin(turn)) * 0.9;
+  });
+  info.cars = cars.filter((_, i) => free(i - i % 4));
   place("contenedor", bins); place("papel", paper); place("envases", cans); place("vidrio", glass); place("ropa", clothes);
   const clear = (x: number, z: number) => terrain.surface(x, z) === Surface.Sidewalk && streets.inside(x, z) && terrain.deck(x, z) === -Infinity;
   // señal en los pasos de cebra de OSM, con bolardos en la esquina de la acera

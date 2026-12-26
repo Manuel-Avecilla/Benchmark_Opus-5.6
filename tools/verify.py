@@ -5,14 +5,15 @@ import sys
 
 import numpy as np
 import shapely
-from scipy.ndimage import gaussian_filter, sobel
+from scipy.ndimage import binary_erosion, gaussian_filter, sobel
 from shapely.geometry import LineString, Point, Polygon
 
 import ortho
-from config import E0, E1, N0, N1, OUT, OX, OZ, PLAYABLE
+from config import E0, E1, N0, N1, OUT, OX, OZ, PLAYABLE, ROOT
 from sources import Mesh10, Osm, Terrain, overture_buildings
 import looks
 import sites
+import street
 from looks import DATA as LOOKS
 from roads import DRIVE
 from ground import ASPHALT, CYCLE, PLAZA, SIDEWALK
@@ -63,6 +64,25 @@ def kerbside(world, solid, playable):
         found |= new
     gap = shapely.distance(shapely.points(edge[found]), solid)
     return float(np.isin(first[found], (SIDEWALK, PLAZA, CYCLE)).mean()), float((gap < 1).mean())
+
+
+def strays(world, utm, solid, playable):
+    """Metros de cierre sobre la calzada y parte de sus extremos que no llegan a otro cierre ni a un edificio."""
+    skip = (street.GUARD, street.SCREEN, street.CLEAR, street.CONCRETE, street.PLAY, street.HEDGE)
+    every = [(k, utm(p)) for k, p in world["fences"]]
+    # la tapia entre dos aparcamientos está medida y pisa asfalto
+    known = shapely.unary_union([LineString([(x + OX, OZ - z) for x, z in w["points"]]).buffer(1) for w in json.loads((ROOT / "tools" / "walls.json").read_text())["walls"]])
+    grid = np.frombuffer(gzip.decompress((OUT / "classes.bin").read_bytes()), np.uint8).reshape(N1 - N0, E1 - E0)
+    deep = binary_erosion(grid == ASPHALT, np.ones((3, 3)))  # la celda es de un metro: solo cuenta si todo alrededor es calzada
+    lines = [g for k, g in every if k not in skip and playable.intersects(g)]
+    pts = np.concatenate([shapely.get_coordinates(shapely.line_interpolate_point(g, np.arange(0.5, g.length, 1))) for g in lines if g.length > 1])
+    pts = pts[~shapely.contains_xy(known, *pts.T)]
+    on_road = int(deep[(N1 - pts[:, 1]).astype(int), (pts[:, 0] - E0).astype(int)].sum())
+    tree = shapely.STRtree([g for _, g in every])
+    tips = shapely.points([c for g in lines for c in (g.coords[0], g.coords[-1])])
+    touch = np.bincount(tree.query(tips, predicate="dwithin", distance=0.5)[0], minlength=len(tips))
+    ring = np.repeat([g.is_closed for g in lines], 2)
+    return on_road, float(((touch < 2) & ~ring & ~shapely.dwithin(solid, tips, 1)).mean())
 
 
 def main():
@@ -129,13 +149,16 @@ def main():
     utm = lambda p: LineString([(x / 10 + OX, OZ - z / 10) for x, z in zip(p[::2], p[1::2])])
     axes = [utm(e["p"]) for e in world["edges"] if not e["u"]] + [g for refs, t in osm.ways.values() if t.get("highway") in ("footway", "pedestrian", "path", "steps", "cycleway")
                                                     and t.get("tunnel") in (None, "no") and t.get("bridge") in (None, "no") and t.get("area") != "yes" and (g := osm.line(refs)) is not None]
-    walls = [utm(p) for _, p in world["fences"]]
+    # las puertas de parcela, de malla y de reja se abren: esas sí pueden estar en mitad de un camino
+    walls = [utm(p) for k, p in world["fences"] if k not in (street.DOOR, street.WICKET, street.LEAF)]
     crossed = len(np.unique(shapely.STRtree(walls).query(axes, predicate="intersects")[1]))
     cars = np.frombuffer(gzip.decompress((OUT / "cars.bin").read_bytes()), "<i2").reshape(-1, 4)
     spots = shapely.points(cars[:, 0] / 10 + OX, OZ - cars[:, 1] / 10)
     bad = len(np.unique(np.r_[shapely.STRtree(spots).query(solid, predicate="dwithin", distance=0.8), shapely.STRtree(axes[:len(world["edges"])]).query(spots, predicate="dwithin", distance=1.5)[0]]))
+    on_road, loose = strays(world, utm, solid, playable)
+    print(f"cierres sobre la calzada: {on_road:.0f} m; extremos sueltos: {loose:.1%}")
     print(f"muros que cortan un paso: {crossed} de {len(walls)}; coches aparcados mal puestos: {bad} de {len(cars)}")
-    sys.exit(walk < 0.9 or tight > 0.05 or crossed > 0 or bad > 0 or bool(missing) or bool(wrong) or bool(faulty) or len(lost) > 0.002 * len(items))
+    sys.exit(walk < 0.9 or tight > 0.05 or crossed > 0 or on_road > 5 or loose > 0.03 or bad > 0 or bool(missing) or bool(wrong) or bool(faulty) or len(lost) > 0.002 * len(items))
 
 
 if __name__ == "__main__":

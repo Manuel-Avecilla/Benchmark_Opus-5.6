@@ -283,3 +283,17 @@ Mismo método y mismo uso que los paquetes anteriores: las capturas solo se mira
 La ortofoto es posterior a las capturas. Donde no coinciden se deja lo más reciente: la cubierta blanca sobre la pista de Los Pinos, las placas solares y la explanada de la parroquia, sin el jardín de arena.
 
 Queda sin afinar: escalera sur de la pasarela de Condequinto, banda marrón del bloque curvo, líneas amarillas y huerto del Rafael Alberti, invernaderos y lindes de los campos al oeste del metro Olivar de Quinto, y lo que ya quedaba del paquete 2.
+
+### Muros, vallas y filas de aparcamiento sin cortes
+Antes a la izquierda y ahora a la derecha: calle Venecia en los dos sentidos, pista de Condequinto y torre con jardín cerrado.
+
+![Calle Venecia, pista de Condequinto y torre con jardín cerrado, antes y después](img/muros_y_filas.jpg)
+
+| Qué | Certeza |
+|---|---|
+| Colegios, centros deportivos, piscinas, pistas, parques con reja y comunidades con piscina: cierre continuo, con puerta de reja o de malla donde entra un camino | Que están cerrados, bueno; **el sitio de cada puerta sin camino en OSM es inventado** |
+| Comunidades con piscina: su jardín llega hasta la acera, y la reja va por ese borde | Bueno: contrastado con la ortofoto en la calle Venecia y alrededores |
+| Parcelas con la piscina junto a la calle: el muro pasa por fuera de la piscina | Buena |
+| Una fila de coches vista en parte de una acera sigue por toda la calle donde cabe | Regla indicada por el usuario. Contrastada con la ortofoto en Venecia, Siena, Messina, Vía Salaria y San José de Calasanz. No se aplica en calles casi sin edificios: allí los alcorques se confunden con coches |
+| Pantalla acústica de la A-376, retranqueada 2 o 3 m: pisaba la calzada | Buena, sobre la ortofoto |
+| Contenedores repartidos por las calles: en la fila de aparcamiento o en el borde de la acera, ya no en el carril | **Inventado** el sitio de cada uno |

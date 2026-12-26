@@ -20,6 +20,8 @@ const KINDS: { h: number; solid: number; thick: number; span: number; open?: boo
   { h: 2, solid: 2, thick: 0.08, span: 3.2 }, // portón de cochera
   { h: 2, solid: 2, thick: 0.08, span: 1.1, open: true }, // puerta de parcela: cede al empujarla
   { h: 3.6, solid: 1.8, thick: 0.3, span: 3 }, // malla sobre muro de hormigón de la vía
+  { h: 3, solid: 0, thick: 0, span: 1.2, open: true }, // puerta de malla de una pista
+  { h: 2, solid: 0, thick: 0, span: 1.2, open: true }, // puerta de reja de un recinto, de una o más hojas
 ];
 const S = 64, CHUNK = 200;
 
@@ -56,6 +58,12 @@ function texture() {
   const leaf = (row: number, color: string, dark: string, step: number) => { rail(row, 0, S, color); g.fillStyle = dark; for (let x = 0; x < S; x += step) g.fillRect(x, row * S + 6, 1, S - 10); rail(row, 5, 2, dark); rail(row, 34, 2, dark); g.fillStyle = "#e4ddcf"; g.fillRect(0, row * S, 3, S); g.fillRect(S - 3, row * S, 3, S); };
   leaf(12, "#5b4a3d", "#3f332a", 5); leaf(13, "#54463b", "#372d26", 9); g.fillStyle = "#c9b27a"; g.fillRect(48, 13 * S + 30, 5, 4);
   mesh(14, 32); masonry(14, 0.5, 186); g.fillStyle = "#9b978d"; g.fillRect(0, 14 * S + 32, 1, 32); mesh(10, 32); blocks(10, 32, "#c9ad84", "#a98f69", 16, 6); mesh(11, S);
+  // puertas de malla y de reja: la hoja, con su bastidor y su cerradura
+  const frame = (row: number, color: string) => { rail(row, 0, 4, color); rail(row, 58, 4, color); rail(row, 30, 3, color); g.fillStyle = color; g.fillRect(0, row * S, 4, S); g.fillRect(S - 4, row * S, 4, S); g.fillStyle = "#c9b27a"; g.fillRect(52, row * S + 28, 6, 7); };
+  g.save(); g.beginPath(); g.rect(0, 15 * S, S, S); g.clip(); g.strokeStyle = "#5f7a66";
+  for (let i = -S; i < S; i += 12) { g.beginPath(); g.moveTo(i, 15 * S); g.lineTo(i + S, 16 * S); g.moveTo(i + S, 15 * S); g.lineTo(i, 16 * S); g.stroke(); }
+  g.restore(); frame(15, "#3f5a48");
+  bars(16, 9, 3, 0, ["#2b332f"]); frame(16, "#2b332f");
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = THREE.RepeatWrapping;

@@ -160,3 +160,8 @@
 | D-156 | La zanja del metro se dibuja de muro a muro con una sola geometría (`trench` en `tools/street.py`), que usan el suelo y los cierres; dentro no hay árboles | El balasto y el muro se calculaban por separado y no coincidían | Tomada |
 | D-157 | Las pistas de un colegio no llevan jaula propia, salvo las de pádel y las anotadas | El colegio ya tiene su cierre; las mallas interiores no existen | Tomada |
 | D-158 | El hormigón de un aparcamiento es un tipo de firme (`concrete` en `tools/details.json`), no una mancha pintada encima | Pintado encima se mezclaba con el asfalto y salían cuñas oscuras | Tomada |
+| D-159 | Los recintos se cierran con una línea continua (`parcels.ring`) y sus pasos son puertas dibujadas que ceden al empujarlas. Sustituye a los huecos cada tantos metros | Quedaban muros abiertos en colegios, piscinas y comunidades | Tomada |
+| D-160 | Un cierre que pisa la calzada se lleva al bordillo (`parcels.skirt`); solo se corta si la cruza de lado a lado | Los muros anotados a mano no comprobaban la calzada | Tomada |
+| D-161 | La fila de aparcamiento se decide por calle y acera, no por tramo de OSM (`complete` en `tools/parking.py`): si ocupa al menos un 20 % de lo que cabe, se completa | Las filas se cortaban a mitad de calle y la calzada cambiaba de ancho | Tomada |
+| D-162 | `tools/verify.py` mide además los metros de cierre sobre la calzada (máximo 5) y los extremos sueltos (máximo 3 %) | Que estos fallos no vuelvan sin avisar | Tomada |
+| D-163 | Los contenedores inventados quitan el coche de su plaza al cargar el mapa (`src/world/furniture.ts`); si no caben en la fila ni en la acera, no se ponen | Los 427 estaban dentro del carril | Tomada |

@@ -96,11 +96,14 @@ def cut(line, marks):
     return [(k, g) for k, g in out if g.geom_type == "LineString" and g.length > 0.1]
 
 
-def enclose(plots, lone, solid, street, kinds):
+def enclose(plots, lone, houses, solid, pools, road, street, kinds):
     """Cierres de todas las parcelas: (tipo, línea). `kinds` = muro de calle, tapia, portón y puerta."""
     FRONT, WALL, GATE, DOOR = kinds
     keys = list(plots)
-    whole = u([plots[k].buffer(0.05) for k in keys]).buffer(1, join_style="mitre").buffer(-1.05, join_style="mitre")
+    # la piscina pegada a la calle también queda dentro
+    near = shapely.STRtree([plots[k] for k in keys])
+    edge = [p for p in pools if len(near.query(p, predicate="dwithin", distance=0.1)) and not road.around(p).contains(p.representative_point())]
+    whole = u([*(plots[k].buffer(0.05) for k in keys), *(p.buffer(0.6, join_style="mitre").difference(road.around(p.buffer(2)).buffer(0.35)) for p in edge)]).buffer(1, join_style="mitre").buffer(-1.05, join_style="mitre")
     whole = u([shapely.Polygon(g.exterior, [h for h in g.interiors if shapely.Polygon(h).area > 25]) for g in polygons(whole)])
     tree = shapely.STRtree([plots[k] for k in keys])
     front, side, wants = [], [], {}
@@ -108,7 +111,7 @@ def enclose(plots, lone, solid, street, kinds):
         g = g.simplify(0.45)
         for ring in (g.exterior, *g.interiors):
             ring = shapely.LineString(ring.coords)
-            open_ = ring.difference(solid.around(ring.buffer(1)).buffer(0.5))
+            open_ = ring.difference(houses.around(ring.buffer(1)).buffer(0.5))
             near = street.around(ring.buffer(2)).buffer(1.3, quad_segs=2)
             side += [s.simplify(1.2) for s in lines(open_.difference(near)) if s.length > 0.8]
             front += [s for s in lines(open_.intersection(near)) if s.length > 0.8]
@@ -135,6 +138,64 @@ def enclose(plots, lone, solid, street, kinds):
             break
         inner = kept
     return out + [(WALL, g) for g in side + inner]
+
+
+def ring(area, kind, door, wide, solid, trails, every=90):
+    """Cierre continuo de un recinto: (tipo, línea). Solo lo interrumpen los edificios; donde entra un camino lleva puerta y,
+    si no entra ninguno, una cada `every` metros."""
+    out = []
+    for g in polygons(area):
+        loop = shapely.LineString(g.exterior.coords)
+        parts = [p for p in lines(loop.difference(solid.around(loop).buffer(0.1))) if p.length > 0.4]
+        ways = trails.query(loop, predicate="intersects")
+        marks = []
+        for part in parts:
+            cross = shapely.get_parts(shapely.get_parts(part.intersection(u_lines(trails.geometries[ways])))) if len(ways) else []
+            at = sorted(part.project(p.centroid) for p in cross if not p.is_empty)
+            marks.append([s for k, s in enumerate(at) if not k or s - at[k - 1] > wide * 2])
+        if not any(marks) and parts:
+            for k in sorted(range(len(parts)), key=lambda k: -parts[k].length)[:max(1, round(loop.length / every))]:
+                n = max(1, round(parts[k].length / every))
+                marks[k] = [(j + 0.5) * parts[k].length / n for j in range(n)] if parts[k].length > wide + 1 else []
+        path = u_lines(trails.geometries[ways]).buffer(0.8)  # si la puerta no cabe donde entra el camino, queda el paso
+        for part, m in zip(parts, marks):
+            for k, q in cut(part, [(s, [(door, wide)]) for s in m]):
+                out += [(door, q)] if k else [(kind, h) for h in lines(q.difference(path))]
+    return out
+
+
+def u_lines(geoms):
+    return shapely.unary_union(list(geoms))
+
+
+def skirt(line, road, far=26):
+    """Aparta de la calzada el cierre que la pisa: el trozo que cae dentro se cambia por el borde. Si la cruza de verdad, se corta."""
+    near = road.around(line.buffer(far))
+    if near.is_empty or not near.intersects(line):
+        return [line]
+    out = [g for g in shapely.get_parts(line.difference(near)) if g.length > 0.05]
+    if len(out) < 2:
+        return out
+    out.sort(key=lambda g: line.project(shapely.Point(g.coords[0])))
+    done = [list(out[0].coords)]
+    for g in out[1:]:
+        a, b = shapely.Point(done[-1][-1]), shapely.Point(g.coords[0])
+        way = None
+        for p in polygons(near):
+            for edge in (p.exterior, *p.interiors):
+                if edge.distance(a) < 0.05 and edge.distance(b) < 0.05:
+                    edge = shapely.LineString(edge.coords)
+                    s, t = sorted((edge.project(a), edge.project(b)))
+                    inner = list(shapely.ops.substring(edge, s, t).coords)
+                    outer = list(shapely.ops.substring(edge, t, edge.length).coords) + list(shapely.ops.substring(edge, 0, s).coords)[1:]
+                    way = min((c for c in (inner, outer) if len(c) > 1), key=lambda c: shapely.LineString(c).length, default=None)
+        if way is not None and shapely.LineString(way).length < min(far, 2 * a.distance(b) + 4):
+            if shapely.Point(way[0]).distance(a) > shapely.Point(way[-1]).distance(a):
+                way = way[::-1]
+            done[-1] += way[1:-1] + list(g.coords)
+        else:
+            done.append(list(g.coords))
+    return [shapely.LineString(c) for c in done if len(c) > 1]
 
 
 def straight(line, solid):
@@ -169,29 +230,27 @@ def reach_out(inner, edges, solid, far=25):
     return out
 
 
-def join(found, blocked, reach=1.4):
-    """Cose los cierres que se quedan a un palmo de otro: alarga el extremo hasta tocarlo. Un paso entre dos tramos alineados se respeta."""
+def join(found, blocked, solid, free, reach=3.2):
+    """Cose los cierres que se quedan a un paso de otro o de una casa: alarga el extremo hasta tocarlo. Los pasos son puertas dibujadas, así que
+    un hueco es un fallo, salvo en los tipos `free`. Lo que aun así queda suelto y mide un par de metros sobra."""
     geoms = [g for _, g in found]
     tree = shapely.STRtree(geoms)
     out = []
     for i, (kind, g) in enumerate(found):
         c = list(g.coords)
-        for end in (0, -1):
-            p = np.array(c[end])
-            tip = shapely.Point(p)
-            near = [j for j in tree.query(tip, predicate="dwithin", distance=reach) if j != i]
-            if not near or g.length < 0.5:
+        for end in (0, -1) if kind not in free and g.length > 0.5 else ():
+            tip = shapely.Point(c[end])
+            near = [geoms[j] for j in tree.query(tip, predicate="dwithin", distance=reach) if j != i and found[j][0] not in free]
+            house = solid.around(tip.buffer(reach))
+            if not house.is_empty:
+                near += [house] if house.distance(tip) < reach else []
+            if not near or min(q.distance(tip) for q in near) < 0.12:
                 continue
-            j = min(near, key=lambda j: geoms[j].distance(tip))
-            if geoms[j].distance(tip) < 0.12:
+            q = shapely.ops.nearest_points(min(near, key=lambda q: q.distance(tip)), tip)[0]
+            if blocked.around(tip.buffer(reach)).intersects(shapely.LineString([tip, q])):
                 continue
-            q = np.array(geoms[j].interpolate(geoms[j].project(tip)).coords[0])
-            back = p - np.array(c[1] if end == 0 else c[-2])
-            step = q - p
-            straight = back @ step / max(np.hypot(*back) * np.hypot(*step), 1e-6) > 0.9
-            tail = min(np.hypot(*(q - np.array(geoms[j].coords[k]))) for k in (0, -1)) < 0.1
-            if (straight and tail) or blocked.around(tip.buffer(reach)).intersects(shapely.LineString([p, q])):
-                continue
-            c = [tuple(q), *c] if end == 0 else [*c, tuple(q)]
+            c = [q.coords[0], *c] if end == 0 else [*c, q.coords[0]]
         out.append((kind, shapely.LineString(c)))
-    return out
+    tree = shapely.STRtree([g for _, g in out])
+    loose = lambda i, p: not any(j != i for j in tree.query(p, predicate="dwithin", distance=0.3)) and solid.around(p.buffer(1)).distance(p) > 0.6
+    return [(k, g) for i, (k, g) in enumerate(out) if k in free or g.length > 3 or not all(loose(i, shapely.Point(p)) for p in (g.coords[0], g.coords[-1]))]

@@ -124,8 +124,8 @@ const result = await page.evaluate(() => {
   });
   // vallas: a la carrera y de frente, ninguna se atraviesa; y las zonas de paso quedan accesibles
   out.fences = 0; out.leaks = 0;
-  g.world.info.fences.forEach(([, p], i) => {
-    if (i % 9) return;
+  g.world.info.fences.forEach(([kind, p], i) => {
+    if (i % 9 || [13, 15, 16].includes(kind)) return; // las puertas de parcela, de pista y de recinto se abren
     const dx = p[2] - p[0], dz = p[3] - p[1], l = Math.hypot(dx, dz);
     if (l < 25) return;
     const mx = (p[0] + p[2]) / 20, mz = (p[1] + p[3]) / 20, nx = -dz / l, nz = dx / l;
@@ -253,7 +253,14 @@ result.details = await page.evaluate(() => {
   const cars = world.info.cars; let field = 0, lots = cars.length / 4;
   for (let i = 0; i < cars.length; i += 4) if (world.terrain.surface(cars[i] / 10, cars[i + 1] / 10) === 12) field++;
   const count = (s) => { let n = 0; for (let x = -600; x < 700; x += 3) for (let z = -900; z < 900; z += 3) if (world.terrain.surface(x, z) === s) n++; return n; };
-  return { askew, stops, field, lots, signs: new Set(world.info.landmarks.letters.map((l) => l.c)).size, missing: ["hito", "separador", "media_esfera", "portada", "surtidor", "vidrio", "ropa", "pilares", "porteria", "canasta", "red"].filter((n) => !names.has(n)), screens: screens.length, open, words: world.info.words.length,
+  // contenedores repartidos por las calles: en la fila de aparcamiento o en la acera, sin pisar el carril ni un coche
+  const BINS = ["contenedor", "papel", "envases", "vidrio", "ropa"], noted = world.info.extras.filter((e) => BINS.includes(e[0])), bins = { n: 0, bad: 0 };
+  world.group.traverse((m) => { if (m.isInstancedMesh && BINS.includes(m.name)) for (let i = 0; i < m.count; i++) {
+    const x = m.instanceMatrix.array[i * 16 + 12], z = m.instanceMatrix.array[i * 16 + 14], r = world.streets.nearest(x, z, 20);
+    if (noted.some((e) => Math.hypot(e[1] / 10 - x, e[2] / 10 - z) < 0.3)) continue;
+    bins.n++; if ((r && r.d < r.e.w / 2) || game.traffic.parked.near(x, z, 1.5).length) bins.bad++;
+  } });
+  return { bins, askew, stops, field, lots, signs: new Set(world.info.landmarks.letters.map((l) => l.c)).size, missing: ["hito", "separador", "media_esfera", "portada", "surtidor", "vidrio", "ropa", "pilares", "porteria", "canasta", "red"].filter((n) => !names.has(n)), screens: screens.length, open, words: world.info.words.length,
     // piscinas y patios privados que salen de la ortofoto, en metros cuadrados de una muestra de cada 9
     water: count(6), yards: count(13) };
 });
@@ -276,6 +283,7 @@ const checks = {
   "detalles de las capturas": !result.details.missing.length && result.details.screens > 5 && result.details.open === 0 && result.details.words > 3,
   "patios y piscinas de la ortofoto": result.details.water > 300 && result.details.yards > 20000,
   "marquesinas de cara a la calle": result.details.stops.bus > 15 && result.details.stops.parada > 20 && result.details.askew === 0, "aparcamientos sin hierba": result.details.lots > 3000 && result.details.field === 0, "carteles del mismo color": result.details.signs === 1,
+  "contenedores fuera del carril": result.details.bins.n > 200 && result.details.bins.bad <= 3,
   "las vallas frenan": result.fences > 50 && result.leaks === 0,
   "luces solo de noche": result.lights.noon === 0 && result.lights.night > 3, "pasa el tiempo": result.clock === "00:30",
   "descampados con hierba y sin muros": result.scrub > 200 && result.wildFence < 5, "vecinos distintos": result.looks > result.people * 0.9,
