@@ -18,19 +18,22 @@ export const COURTS: [string, string][] = [["#5d744a", "Verde"], ["#9a5138", "Ti
 /** Señales: miran al tráfico, no a la calzada. */
 export const SIGNS = new Set(["paso", "stop", "ceda", "limite", "aparcar", "cortada", "semaforo", "parada"]);
 
-export type Tool = "elegir" | "calle" | "suelo" | "muro" | "hueco" | "aparcar" | "arbol" | "objeto" | "marca" | "zona";
-/** Herramientas en el orden de sus teclas. */
-export const TOOLS: [Tool, string, string][] = [
-  ["elegir", "Seleccionar", "Haz clic en un elemento. Arrastra el fondo para moverte"],
-  ["calle", "Calles", "Haz clic en una calle para cambiar su anchura, aceras y aparcamiento"],
-  ["suelo", "Suelo", "Marca el contorno punto a punto. Doble clic o Intro para cerrar"],
-  ["muro", "Muros", "Marca la línea punto a punto. Doble clic o Intro para terminar"],
-  ["hueco", "Abrir hueco", "Haz clic en los dos extremos del hueco, sobre el mismo muro"],
-  ["aparcar", "Aparcar", "Marca la línea del bordillo, o el contorno de la explanada"],
-  ["arbol", "Árboles", "Clic para plantar uno. Arrastra para una hilera"],
-  ["objeto", "Mobiliario", "Clic para colocar uno. Arrastra para una fila. R gira"],
-  ["marca", "Marcas viales", "Marca la línea punto a punto. Doble clic o Intro para terminar"],
-  ["zona", "Limpiar zona", "Marca el contorno de la zona. Doble clic o Intro para aplicar"],
+export type Tool = "elegir" | "calle" | "suelo" | "muro" | "hueco" | "aparcar" | "arbol" | "objeto" | "marca" | "zona" | "borrar" | "pincel" | "edificio";
+/** Herramientas: nombre, ayuda y tecla. */
+export const TOOLS: [Tool, string, string, string][] = [
+  ["elegir", "Seleccionar", "Haz clic en un elemento. Arrastra el fondo para moverte", "1"],
+  ["borrar", "Borrar", "Clic para quitar lo que señalas. Arrastra para pasar la goma", "G"],
+  ["calle", "Calles", "Haz clic en una calle para cambiar su anchura, aceras y aparcamiento", "2"],
+  ["pincel", "Pincel", "Arrastra para pintar el suelo", "B"],
+  ["suelo", "Suelo", "Marca el contorno punto a punto. Doble clic o Intro para cerrar", "3"],
+  ["muro", "Muros", "Marca la línea punto a punto. Doble clic o Intro para terminar", "4"],
+  ["hueco", "Abrir hueco", "Haz clic en los dos extremos del hueco, sobre el mismo muro", "5"],
+  ["aparcar", "Aparcar", "Marca la línea del bordillo, o el contorno de la explanada", "6"],
+  ["arbol", "Árboles", "Clic para plantar uno. Arrastra para una hilera", "7"],
+  ["objeto", "Mobiliario", "Clic para colocar uno. Arrastra para una fila. R gira", "8"],
+  ["marca", "Marcas viales", "Marca la línea punto a punto. Doble clic o Intro para terminar", "9"],
+  ["edificio", "Edificios", "Haz clic en un edificio para cambiar su fachada y su cubierta", "T"],
+  ["zona", "Limpiar zona", "Marca el contorno de la zona. Doble clic o Intro para aplicar", "0"],
 ];
 
 /** Trazos de los iconos, en una cuadrícula de 24. */
@@ -44,11 +47,15 @@ const ICONS: Record<string, string> = {
   arbol: "M12 1.500A7 7 0 0116.500 13.800L13.500 15v7h-3v-7l-3-1.200A7 7 0 0112 1.500z",
   objeto: "M4 7h16l-1.500 12.500h-13zM3 3.500h18v2.300H3zM6 20.500h3V22H6zM15 20.500h3V22h-3z",
   marca: "M2 4h3.200v16H2zM7.400 4h3.200v16H7.400zM12.800 4H16v16h-3.200zM18.500 4h3.200v16h-3.200z",
-  zona: "M14 2l8 8-9.500 9.500H22V22H8.500L2 15.500zM12.200 7.300l-6.500 6.500 4.700 4.700h.6l6-6z",
+  zona: "M2 2h5v2.500H4.500V7H2zM10 2h4v2.500h-4zM17 2h5v5h-2.500V4.500H17zM2 10h2.500v4H2zM19.500 10H22v4h-2.500zM2 17h2.500v2.500H7V22H2zM10 19.500h4V22h-4zM19.500 17H22v5h-5v-2.500h2.500zM8.300 7L12 10.700 15.700 7 17 8.300 13.300 12l3.700 3.700-1.300 1.300-3.700-3.700L8.300 17 7 15.700l3.700-3.700L7 8.300z",
   undo: "M9 4v4.500h5a6 6 0 010 12H7V18h7a3.500 3.500 0 000-7H9v4.500L2.500 9.800z", redo: "M15 4v4.500h-5a6 6 0 000 12h7V18h-7a3.500 3.500 0 010-7h5v4.500l6.500-5.700z",
   plano: "M3 3h18v18H3zm2.300 2.300v13.400h13.400V5.300zM8 8h8v8H8z", capas: "M12 3l10 5-10 5L2 8zM2 13.500l2.500-1.200L12 16l7.500-3.700 2.500 1.200-10 5z",
   foto: "M8 4l1.500-2h5L16 4h4a2 2 0 012 2v12a2 2 0 01-2 2H4a2 2 0 01-2-2V6a2 2 0 012-2zm4 3.500a4.700 4.700 0 100 9.400 4.700 4.700 0 000-9.400zm0 2.300a2.400 2.400 0 110 4.800 2.400 2.400 0 010-4.800z",
   jugar: "M7 4l13 8-13 8z", salir: "M4 3h9v3H7v12h6v3H4zM15 7l6 5-6 5v-3.500h-5v-3h5z", guardar: "M10.500 2h3v9H18l-6 6.500L6 11h4.500zM3 18h2.500v2h13v-2H21v4.500H3z", abrir: "M10.500 17.500h3v-9H18L12 2 6 8.500h4.500zM3 18h2.500v2h13v-2H21v4.500H3z",
+  pincel: "M20.800 2.200a2 2 0 00-2.800.200L9.500 12.300l2.700 2.700 9.100-10a2 2 0 00-.5-2.800zM8.200 13.700c-2.500 0-3.900 1.700-3.900 4 0 1.300-.8 2.200-2.300 2.500C3.300 21.400 5.200 22 7 22c2.900 0 5-1.800 5-4.500 0-.5-.1-.9-.2-1.300z",
+  edificio: "M4 2h11v5h6v15h-8v-4H9v4H4zM6.500 5v2.200h2.300V5zM10.700 5v2.200H13V5zM6.500 9.500v2.200h2.300V9.500zM10.700 9.500v2.200H13V9.500zM6.500 14v2.200h2.300V14zM10.700 14v2.200H13V14zM16 10v2.200h2.300V10zM16 14.500v2.200h2.300v-2.200z",
+  copiar: "M8 2h12a2 2 0 012 2v12h-3V5H8zM4 7h10a2 2 0 012 2v11a2 2 0 01-2 2H4a2 2 0 01-2-2V9a2 2 0 012-2z",
+  goma: "M14 2l8 8-9.500 9.500H22V22H8.500L2 15.500zM12.200 7.300l-6.500 6.500 4.700 4.700h.6l6-6z",
   borrar: "M9 2h6l1 2h5v2.500H3V4h5zM4.500 8h15L18 22H6z", girar: "M12 4a8 8 0 107.700 10.200l-2.500-.8A5.400 5.400 0 1112 6.600V10l6-4.700L12 1z", voltear: "M11 2h2v20h-2zM9 6v12H2zM15 6l7 12h-7z",
   doble: "M7 2l4.500 5.500H8.500V22h-3V7.500h-3zM17 22l-4.500-5.500h3V2h3v14.500h3z", ida: "M12 2l6 7h-4.200v13h-3.600V9H6z", vuelta: "M12 22l-6-7h4.200V2h3.600v13H18z", buscar: "M10 2a8 8 0 016.300 12.900l5.400 5.400-1.900 1.900-5.400-5.400A8 8 0 1110 2zm0 2.700a5.300 5.300 0 100 10.600 5.300 5.300 0 000-10.600z", mas: "M10.300 4h3.400v6.300H20v3.400h-6.300V20h-3.400v-6.300H4v-3.400h6.300z",
 };

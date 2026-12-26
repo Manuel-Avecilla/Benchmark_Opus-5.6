@@ -8,8 +8,8 @@ const lift = (cls: Surface) => (low(cls) ? 0 : cls === Surface.Water ? RAISE - 0
 
 /** Cambio de firme: qué se pone, sobre qué y dónde. */
 export interface Paving {
-  /** Sin clase, solo borra las marcas viales. */
-  cls?: Surface;
+  /** Sin clase, solo borra las marcas viales o, con `back`, devuelve lo que había en el mapa. */
+  cls?: Surface; back?: boolean;
   /** Lo que se apunta en el mapa de clases, si no es `cls`: el descampado es tierra con hierba. */
   floor?: Surface;
   /** Color de la ortofoto que tendría, y modelo de pavimento. */
@@ -62,17 +62,12 @@ const boxAt = (v: Vertex[]) => boxOf(v.map((p): Pt => [p[0], p[2]]));
 /**
  * Rehace el suelo de un sector con los cambios de firme. Los triángulos que no toca ninguno se quedan como estaban, así que
  * el resultado empalma con lo de alrededor; el resto se recorta contra cada pieza y conserva la pendiente del terreno.
+ * `base` es el suelo del mapa generado, cuando `d` ya lleva cambios encima.
  */
-export function repave(d: GroundData, ox: number, oz: number, size: number, bare: (x: number, z: number) => number, ops: Paving[], stripes: Stripe[], shifts: { box: Box; move: Shift }[]): GroundData {
-  const raw = new Int16Array(d.vertices), bytes = new Uint8Array(d.vertices), sector: Box = { x0: ox, z0: oz, x1: ox + size, z1: oz + size };
-  ops = ops.filter((o) => meet(o.box, sector));
-  const vertex = (i: number): Vertex => [raw[i * 6] / 100 + ox, raw[i * 6 + 1] / 100, raw[i * 6 + 2] / 100 + oz, bytes[i * 12 + 8], bytes[i * 12 + 9], bytes[i * 12 + 10]];
-  const cls = (i: number) => raw[i * 6 + 3] as Surface;
-  let bits: Bit[] = [], flats: Bit[] = [], kerbs: Bit[] = [];
-  for (let t = 0; t < d.index.length; t += 3) {
-    const i = d.index[t], k = cls(i), bit: Bit = { v: [vertex(i), vertex(d.index[t + 1]), vertex(d.index[t + 2])], cls: k, alpha: bytes[i * 12 + 11], whole: t };
-    (k === Surface.Paint ? flats : k === Surface.Kerb ? kerbs : bits).push(bit);
-  }
+export function repave(d: GroundData, ox: number, oz: number, size: number, bare: (x: number, z: number) => number, ops: Paving[], stripes: Stripe[], shifts: { box: Box; move: Shift }[], base = d): GroundData {
+  const sector: Box = { x0: ox, z0: oz, x1: ox + size, z1: oz + size };
+  let { bits, flats, kerbs } = read(d, ox, oz);
+  const first = base === d ? { bits, flats } : read(base, ox, oz);
   // las marcas que acompañan a una acera o una fila de coches que se mueve
   if (shifts.length) flats = flats.flatMap((b) => {
     const x = (b.v[0][0] + b.v[1][0] + b.v[2][0]) / 3, z = (b.v[0][2] + b.v[1][2] + b.v[2][2]) / 3;
@@ -92,13 +87,20 @@ export function repave(d: GroundData, ox: number, oz: number, size: number, bare
     const zone = boxOf(near.flatMap((q) => q.p));
     // sobre asfalto nuevo siguen valiendo las marcas; bajo una acera o un jardín, no
     if (!op.marks) flats = flats.flatMap((b) => strip(b, near, zone));
-    if (op.cls === undefined) continue;
+    if (op.cls === undefined && !op.back) continue;
     touched.push(...near.map((q) => q.p));
-    const next: Bit[] = [], up = lift(op.cls);
+    // se parte del suelo del mapa y no de lo ya cambiado: así repintar un sitio no lo trocea cada vez más
+    if (!op.over) {
+      bits = bits.flatMap((b) => strip(b, near, zone));
+      for (const b of first.bits) for (const v of inner(b, near, zone)) bits.push(op.back ? { v, cls: b.cls, alpha: b.alpha } : { v: v.map((q) => [q[0], q[1] - lift(b.cls) + lift(op.cls!), q[2], ...op.color]), cls: op.cls!, alpha: op.variant });
+      if (op.back) for (const b of first.flats) for (const v of inner(b, near, zone)) flats.push({ v, cls: b.cls, alpha: b.alpha });
+      continue;
+    }
+    const next: Bit[] = [], cls = op.cls!, up = lift(cls);
     for (const b of bits) {
-      if (b.cls === op.cls && b.alpha === op.variant && op.over) { next.push(b); continue; }
+      if (b.cls === cls && b.alpha === op.variant) { next.push(b); continue; }
       const box = boxAt(b.v);
-      if (!meet(box, zone) || (op.over && !op.over.has(b.cls))) { next.push(b); continue; }
+      if (!meet(box, zone) || !op.over.has(b.cls)) { next.push(b); continue; }
       let left: Vertex[][] = [b.v], hit = false;
       const down = lift(b.cls);
       for (const q of near) {
@@ -108,7 +110,7 @@ export function repave(d: GroundData, ox: number, oz: number, size: number, bare
           const inn = carve(poly, q.p, rest);
           if (!inn) { rest.push(poly); continue; }
           hit = true;
-          next.push({ v: inn.map((v) => [v[0], v[1] - down + up, v[2], ...op.color]), cls: op.cls, alpha: op.variant });
+          next.push({ v: inn.map((v) => [v[0], v[1] - down + up, v[2], ...op.color]), cls, alpha: op.variant });
         }
         left = rest;
       }
@@ -124,7 +126,30 @@ export function repave(d: GroundData, ox: number, oz: number, size: number, bare
 const centre = (p: Pt[]): Pt => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
 const inBox = ([x, z]: Pt, b: Box) => x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1;
 
-/** Lo que queda de una marca fuera de unas piezas. */
+/** Triángulos de un sector: suelo, marcas viales y bordillos. */
+function read(d: GroundData, ox: number, oz: number) {
+  const raw = new Int16Array(d.vertices), bytes = new Uint8Array(d.vertices), bits: Bit[] = [], flats: Bit[] = [], kerbs: Bit[] = [];
+  const vertex = (i: number): Vertex => [raw[i * 6] / 100 + ox, raw[i * 6 + 1] / 100, raw[i * 6 + 2] / 100 + oz, bytes[i * 12 + 8], bytes[i * 12 + 9], bytes[i * 12 + 10]];
+  for (let t = 0; t < d.index.length; t += 3) {
+    const i = d.index[t], cls = raw[i * 6 + 3] as Surface, bit: Bit = { v: [vertex(i), vertex(d.index[t + 1]), vertex(d.index[t + 2])], cls, alpha: bytes[i * 12 + 11], whole: t };
+    (cls === Surface.Paint ? flats : cls === Surface.Kerb ? kerbs : bits).push(bit);
+  }
+  return { bits, flats, kerbs };
+}
+/** Partes de un triángulo que caen dentro de unas piezas, sin repetir donde se montan. */
+function inner(b: Bit, near: { p: Pt[]; b: Box }[], zone: Box): Vertex[][] {
+  const box = boxAt(b.v), out: Vertex[][] = [];
+  if (!meet(box, zone)) return out;
+  let left: Vertex[][] = [b.v];
+  for (const q of near) {
+    if (!meet(box, q.b)) continue;
+    const rest: Vertex[][] = [];
+    for (const poly of left) { const inn = carve(poly, q.p, rest); if (inn) out.push(inn); else rest.push(poly); }
+    left = rest;
+  }
+  return out;
+}
+/** Lo que queda de un triángulo fuera de unas piezas. */
 function strip(b: Bit, near: { p: Pt[]; b: Box }[], zone: Box): Bit[] {
   const box = boxAt(b.v);
   if (!meet(box, zone)) return [b];
@@ -218,14 +243,16 @@ class Border {
   }
 }
 
-/** Vuelve al formato de los ficheros de sector. Lo intacto reutiliza sus vértices. */
+/** Vuelve al formato de los ficheros de sector. Lo intacto reutiliza sus vértices, y los que ya no usa nadie se quitan. */
 function pack(d: GroundData, bits: Bit[], ox: number, oz: number): GroundData {
-  const fresh = bits.filter((b) => b.whole === undefined), extra = fresh.reduce((n, b) => n + b.v.length, 0), count = d.count + extra;
-  const vertices = new ArrayBuffer(count * 12), raw = new Int16Array(vertices), bytes = new Uint8Array(vertices), index: number[] = [];
-  bytes.set(new Uint8Array(d.vertices));
-  let n = d.count;
+  const place = new Int32Array(d.count).fill(-1), old = new Uint8Array(d.vertices), index: number[] = [];
+  let kept = 0, extra = 0;
+  for (const b of bits) if (b.whole === undefined) extra += b.v.length; else for (let i = 0; i < 3; i++) { const v = d.index[b.whole + i]; if (place[v] < 0) place[v] = kept++; }
+  const count = kept + extra, vertices = new ArrayBuffer(count * 12), raw = new Int16Array(vertices), bytes = new Uint8Array(vertices);
+  place.forEach((to, i) => { if (to >= 0) bytes.set(old.subarray(i * 12, i * 12 + 12), to * 12); });
+  let n = kept;
   for (const b of bits) {
-    if (b.whole !== undefined) { index.push(d.index[b.whole], d.index[b.whole + 1], d.index[b.whole + 2]); continue; }
+    if (b.whole !== undefined) { for (let i = 0; i < 3; i++) index.push(place[d.index[b.whole + i]]); continue; }
     b.v.forEach((v, i) => {
       const o = (n + i) * 6, c = (n + i) * 12 + 8;
       raw[o] = Math.round((v[0] - ox) * 100); raw[o + 1] = Math.round(v[1] * 100); raw[o + 2] = Math.round((v[2] - oz) * 100); raw[o + 3] = b.cls;
@@ -242,16 +269,16 @@ function pack(d: GroundData, bits: Bit[], ox: number, oz: number): GroundData {
 const turn = (v: Vertex[]) => { let a = 0; for (let i = 0, j = v.length - 1; i < v.length; j = i++) a += v[j][0] * v[i][2] - v[i][0] * v[j][2]; return a; };
 
 /** Apunta los cambios en una zona cuadrada del mapa de clases de un metro. */
-export function rasterize(map: { get: (c: number, r: number) => Surface; set: (c: number, r: number, v: Surface) => void }, x0: number, z0: number, size: number, ops: Paving[]) {
+export function rasterize(map: { get: (c: number, r: number) => Surface; was: (c: number, r: number) => Surface; set: (c: number, r: number, v: Surface) => void }, x0: number, z0: number, size: number, ops: Paving[]) {
   for (const op of ops) {
     const cls = op.floor ?? op.cls;
-    if (cls === undefined) continue;
+    if (cls === undefined && !op.back) continue;
     for (const p of op.pieces) {
       const b = boxOf(p);
       for (let r = Math.max(0, Math.floor(b.z0 - z0)); r <= Math.min(size - 1, Math.floor(b.z1 - z0)); r++) for (let c = Math.max(0, Math.floor(b.x0 - x0)); c <= Math.min(size - 1, Math.floor(b.x1 - x0)); c++) {
         const x = x0 + c + 0.5, z = z0 + r + 0.5;
         if (op.over && !op.over.has(plain(map.get(c, r)))) continue;
-        if (p.every((a, k) => { const q = p[(k + 1) % p.length]; return (q[0] - a[0]) * (z - a[1]) - (q[1] - a[1]) * (x - a[0]) >= -1e-6; })) map.set(c, r, cls);
+        if (p.every((a, k) => { const q = p[(k + 1) % p.length]; return (q[0] - a[0]) * (z - a[1]) - (q[1] - a[1]) * (x - a[0]) >= -1e-6; })) map.set(c, r, cls ?? map.was(c, r));
       }
     }
   }

@@ -1,11 +1,15 @@
 import { lotPlan } from "../map/bays";
-import { GROUNDS, type Bay, type Feature, type Road, type Side, type Street } from "../map/edits";
+import { GROUNDS, type Bay, type Facade, type Feature, type Ground, type Road, type Side, type Street } from "../map/edits";
 import { lengthOf } from "../map/shapes";
+import { facade } from "../world/buildings";
 import { CATALOGUE } from "../world/furniture";
+import { COVERS, FACES, MODELS, type Dress } from "../world/skins";
+import { groundLayer, pavings } from "../world/textures";
 import type { Editor } from "./editor";
 import { portraits } from "./models";
 import { BAY_NAMES, COURTS, FENCES, FILL, icon, MARKS, TOOLS, TREES } from "./names";
 import type { Kind } from "./pick";
+import { Swatches } from "./swatches";
 import "./editor.css";
 
 type Child = Node | string | null | false | undefined;
@@ -19,17 +23,22 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Omit<HT
 }
 const num = (v: number, d = 1) => v.toLocaleString("es-ES", { maximumFractionDigits: d });
 const LAYERS: [string, string, Kind[]][] = [["edificios", "Edificios", []], ["arboles", "Árboles", ["arbol"]], ["vallas", "Muros y vallas", ["muro"]], ["muebles", "Mobiliario", ["objeto"]], ["coches", "Coches", ["coche"]]];
-const NAMES: Record<Feature["t"] | "coche", string> = { muro: "Muro o valla", arbol: "Árbol", objeto: "Mobiliario", suelo: "Suelo", calle: "Calle", via: "Calle nueva", fila: "Fila de aparcamiento", recinto: "Explanada", marca: "Marca vial", borrado: "Marcas borradas", coche: "Coche aparcado" };
+const NAMES: Record<Feature["t"] | "coche", string> = { muro: "Muro o valla", arbol: "Árbol", objeto: "Mobiliario", suelo: "Suelo", calle: "Calle", via: "Calle nueva", fila: "Fila de aparcamiento", recinto: "Explanada", marca: "Marca vial", borrado: "Marcas borradas", edificio: "Edificio", coche: "Coche aparcado" };
+
+/** Colores de fachada que ya salen en el juego. */
+const PAINTS = ["#f7f3ea", "#f4ecd9", "#e3d3b2", "#efe0bd", "#ecd9ac", "#ebb060", "#ead3ae", "#e0a88c", "#dda893", "#d3a184", "#cc8a70", "#b86f4c", "#a85f45", "#96383a", "#d5d6d3", "#a39d93", "#7b8084", "#4a3b35", "#3f9a62", "#1f7d60", "#7fc4cf"];
+const TILES = ["#f3f1ec", "#d8d4ca", "#a9a398", "#7b8084", "#c98d62", "#b5654a", "#a33a40", "#8f7466", "#5d744a", "#3a4a66"];
+const BROOM = [["muros", "Muros y vallas"], ["arboles", "Árboles"], ["objetos", "Mobiliario"], ["coches", "Coches y filas de aparcamiento"], ["marcas", "Marcas viales"], ["suelo", "Suelo cambiado a mano"]] as const;
 
 /** Barras y ficha del editor. Se vuelve a escribir entera cada vez que cambia algo: es pequeña y así nunca enseña un dato viejo. */
 export class Panel {
   readonly root = h("div", { id: "bars" });
   private top = h("header"); private rail = h("nav"); private side = h("aside"); private hint = h("output");
   private off = new Set<string>(); private open: "" | "capas" | "foto" = ""; private sure = false; private trace = false;
-  private pictures = new Map<string, string>();
+  private pictures = new Map<string, string>(); private swatches: Swatches;
   private message = "";
 
-  constructor(private ed: Editor) { this.root.append(this.top, this.rail, this.side, this.hint); }
+  constructor(private ed: Editor) { this.swatches = new Swatches(ed.world.textures); this.root.append(this.top, this.rail, this.side, this.hint); }
 
   // ——— piezas ———
 
@@ -55,11 +64,26 @@ export class Panel {
   }
   private check(label: string, on: boolean, set: (v: boolean) => void) { const c = h("input", { type: "checkbox", checked: on, data: label }); c.onchange = () => set(c.checked); return h("label", { className: "check" }, c, label); }
   /** Catálogo con una foto de cada pieza. */
-  private shelf<T extends string | number>(list: [T, string][], now: T, prefix: string, set: (v: T) => void) {
-    return h("div", { className: "shelf" }, ...list.map(([v, name]) => { const src = this.pictures.get(prefix + v), b = h("button", { onclick: () => set(v), className: v === now ? "on" : "", title: name, data: `${prefix}${v}` }, src ? h("img", { src, alt: "" }) : null, h("span", {}, name)); b.setAttribute("aria-pressed", String(v === now)); return b; }));
+  private shelf<T extends string | number>(list: [T, string][], now: T, prefix: string, set: (v: T) => void, photo = (v: T) => this.pictures.get(prefix + v), kind = "") {
+    return h("div", { className: `shelf ${kind}` }, ...list.map(([v, name]) => { const src = photo(v), b = h("button", { onclick: () => set(v), className: v === now ? "on" : "", title: name, data: `${prefix}${v}` }, src ? h("img", { src, alt: "" }) : null, h("span", {}, name)); b.setAttribute("aria-pressed", String(v === now)); return b; }));
   }
-  private grounds(now: string, set: (k: (typeof FILL)[number]) => void) {
-    return h("div", { className: "shelf flat" }, ...FILL.map((k) => { const b = h("button", { onclick: () => set(k), className: k === now ? "on" : "", data: `g${k}` }, h("i", { style: `background:${GROUNDS[k].swatch}` }), h("span", {}, GROUNDS[k].name)); b.setAttribute("aria-pressed", String(k === now)); return b; }));
+  private grounds(now: string, set: (k: Ground) => void): HTMLElement;
+  private grounds(now: string, set: (k: Ground | "original") => void, back: true): HTMLElement;
+  private grounds(now: string, set: (k: never) => void, back = false) {
+    return h("div", { className: "shelf flat" }, ...[...FILL, ...(back ? ["original" as const] : [])].map((k) => { const b = h("button", { onclick: () => set(k as never), className: k === now ? "on" : "", data: `g${k}` }, k === "original" ? h("i", { className: "undo" }, icon("undo")) : h("i", { style: `background:${GROUNDS[k].swatch}` }), h("span", {}, k === "original" ? "Original" : GROUNDS[k].name)); b.setAttribute("aria-pressed", String(k === now)); return b; }));
+  }
+  /** Modelos de baldosa o de firme de un suelo, si tiene más de uno. */
+  private slabs(k: Ground | "original", now: number | undefined, set: (m: number | undefined) => void) {
+    if (k === "original" || k === "hormigon") return null;
+    const { cls } = GROUNDS[k], list = pavings(cls).filter(([i]) => k !== "asfalto" || i !== 4), free = GROUNDS[k].variant < 0;
+    if (list.length < 2) return null;
+    return h("div", { className: "field" }, h("span", {}, "Modelo"), this.shelf<number>([...(free ? [[-1, "El de la calle"] as [number, string]] : []), ...list.map(([i], n): [number, string] => [i, `Modelo ${n + 1}`])], now ?? GROUNDS[k].variant, "s", (m) => set(m < 0 ? undefined : m), (m) => (m < 0 ? undefined : this.swatches.tex(groundLayer(cls, m), k === "patio" ? "#d3c8b2" : undefined)), "slabs"));
+  }
+  /** Muestrario de colores, con uno libre al final. */
+  private paints(label: string, now: string, list: string[], set: (c: string) => void) {
+    const own = h("input", { type: "color", value: now, data: `${label}*` }), known = list.includes(now.toLowerCase());
+    own.setAttribute("aria-label", `${label}: otro color`); own.title = "Otro color"; own.onchange = () => set(own.value);
+    return h("div", { className: "field" }, h("span", {}, label), h("div", { className: "paints" }, ...list.map((c) => { const b = h("button", { onclick: () => set(c), style: `background:${c}`, className: c === now.toLowerCase() ? "on" : "", title: c, data: `${label}${c}` }); b.setAttribute("aria-label", `${label} ${c}`); b.setAttribute("aria-pressed", String(c === now.toLowerCase())); return b; }), h("label", { className: known ? "own" : "own on" }, own, h("span", {}, "Otro"))));
   }
   private courts(now: string | undefined, set: (c: string) => void) { return this.choice("Color de la pista", COURTS, now ?? COURTS[0][0], set); }
 
@@ -111,27 +135,34 @@ export class Panel {
       this.button("jugar", "Probar aquí", () => ed.play(), { loud: true }), this.button("salir", "Salir", () => ed.exit()),
     );
   }
-  private tools() { const { ed } = this; this.rail.replaceChildren(...TOOLS.map(([id, name], i) => this.button(id, name, () => ed.use(id), { on: ed.tool === id, key: String((i + 1) % 10) }))); }
+  private tools() { const { ed } = this; this.rail.replaceChildren(...TOOLS.map(([id, name, , key]) => this.button(id, name, () => ed.use(id), { on: ed.tool === id, key }))); }
 
   /** Pie de pantalla: qué se puede hacer ahora. */
   status() {
     const { ed } = this, { left, bad } = ed.photo.on ? ed.photo.status : { left: 0, bad: 0 };
     let text = this.message || ed.note || TOOLS.find((t) => t[0] === ed.tool)![2];
     if (ed.tool === "calle" && ed.opt.trazar) text = "Marca el eje de la calle punto a punto. Doble clic o Intro para terminar";
+    if (ed.style) text = "Haz clic en los edificios que deben quedar igual. Esc para terminar";
+    else if (ed.sel && ed.tool === "elegir" && !this.message && !ed.note) text = ed.sel.t === "calle" || ed.sel.t === "edificio" ? "Haz clic en otro elemento, o en el suelo para soltar este" : "Supr lo borra. Arrástralo para moverlo";
     if (bad) text = "La foto aérea no llega: el servicio del IGN no responde"; else if (left) text = "Cargando la foto aérea";
-    this.hint.replaceChildren(h("b", {}, text), h("span", {}, "Botón derecho: girar", h("i"), "Rueda: acercar", h("i"), "W A S D: moverse", ...(["elegir", "arbol", "objeto", "hueco"].includes(ed.tool) ? [] : [h("i"), "Mayús: recto", h("i"), "Alt: sin ajustar"])));
+    this.hint.replaceChildren(h("b", {}, text), h("span", {}, "Botón derecho: girar", h("i"), "Rueda: acercar", h("i"), "W A S D: moverse", ...(["elegir", "arbol", "objeto", "hueco", "borrar", "edificio"].includes(ed.tool) ? [] : ed.tool === "pincel" ? [h("i"), "Mayús: recto"] : [h("i"), "Mayús: recto", h("i"), "Alt: sin ajustar"])));
   }
 
   private card(): Node[] {
     const { ed } = this;
     if (ed.sel) return this.inspect();
-    const { opt } = ed, title = h("h2", {}, TOOLS.find((t) => t[0] === ed.tool)![1]), again = () => { this.draw(); ed.point(); };
+    const { opt } = ed, title = h("h2", {}, TOOLS.find((t) => t[0] === ed.tool)![1]), again = () => { this.draw(); ed.point(); }, some = (...l: Child[]) => l.filter(Boolean) as Node[];
     if (["muro", "arbol", "objeto"].includes(ed.tool) && !this.pictures.size) this.shoot();
     switch (ed.tool) {
       case "calle": return [title, ...(opt.trazar ? [
         this.slider("Calzada", opt.via.w, 2.5, 24, 0.1, "m", (v) => { opt.via.w = v; }), this.slider("Aceras", opt.via.walk, 0, 15, 0.1, "m", (v) => { opt.via.walk = v; }),
         this.choice("Aparcamiento", BAY_NAMES, opt.via.bay, (v) => { opt.via.bay = v; again(); }), this.button("elegir", "Volver a elegir calles", () => { opt.trazar = false; ed.use("calle"); }),
       ] : [h("p", {}, "Elige una calle del mapa. Verás su corte con las medidas de la calzada, el aparcamiento y las aceras."), this.button("mas", "Trazar una calle nueva", () => { opt.trazar = true; ed.use("calle"); })])];
+      case "borrar": { const { goma } = opt; return some(title, this.slider("Ancho de la goma", goma.r * 2, 0.3, 30, 0.1, "m", (v) => { goma.r = v / 2; }), h("h3", {}, "Qué borra"), ...BROOM.map(([k, name]) => this.check(name, goma.que[k], (v) => { goma.que[k] = v; again(); })), this.check("Calles enteras, solo con un clic", goma.calles, (v) => { goma.calles = v; again(); }),
+        h("h3", {}, "Al hacer clic"), goma.que.coches && this.choice("En un coche", [[1, "Toda la fila"], [0, "Solo ese"]], +goma.fila, (v) => { goma.fila = !!v; again(); }), goma.que.muros && this.choice("En un muro", [[0, "Muro entero"], [1, "Solo el tramo"]], +goma.tramo, (v) => { goma.tramo = !!v; again(); }), h("p", {}, "Lo marcado en rojo es lo que se va a borrar. Ctrl+Z lo recupera.")); }
+      case "pincel": { const { pincel } = opt, { k } = pincel; return some(title, this.slider("Ancho", pincel.r * 2, 0.3, 30, 0.1, "m", (v) => { pincel.r = v / 2; }), this.grounds(k, (v) => { pincel.k = v; again(); }, true), k === "pista" && this.courts(opt.pista, (c) => { opt.pista = c; again(); }), k !== "original" && this.slabs(k, pincel.m[k], (m) => { pincel.m[k] = m; again(); }),
+        h("p", {}, k === "original" ? "Devuelve el suelo que había en el mapa." : k === "asfalto" ? "Cambia el suelo, no el tráfico. Para que pasen coches, traza una calle en Calles." : "Con Mayús pintas en línea recta desde la última pincelada."), h("p", {}, "Teclas + y −, o Mayús y rueda: cambiar el ancho.")); }
+      case "edificio": return some(title, ed.style ? h("p", {}, "Haz clic en los edificios que deben quedar igual.") : h("p", {}, "Elige un edificio. Podrás ponerle otra fachada del juego o cambiar por separado las ventanas, el bajo, los colores y la cubierta."), ed.style && this.button("salir", "Dejar de copiar", () => { ed.style = null; this.draw(); }));
       case "suelo": return [title, this.grounds(opt.suelo, (k) => { opt.suelo = k; again(); }), opt.suelo === "pista" ? this.courts(opt.pista, (c) => { opt.pista = c; again(); }) : "" as unknown as Node,
         this.choice("Forma", [["zona", "Contorno"], ["franja", "Franja"]], opt.forma, (v) => { opt.forma = v; ed.use("suelo"); }),
         ...(opt.forma === "franja" ? [this.slider("Ancho", opt.ancho, 0.3, 20, 0.1, "m", (v) => { opt.ancho = v; }), this.choice("Respecto a la línea", [[-1, "Izquierda"], [0, "Centrada"], [1, "Derecha"]], opt.lado, (v) => { opt.lado = v; again(); })] : [])].filter(Boolean);
@@ -141,8 +172,8 @@ export class Panel {
         h("p", {}, opt.aparcar === "recinto" ? "Dentro del contorno se reparten filas dobles con sus calles." : "La línea que traces es el bordillo. Las plazas salen hacia un lado.")].filter(Boolean) as Node[];
       case "arbol": return [title, this.shelf(TREES.map(([n], k): [number, string] => [k, n]), opt.arbol, "a", (k) => { opt.arbol = k; opt.copa = TREES[k][1]; again(); }), this.slider("Radio de copa", opt.copa, 0.4, 9, 0.1, "m", (v) => { opt.copa = v; }), this.slider("Separación en hilera", opt.paso, 1, 30, 0.5, "m", (v) => { opt.paso = v; })];
       case "objeto": return [title, ...CATALOGUE.flatMap(([name, list]) => [h("h3", {}, name), this.shelf(list, opt.objeto, "o", (k) => { opt.objeto = k; again(); })]), this.slider("Separación en fila", opt.hueco, 0.5, 30, 0.1, "m", (v) => { opt.hueco = v; })];
-      case "marca": return [title, this.choice("Tipo", MARKS, opt.marca, (v) => { opt.marca = v; again(); }), h("p", {}, opt.marca === "cebra" ? "Haz clic en un bordillo y luego en el de enfrente." : "Para quitar las que ya hay, usa Limpiar zona solo con Marcas viales.")];
-      case "zona": return [title, this.choice("Qué hacer", [["vaciar", "Vaciar"], ["original", "Devolver al original"]], opt.accion, (v) => { opt.accion = v; again(); }), ...(opt.accion === "vaciar" ? ([["muros", "Muros y vallas"], ["arboles", "Árboles"], ["objetos", "Mobiliario"], ["coches", "Coches aparcados"], ["marcas", "Marcas viales"]] as const).map(([k, name]) => this.check(name, opt.limpiar[k], (v) => { opt.limpiar[k] = v; })) : [h("p", {}, "Olvida todo lo que hayas quitado o añadido dentro del contorno.")])];
+      case "marca": return [title, this.choice("Tipo", MARKS, opt.marca, (v) => { opt.marca = v; again(); }), h("p", {}, opt.marca === "cebra" ? "Haz clic en un bordillo y luego en el de enfrente." : "Para quitar las que ya hay, usa Borrar.")];
+      case "zona": return [title, this.choice("Qué hacer", [["vaciar", "Vaciar"], ["original", "Devolver al original"]], opt.accion, (v) => { opt.accion = v; again(); }), ...(opt.accion === "vaciar" ? BROOM.map(([k, name]) => this.check(name, opt.limpiar[k], (v) => { opt.limpiar[k] = v; })) : [h("p", {}, "Olvida todo lo que hayas quitado o añadido dentro del contorno.")])];
       default: return [title, this.tally()];
     }
   }
@@ -159,7 +190,7 @@ export class Panel {
   private inspect(): Node[] {
     const { ed } = this, sel = ed.sel!, f = ed.view(), lane = sel.t === "calle" ? ed.world.composer.lane(sel.key!) : null, title = h("h2", {}, lane?.n || NAMES[sel.t]);
     const acts = (...more: Child[]) => h("div", { className: "acts" }, ...more, sel.t !== "calle" && sel.t !== "coche" && this.button("mas", "Duplicar", () => ed.copy(), { key: "Ctrl+D" }), sel.t !== "calle" && this.button("borrar", ed.vertex >= 0 ? "Borrar punto" : "Borrar", () => ed.erase(), { key: "Supr" }));
-    if (!f) return [title, acts()];
+    if (!f) return [title, acts(), h("p", {}, "Con Borrar puedes quitar la fila entera.")];
     const live = (next: Feature, done: boolean) => (done ? ed.commit(next) : ed.preview(next));
     if (["muro", "arbol", "objeto"].includes(f.t) && !this.pictures.size) this.shoot();
     switch (f.t) {
@@ -167,12 +198,34 @@ export class Panel {
       case "muro": return [title, h("p", {}, `${num(lengthOf(f.p))} m de largo. Arrastra los puntos blancos para darle forma.`), acts(), this.shelf(FENCES, f.k, "m", (k) => ed.commit({ ...f, k }))];
       case "arbol": return [title, this.slider("Radio de copa", f.r, 0.4, 9, 0.1, "m", (r, d) => live({ ...f, r }, d)), acts(), this.shelf(TREES.map(([n], k): [number, string] => [k, n]), f.k, "a", (k) => ed.commit({ ...f, k }))];
       case "objeto": return [title, acts(this.button("girar", "Girar", () => ed.spin(1), { key: "R" })), ...CATALOGUE.flatMap(([name, list]) => [h("h3", {}, name), this.shelf(list, f.k, "o", (k) => ed.commit({ ...f, k }))])];
-      case "suelo": return [title, h("p", {}, ed.measure(f.p, true)), acts(), this.grounds(f.k, (k) => ed.commit({ ...f, k, c: k === "pista" ? ed.opt.pista : undefined })), ...(f.k === "pista" ? [this.courts(f.c, (c) => ed.commit({ ...f, c }))] : [])];
+      case "suelo": return [title, f.r ? this.slider("Ancho", f.r * 2, 0.3, 30, 0.1, "m", (v, d) => live({ ...f, r: v / 2 }, d)) : h("p", {}, ed.measure(f.p, true)), acts(), this.grounds(f.k, (k) => ed.commit({ ...f, k, m: undefined, c: k === "pista" ? ed.opt.pista : undefined }), true), ...(f.k === "pista" ? [this.courts(f.c, (c) => ed.commit({ ...f, c }))] : []), ...[this.slabs(f.k, f.m, (m) => ed.commit({ ...f, m }))].filter((n) => !!n)];
+      case "edificio": return this.house(f);
       case "fila": return [title, this.choice("Forma de aparcar", BAY_NAMES.slice(1) as [Exclude<Bay, "no">, string][], f.k, (k) => ed.commit({ ...f, k })), this.slider("Plazas ocupadas", f.full, 0, 1, 0.05, "%", (full, d) => live({ ...f, full }, d)), acts(this.button("voltear", "Cambiar de lado", () => ed.commit({ ...f, side: f.side > 0 ? -1 : 1 })))];
       case "recinto": return [title, h("p", {}, `${ed.measure(f.p, true)}, ${lotPlan(f).places} plazas`), this.slider("Plazas ocupadas", f.full, 0, 1, 0.05, "%", (full, d) => live({ ...f, full }, d)), acts()];
       case "marca": return [title, this.choice("Tipo", MARKS, f.k, (k) => ed.commit({ ...f, k })), acts()];
       default: return [title, acts()];
     }
+  }
+
+  /** Ficha de un edificio: modelo completo, partes, colores y cubierta. */
+  private house(f: Facade): Node[] {
+    const { ed } = this, b = ed.building, o = ed.opt.edificio;
+    if (!b) return [h("h2", {}, "Edificio")];
+    const { edge = -1 } = ed.sel!, only = ed.walls(b), now = facade(b, f, only ? edge : undefined), kin = ed.world.siblings(b).length, again = () => this.draw(), pic = (name: string) => this.swatches.look(name);
+    // a una pared suelta no se le cambia la cubierta ni el modelo; sin plantas altas, todo es bajo
+    const parts = ([["modelo", "Modelos"], ["color", "Colores"], ["win", "Plantas altas"], ["low", now.tall ? "Planta baja" : "Fachada"], ["bay", "Terrazas"], ["cubierta", "Cubierta"]] as [typeof o.parte, string][]).filter(([k]) => !(only && (k === "modelo" || k === "cubierta")) && !(!now.tall && (k === "win" || k === "bay")) && !(now.only && k === "low"));
+    const part = parts.some(([k]) => k === o.parte) ? o.parte : parts[0][0], first = part === "bay" ? "Balcones y terrazas" : part === "low" ? "Puertas y locales" : "Ventanas", body: Child[] = [], faces = (on: string | undefined, set: (k: string) => void) => [...FACES].sort((x, y) => +(y[0] === first) - +(x[0] === first)).flatMap(([name, list]) => [h("h3", {}, name), this.shelf(list.map(([k, , n]): [string, string] => [k, n]), on ?? "", "f", set, (k) => this.swatches.tex(list.find((l) => l[0] === k)![1], part === "low" ? now.base : now.wall), "faces")]);
+    if (part === "modelo") body.push(...MODELS.flatMap(([name, list]) => [h("h3", {}, name), this.shelf(list, f.look ?? b.l ?? "", "l", (look) => { const { id, t, key, roof, top } = f; ed.commit({ id, t, key, look, ...(roof ? { roof } : {}), ...(top ? { top } : {}) }); }, pic, "faces")]));
+    else if (part === "win") body.push(...faces(now.win, (win) => ed.dress(f, { win })));
+    else if (part === "low") body.push(...faces(now.low, (low) => ed.dress(f, { low })));
+    else if (part === "bay") body.push(this.button("", "Sin terrazas", () => ed.dress(f, { bay: "no" }), { on: now.bay === "no" }), ...faces(now.bay, (bay) => ed.dress(f, { bay })));
+    else if (part === "color") body.push(this.paints("Pared", now.wall, PAINTS, (wall) => ed.dress(f, { wall })), now.tall && !now.only && this.paints("Planta baja", now.base, PAINTS, (base) => ed.dress(f, { base })), !only && this.paints("Cornisa", now.trim, PAINTS, (trim) => ed.commit({ ...f, trim })));
+    else body.push(this.shelf(COVERS.map(([k, , n]): [string, string] => [k, n]), now.roof, "r", (roof) => ed.commit({ ...f, roof }), (k) => this.swatches.tex(COVERS.find((c) => c[0] === k)![1], now.top), "faces"), this.paints("Color", now.top, TILES, (top) => ed.commit({ ...f, top })));
+    const style = (): Dress => ed.look(b, f);
+    return [h("h2", {}, b.n || "Edificio"),
+      h("div", { className: "acts" }, this.button("copiar", "Copiar a otros", () => { const d = style(); ed.use("edificio"); ed.select(null); ed.style = d; this.draw(); }), kin > 1 && this.button("edificio", `Aplicar a los ${num(kin)} de la promoción`, () => { const s = ed.sel; ed.wear(ed.world.siblings(b), style()); ed.select(s); }), f.id && this.button("undo", "Volver al original", () => ed.doc.remove(f.id))),
+      this.choice("Dónde", [[0, "Todo el edificio"], [1, "Solo esta pared"]], +!!only, (v) => { o.pared = !!v; if (v && edge < 0) this.say("Haz clic en la pared que quieras cambiar"); again(); }),
+      this.choice("Qué cambiar", parts, part, (k) => { o.parte = k; this.side.scrollTop = 0; again(); }), ...body.filter(Boolean) as Node[]];
   }
 
   private street(f: Road | Street, live: (f: Feature, done: boolean) => void): Child[] & Node[] {
@@ -191,7 +244,7 @@ export class Panel {
 
   /** Guardar, traer y descartar. */
   private foot() {
-    const { ed } = this, { doc } = ed, file = h("input", { type: "file", accept: ".json,application/json", hidden: true }), lost = ed.world.scene.lost;
+    const { ed } = this, { doc } = ed, file = h("input", { type: "file", accept: ".json,application/json", hidden: true }), lost = ed.world.lost;
     file.onchange = async () => { const f = file.files?.[0]; if (!f) return; try { await doc.open(f); this.say("Cambios cargados"); } catch { this.say("Ese fichero no es de cambios del mapa"); } };
     const state = doc.full ? "No caben más cambios en este navegador. Guarda el fichero." : !doc.dirty ? (doc.count ? "Igual que el mapa del proyecto" : "Sin cambios") : `${num(doc.count)} ${doc.count === 1 ? "cambio guardado" : "cambios guardados"} en este navegador`;
     return h("footer", {},

@@ -86,7 +86,8 @@ export class Terrain {
     const id = `${x0},${z0}`, w = x1 - x0, h = z1 - z0;
     if (!this.saved.has(id)) { const data = new Uint8Array(w * h); this.window(x0, z0, w, h, (i, k) => { data[k] = this.classes[i]; }); this.saved.set(id, { x0, z0, w, h, data }); }
     const W = this.info.size[0], at = (c: number, r: number) => (z0 - this.info.north + r) * W + x0 - this.info.west + c;
-    return { get: (c: number, r: number) => this.classes[at(c, r)] as Surface, set: (c: number, r: number, v: Surface) => { this.classes[at(c, r)] = v; } };
+    const { data } = this.saved.get(id)!;
+    return { get: (c: number, r: number) => this.classes[at(c, r)] as Surface, was: (c: number, r: number) => data[r * w + c] as Surface, set: (c: number, r: number, v: Surface) => { this.classes[at(c, r)] = v; } };
   }
   /** Clase del suelo antes de los cambios. */
   original(x: number, z: number): Surface {

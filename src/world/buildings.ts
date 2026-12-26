@@ -3,7 +3,9 @@ import { random } from "../core/math";
 import { Surface, type Building, type Deck, type Terrain, type WorldInfo } from "./data";
 import { Tex } from "./textures";
 import type { Walls } from "./collision";
+import type { Solid } from "./layer";
 import { LOOKS, type Look } from "./looks";
+import { faceKey, faceOf, ROOFS, type Dress, type Skin } from "./skins";
 import { axis, frontOn, panes } from "./venues";
 
 const enum Kind { House, Block, Shop, School, Hall, Annex }
@@ -19,7 +21,6 @@ const PALETTE: Record<number, string[]> = {
 const BRICKS = ["#b86f4c", "#c4855c", "#a85f45", "#c99a70"];
 const SHOPS = [Tex.ShopA, Tex.ShopB, Tex.ShopC, Tex.ShopD, Tex.Shutter];
 const FLOOR = 3;
-const ROOFS: Record<string, Tex> = { metal: Tex.RoofMetal, tile: Tex.RoofTile, flat: Tex.RoofFlat, solar: Tex.Solar, turf: Tex.Base, plain: Tex.Plain };
 
 /** Acumula triángulos con el formato de vértice de worldMaterial. */
 class Batch {
@@ -66,10 +67,13 @@ class Batch {
 const tone = ([r, g, b]: number[], vivid: number, light: number) => { const m = (r + g + b) / 3, f = (v: number) => Math.max(0, Math.min(1, (m + (v - m) * vivid) * light / 255)); return new THREE.Color(f(r), f(g), f(b)); };
 const srgb = (hex: string) => { const c = new THREE.Color(); c.setStyle(hex, THREE.LinearSRGBColorSpace); return c; };
 
-export function buildingsGeometry(list: Building[], walls: Walls): THREE.BufferGeometry | null {
+/** Lo que distingue a un edificio de los demás, sacado de su posición: sirve de clave aunque el mapa se vuelva a generar. */
+export const buildingKey = ({ r: [r], b }: Building) => `e:${r[0]},${r[1]},${r[2]},${r[3]},${r.length}${b === undefined ? "" : `,${b}`}`;
+
+export function buildingsGeometry(list: Building[], walls: Solid, dresses: Map<string, Dress>): THREE.BufferGeometry | null {
   if (!list.length) return null;
   const batch = new Batch();
-  for (const b of list) addBuilding(batch, b, walls);
+  for (const b of list) addBuilding(batch, b, walls, dresses.size ? dresses.get(buildingKey(b)) : undefined);
   return batch.geometry();
 }
 
@@ -238,29 +242,67 @@ function split(batch: Batch, i: number, a: number[], b: number[], ground: boolea
   return [[i, a[0], a[1], p[0], p[1], -Infinity], [i, p[0], p[1], q[0], q[1], v.level + v.top], [i, q[0], q[1], b[0], b[1], -Infinity]];
 }
 
-function addBuilding(batch: Batch, b: Building, walls: Walls) {
-  const look = b.l ? LOOKS[b.l] : undefined;
-  const rnd = random(b.s);
+/** Aspecto que le toca a un edificio por su tipo, su promoción y su semilla. `rnd` y `own` siguen sorteando desde donde lo deja. */
+function traits(b: Building) {
+  const look = b.l ? LOOKS[b.l] : undefined, rnd = random(b.s);
   // el estilo es de la promoción; dentro de ella, alguna casa se sale de la norma
-  const row = random(b.y ?? b.s), own = b.k === Kind.House && rnd() < 0.22 ? rnd : row;
+  const row = random(b.y ?? b.s), pick = b.k === Kind.House && rnd() < 0.22 ? rnd : row;
   const brick = b.k === Kind.Block && row() < 0.45;
-  const palette = brick ? BRICKS : PALETTE[b.k], own1 = random(b.s + b.r[0][0] * 7 + b.r[0][1] * 13);
-  const wallColor = srgb(b.w ?? (look ? look.wall[Math.floor(own1() * look.wall.length)] : palette[Math.floor(own() * palette.length)]));
+  const palette = brick ? BRICKS : PALETTE[b.k], own = random(b.s + b.r[0][0] * 7 + b.r[0][1] * 13);
+  const wall = b.w ?? (look ? look.wall[Math.floor(own() * look.wall.length)] : palette[Math.floor(pick() * palette.length)]);
   const model = row();
-  const roof = b.l || b.m ? tone(b.c, 1, 1.13) : tone(b.c, 1.6, b.k === Kind.House ? 1.26 : 1.2);
-  const red = b.c[0] > b.c[2] * 1.22;
+  const shops = b.k === Kind.Shop || (b.k === Kind.Block && row() < 0.4);
+  const ground = b.k === Kind.House ? (row() < 0.5 ? Tex.HouseGarage : Tex.HouseDoor) : b.k === Kind.School ? Tex.PairWin : brick ? Tex.BrickPortal : Tex.BlockPortal;
+  const upper = b.k === Kind.House ? (model < 0.3 ? Tex.HouseUp : model < 0.55 ? Tex.HouseUpB : model < 0.78 ? Tex.HouseUpC : Tex.HouseUpD) : brick ? (model < 0.5 ? Tex.BrickUp : Tex.BrickUpB) : b.k === Kind.Block ? (model < 0.4 ? Tex.BlockUp : model < 0.7 ? Tex.BlockUpB : Tex.BlockUpC) : Tex.PairWin;
+  return { look, rnd, own, brick, wall, model, shops, upper, ground };
+}
+type Traits = ReturnType<typeof traits>;
+
+const restyled = (s: Skin) => !!(s.win || s.low || s.bay);
+/** Fachada de una pared con lo elegido a mano. Sin texturas ni promoción de por medio no hay: vale la que sale por el tipo de edificio. */
+function outfit(b: Building, t: Traits, s: Dress): Look | undefined {
+  const { look } = t;
+  if (!restyled(s)) return look && { ...look, trim: s.trim ?? look.trim, side: s.wall && look.side ? [s.wall] : look.side, groundWall: s.base ?? (s.wall ? undefined : look.groundWall) };
+  const plain = b.k === Kind.Annex ? Tex.Plain : b.k === Kind.Hall ? Tex.Hall : undefined;
+  const base: Look = look ?? { wall: [], win: plain ?? t.upper, ground: plain ?? t.ground, shops: t.shops, step: b.k === Kind.House ? 5.5 : b.k === Kind.School ? 6 : b.k === Kind.Hall ? 4 : 5 };
+  return {
+    ...base, trim: s.trim ?? base.trim, win: faceOf(s.win) ?? base.win, ground: faceOf(s.low) ?? base.ground, shops: s.low ? false : base.shops, side: s.win ? undefined : s.wall && base.side ? [s.wall] : base.side,
+    groundWall: s.base ?? (s.wall ? undefined : base.groundWall), ...(s.bay === "no" ? { bay: undefined, every: undefined, corners: undefined } : s.bay ? { bay: faceOf(s.bay), every: base.every ?? 3 } : {}),
+  };
+}
+/** Una nave de una sola planta muy alta se reparte en plantas cuando se le elige la fachada: si no, una ventana la ocuparía entera. */
+const lofty = (b: Building) => b.f <= 1 && b.b === undefined && b.t - b.g > 5.2;
+const storeys = (b: Building, y0: number, d: Dress) => (lofty(b) && [d, ...Object.values(d.sides ?? {})].some(restyled) ? Math.round((b.t - y0) / 3.2) : Math.max(1, b.f));
+
+/** Cómo está ahora una pared de un edificio, para enseñarlo. */
+export function facade(b: Building, d: Dress, edge?: number): Required<Pick<Skin, "wall" | "base">> & { win?: string; low?: string; bay: string; trim: string; roof: string; top: string; /** Tiene plantas altas; solo tiene plantas altas, porque está en el aire. */ tall: boolean; only: boolean } {
+  const seen = d.look ? { ...b, l: d.look, w: undefined } : b, t = traits(seen), s = { ...d, ...(edge === undefined ? {} : d.sides?.[edge]) }, look = outfit(seen, t, s), wall = s.wall ?? t.wall, hall = b.k === Kind.Hall ? Tex.Hall : b.k === Kind.Annex ? Tex.Plain : undefined;
+  return {
+    wall, base: look?.groundWall ?? s.base ?? wall, win: faceKey(look?.win ?? hall ?? t.upper), low: look?.shops || (!look && t.shops) ? undefined : faceKey(look?.ground ?? hall ?? t.ground), bay: faceKey(look?.bay) ?? "no",
+    roof: d.roof ?? b.m ?? cover(b), top: d.top ?? `#${roofColor(seen).getHexString(THREE.LinearSRGBColorSpace)}`, trim: look?.trim ?? d.trim ?? wall, tall: b.f > 1 || lofty(b) || b.b !== undefined, only: b.b !== undefined,
+  };
+}
+const reddish = (b: Building) => b.c[0] > b.c[2] * 1.22;
+const roofColor = (b: Building) => (b.l || b.m ? tone(b.c, 1, 1.13) : tone(b.c, 1.6, b.k === Kind.House ? 1.26 : 1.2));
+const cover = (b: Building) => (b.q ? "tile" : b.k === Kind.Hall ? "metal" : reddish(b) && (b.k === Kind.School || b.k === Kind.House) ? "tile" : "flat");
+
+function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
+  if (d?.look) b = { ...b, l: d.look, w: undefined };
+  const all = traits(b), { rnd, own, brick, model, shops, upper, ground } = all, color = srgb(all.wall);
+  /** Acabado de cada pared: el del edificio o, si se ha cambiado, el suyo. */
+  const finish = (s: Dress) => { const wall = s.wall ? srgb(s.wall) : color; return { look: outfit(b, all, s), wall, low: s.base ? srgb(s.base) : wall, top: s.trim ? srgb(s.trim) : wall }; };
+  const whole = d ? finish(d) : { look: all.look, wall: color, low: color, top: color }, { look, wall: wallColor } = whole;
+  const roof = d?.top ? srgb(d.top) : roofColor(b), roofed = d?.roof ?? b.m;
+  const red = reddish(b);
   const rings = b.r.map((r) => Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i] / 10, r[2 * i + 1] / 10]));
   const y0 = b.b ?? b.g;
   const parapet = b.a ?? (b.k === Kind.Annex || b.k === Kind.Hall ? 0.2 : 0.8);
   const four = b.k === Kind.House && red && rings.length === 1 ? corners(rings[0]) : null, eaves = four ? four.map((i) => rings[0][i]) : rings[0];
   const ridge = four ? ridgeOf(eaves, b.p && four.map((i) => b.p![i])) : null;
-  const shops = b.k === Kind.Shop || (b.k === Kind.Block && row() < 0.4);
-  const upper = b.k === Kind.House ? (model < 0.3 ? Tex.HouseUp : model < 0.55 ? Tex.HouseUpB : model < 0.78 ? Tex.HouseUpC : Tex.HouseUpD) : brick ? (model < 0.5 ? Tex.BrickUp : Tex.BrickUpB) : b.k === Kind.Block ? (model < 0.4 ? Tex.BlockUp : model < 0.7 ? Tex.BlockUpB : Tex.BlockUpC) : Tex.PairWin;
-  const ground = b.k === Kind.House ? (row() < 0.5 ? Tex.HouseGarage : Tex.HouseDoor) : b.k === Kind.School ? Tex.PairWin : brick ? Tex.BrickPortal : Tex.BlockPortal;
   // la planta baja llega hasta el suelo aunque haya desnivel
-  const floors = Math.max(1, b.f);
+  const floors = storeys(b, y0, d ?? {});
   const pitched = ridge !== null || !!b.q, eave = b.t - (pitched ? 0.2 : parapet);
-  const upperBase = b.b ? y0 : Math.max(y0 + 1, eave - (look?.rise ?? (floors - 1) * FLOOR));
+  const upperBase = b.b ? y0 : Math.max(y0 + 1, eave - (look?.rise ?? (floors - 1) * (floors === Math.max(1, b.f) ? FLOOR : (eave - y0) / floors)));
 
   let first = 0;
   for (const ring of rings) {
@@ -268,26 +310,27 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
       const len = Math.hypot(bx - ax, bz - az), e = first + i;
       if (len < 0.05) continue;
       const party = b.p?.[e] === 1;
+      const edge = d?.sides?.[e], { look: face, wall: paint, low, top } = edge ? finish({ ...d, ...edge }) : whole;
       batch.low = hole;
       if (!party && b.b === undefined && hole === -Infinity) walls.add(ax, az, bx, bz);
-      if (look && !party && len >= 2.2) {
-        lookFacade(batch, look, look.court && b.p?.[e] === 2 ? srgb(look.court) : wallColor, b, own1, [ax, az, bx, bz, len], y0, upperBase, eave, floors, [[ax, az, 0, ring.length - 1], [bx, bz, 1, 1]].map(([x, z, k, d]) => ring[(i + k) % ring.length][0] === x && ring[(i + k) % ring.length][1] === z && b.p?.[first + (i + d) % ring.length] !== 1));
+      if (face && !party && len >= 2.2) {
+        lookFacade(batch, face, face.court && b.p?.[e] === 2 && paint === color ? srgb(face.court) : paint, b, own, [ax, az, bx, bz, len], y0, upperBase, eave, floors, [[ax, az, 0, ring.length - 1], [bx, bz, 1, 1]].map(([x, z, k, d]) => ring[(i + k) % ring.length][0] === x && ring[(i + k) % ring.length][1] === z && b.p?.[first + (i + d) % ring.length] !== 1));
       } else if (party || len < 2.2 || b.k === Kind.Annex) {
-        batch.paint(wallColor, Tex.Plain).wall(ax, az, bx, bz, party ? Math.max(y0, b.t - 5) : y0, b.t, len / 3, (b.t - y0) / 3);
+        batch.paint(paint, Tex.Plain).wall(ax, az, bx, bz, party ? Math.max(y0, b.t - 5) : y0, b.t, len / 3, (b.t - y0) / 3);
       } else if (b.k === Kind.Hall) {
-        batch.paint(wallColor, Tex.Hall).wall(ax, az, bx, bz, y0, b.t, Math.round(len / 4), 1);
+        batch.paint(paint, Tex.Hall).wall(ax, az, bx, bz, y0, b.t, Math.round(len / 4), 1);
       } else {
         const n = Math.max(1, Math.round(len / (b.k === Kind.School ? 6 : b.k === Kind.Block ? 5 : 5.5)));
         if (b.b === undefined && shops) {
           // cada local tiene su propio escaparate
-          for (let j = 0; j < n; j++) batch.paint(wallColor, SHOPS[Math.floor(rnd() * SHOPS.length)]).wall(ax + (bx - ax) * j / n, az + (bz - az) * j / n, ax + (bx - ax) * (j + 1) / n, az + (bz - az) * (j + 1) / n, y0, upperBase, 1, 1);
-        } else if (b.b === undefined) batch.paint(wallColor, ground).wall(ax, az, bx, bz, y0, upperBase, n, 1);
-        if (floors > 1) batch.paint(wallColor, upper).wall(ax, az, bx, bz, upperBase, eave, n, b.b ? Math.max(1, Math.round((eave - y0) / FLOOR)) : floors - 1);
-        batch.paint(wallColor, Tex.Plain).wall(ax, az, bx, bz, eave, b.t, len / 3, 0.3);
-        if (b.k === Kind.Block && !(brick && model >= 0.5) && len > 9 && b.b === undefined) balconies(batch, wallColor, ax, az, bx, bz, len, n, upperBase, floors - 1);
+          for (let j = 0; j < n; j++) batch.paint(low, SHOPS[Math.floor(rnd() * SHOPS.length)]).wall(ax + (bx - ax) * j / n, az + (bz - az) * j / n, ax + (bx - ax) * (j + 1) / n, az + (bz - az) * (j + 1) / n, y0, upperBase, 1, 1);
+        } else if (b.b === undefined) batch.paint(low, ground).wall(ax, az, bx, bz, y0, upperBase, n, 1);
+        if (floors > 1) batch.paint(paint, upper).wall(ax, az, bx, bz, upperBase, eave, n, b.b ? Math.max(1, Math.round((eave - y0) / FLOOR)) : floors - 1);
+        batch.paint(top, Tex.Plain).wall(ax, az, bx, bz, eave, b.t, len / 3, 0.3);
+        if (b.k === Kind.Block && !(brick && model >= 0.5) && len > 9 && b.b === undefined) balconies(batch, paint, ax, az, bx, bz, len, n, upperBase, floors - 1);
       }
       // cara interior del pretil
-      if (!pitched) batch.paint(wallColor, Tex.Plain).wall(bx, bz, ax, az, b.t - parapet, b.t, len / 3, 0.3);
+      if (!pitched) batch.paint(paint, Tex.Plain).wall(bx, bz, ax, az, b.t - parapet, b.t, len / 3, 0.3);
       batch.low = -Infinity;
     }
     first += ring.length;
@@ -298,7 +341,7 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
     ring.forEach((p, i) => { const q = ring[(i + 1) % 4]; batch.wall(p[0], p[1], q[0], q[1], y, y + 3.4, 2, 1); });
     flatRoof(batch.paint(roof, Tex.RoofFlat), [ring], y + 3.4, false);
   }
-  if (!pitched && b.b === undefined && !b.m && floors > 1) rooftop(batch, b, rings[0], b.t - parapet, wallColor, roof);
+  if (!pitched && b.b === undefined && (!roofed || (d?.roof === "flat" && !b.m)) && floors > 1) rooftop(batch, b, rings[0], b.t - parapet, wallColor, roof);
   if (b.b !== undefined) flatRoof(batch.paint(wallColor, Tex.Plain), rings, y0, true);
   if (b.u) {
     batch.paint(wallColor, Tex.Plain);
@@ -309,9 +352,9 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
     }
   }
   if (b.o) for (let i = 0; i < b.o.length; i += 3) post(batch.paint(srgb(b.oc ?? "#e6e4de"), Tex.Plain), b.o[i], b.o[i + 1], b.o[i + 2], y0, b.oc ? 0.08 : 0.14);
-  if (b.q) hipped(batch.paint(roof, ROOFS[b.m ?? "tile"]), b.q, b.t - 0.15);
-  else if (ridge !== null) gable(batch, eaves, ridge, b.t - 0.2, roof, wallColor);
-  else flatRoof(batch.paint(roof, b.m ? ROOFS[b.m] : b.k === Kind.Hall ? Tex.RoofMetal : red && b.k === Kind.School ? Tex.RoofTile : Tex.RoofFlat), rings, b.t - parapet, false);
+  if (b.q) hipped(batch.paint(roof, ROOFS[roofed ?? "tile"]), b.q, b.t - 0.15);
+  else if (ridge !== null) gable(batch, eaves, ridge, b.t - 0.2, roof, wallColor, roofed ? ROOFS[roofed] : Tex.RoofTile);
+  else flatRoof(batch.paint(roof, roofed ? ROOFS[roofed] : b.k === Kind.Hall ? Tex.RoofMetal : red && b.k === Kind.School ? Tex.RoofTile : Tex.RoofFlat), rings, b.t - parapet, false);
 }
 
 /** Lo que se ve en las azoteas: castillete y depósito o placa en las casas, y chimeneas en los bloques. Su sitio exacto es inventado. */
@@ -454,7 +497,7 @@ function ridgeOf(q: number[][], party?: number[]): number | null {
   return L[0] < L[1] ? 0 : 1;
 }
 
-function gable(batch: Batch, q: number[][], start: number, y: number, roof: THREE.Color, wall: THREE.Color) {
+function gable(batch: Batch, q: number[][], start: number, y: number, roof: THREE.Color, wall: THREE.Color, tex: Tex) {
   const at = (i: number) => q[(start + i) % 4];
   const mid = (a: number[], b: number[]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   const span = Math.hypot(at(1)[0] - at(0)[0], at(1)[1] - at(0)[1]);
@@ -463,7 +506,7 @@ function gable(batch: Batch, q: number[][], start: number, y: number, roof: THRE
   const p = (v: number[], h: number) => [v[0], h, v[1]];
   const len = Math.hypot(m1[0] - m0[0], m1[1] - m0[1]) || 1;
   const axis: [number, number] = [(m1[0] - m0[0]) / len, (m1[1] - m0[1]) / len];
-  batch.paint(roof, Tex.RoofTile);
+  batch.paint(roof, tex);
   batch.tri(p(at(1), y), p(at(2), y), p(m1, top), 3, axis); batch.tri(p(at(1), y), p(m1, top), p(m0, top), 3, axis);
   batch.tri(p(at(3), y), p(at(0), y), p(m0, top), 3, axis); batch.tri(p(at(3), y), p(m0, top), p(m1, top), 3, axis);
   batch.paint(wall, Tex.Plain);

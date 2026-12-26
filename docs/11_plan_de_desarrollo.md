@@ -36,4 +36,4 @@ Las fases 3 y 4 son independientes entre sí. Recortables, en orden: bicicleta, 
 | 6. Vida | Hecha: tráfico, peatones, motos, bicicleta, abolladuras, humo, sonido, pájaros, policía y salud | Ajustes tras la prueba del usuario |
 | 7. Cierre | **Sin empezar** | FPS en equipo real, sonido y Firefox |
 
-Comprobado con `tools/verify.py` y `npm test` (132 comprobaciones).
+Comprobado con `tools/verify.py` y `npm test` (138 comprobaciones).

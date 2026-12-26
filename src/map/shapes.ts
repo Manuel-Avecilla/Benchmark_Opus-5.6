@@ -105,3 +105,28 @@ export const quad = (a: Pt, b: Pt, c: Pt, d: Pt): Pt[][] => [[a, b, c], [a, c, d
 
 /** Número repetible a partir de un texto. */
 export function hash(text: string) { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); return h >>> 0; }
+
+const disc = ([x, z]: Pt, r: number): Pt[] => Array.from({ length: 12 }, (_, i): Pt => [x + Math.cos((i * Math.PI) / 6) * r, z + Math.sin((i * Math.PI) / 6) * r]);
+/** Piezas convexas que cubre un pincel redondo de radio `r` al recorrer una línea. */
+export function sweptBy(p: Pt[], r: number): Pt[][] {
+  const out: Pt[][] = [disc(p[0], r)];
+  let run: Pt[] = [p[0]];
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i], c = p[i + 1];
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-3) continue;
+    run.push(b);
+    // en un giro fuerte se corta la cinta y un disco redondea la esquina
+    const turn = c ? Math.abs(Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]))) : Math.PI;
+    if (turn > 0.6) { out.push(...ribbon(run, -r, r), disc(b, r)); run = [b]; }
+  }
+  if (run.length > 1) out.push(...ribbon(run, -r, r), disc(run[run.length - 1], r));
+  return out;
+}
+
+/** Quita de un trazo a mano alzada los puntos que apenas lo cambian (Douglas-Peucker). */
+export function simplify(p: Pt[], slack: number): Pt[] {
+  if (p.length < 3) return p;
+  let far = 0, at = 0;
+  for (let i = 1; i < p.length - 1; i++) { const { d } = project(p[i][0], p[i][1], p[0], p[p.length - 1]); if (d > far) { far = d; at = i; } }
+  return far <= slack ? [p[0], p[p.length - 1]] : [...simplify(p.slice(0, at + 1), slack).slice(0, -1), ...simplify(p.slice(at), slack)];
+}

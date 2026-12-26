@@ -32,6 +32,7 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 | `world/` | Datos y terreno, suelo, edificios, texturas, colisiones, grafo de calles, mobiliario |
 | `map/` | Cambios a mano: formato y validación (`edits.ts`), secciones de calle (`section.ts`), filas de aparcamiento (`bays.ts`), recorte del suelo (`repave.ts`) y mezcla con el mapa (`compose.ts`) |
 | `editor/` | El editor, que solo se descarga al abrirlo: cámara, foto aérea, selección, historia, dibujo de líneas y paneles |
+| `world/skins.ts` | Catálogo de texturas, cubiertas y fachadas que se pueden elegir para un edificio |
 | `world/layer.ts` | Elementos repartidos por zonas que se rehacen por separado |
 | `actors/` | Jugador, personas, vehículos y sus modelos, tráfico |
 | `ui/` | Estilos, marcadores en pantalla (`hud.ts`), radar y mapa |

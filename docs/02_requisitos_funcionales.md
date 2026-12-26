@@ -36,5 +36,5 @@ Prioridad: **I** imprescindible; **R** recortable si peligra el mapa o el rendim
 | RF-14 | Teclado y ratón, esquema GTA de PC, fijo | I |
 | RF-15 | Efectos de sonido, y música en las persecuciones, en la pausa (con el mapa) y en la intro | I |
 | RF-16 | Interfaz solo en español | I |
-| RF-18 | Modo desarrollador para retocar el mapa a mano: calles, aceras, aparcamientos, muros, suelo, árboles, mobiliario y marcas viales | I |
+| RF-18 | Modo desarrollador para retocar el mapa a mano: calles, aceras, aparcamientos, muros, suelo, árboles, mobiliario y marcas viales, con goma, pincel y cambio de fachadas | I |
 | RF-17 | Sin guardado: cada partida empieza de cero | I |

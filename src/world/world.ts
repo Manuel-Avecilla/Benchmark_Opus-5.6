@@ -1,14 +1,15 @@
 import * as THREE from "three";
 import { Composer, keyOf, type Composed, type Scenery } from "../map/compose";
 import { loadEdits, type Edits } from "../map/edits";
-import { rasterize, repave } from "../map/repave";
-import { meet, type Box } from "../map/shapes";
-import { buildingsGeometry, decksGeometry, footbridgeGeometry, landmarksGeometry } from "./buildings";
+import { rasterize, repave, type Paving } from "../map/repave";
+import { boxOf, meet, type Box } from "../map/shapes";
+import { buildingKey, buildingsGeometry, decksGeometry, footbridgeGeometry, landmarksGeometry } from "./buildings";
 import { Walls } from "./collision";
-import { loadBuildings, loadGround, loadWorld, Surface, type GroundData, type Terrain, type WorldInfo } from "./data";
+import { loadBuildings, loadGround, loadWorld, Surface, type Building, type GroundData, type Terrain, type WorldInfo } from "./data";
 import { NIGHT } from "./daylight";
 import { Footprints } from "./footprints";
 import { fenceLayer } from "./fences";
+import type { Solid } from "./layer";
 import { furnish, thingLayer } from "./furniture";
 import { groundMesh } from "./ground";
 import { lettering } from "./lettering";
@@ -39,9 +40,11 @@ export class World {
   private signs: ReturnType<typeof signs>;
   private scrub: Scrub;
   readonly streets: StreetMap;
-  private footprints = new Footprints();
+  readonly footprints = new Footprints();
   private pending: { ix: number; iy: number; x: number; z: number }[];
   private done = new Set<string>();
+  /** Texturas de suelos y fachadas, una por capa. */
+  readonly textures: THREE.DataArrayTexture;
   private groundMat: THREE.Material;
   private buildMat: THREE.Material;
   private active = 0;
@@ -55,7 +58,7 @@ export class World {
 
   private constructor({ info, terrain, trees }: Loaded, /** Cambios aplicados. */ public edits: Edits, readonly project: Edits, /** El borrador de este navegador partió de otra versión del mapa del proyecto. */ readonly stale: boolean) {
     this.info = info; this.terrain = terrain;
-    const tex = buildTextureArray();
+    const tex = (this.textures = buildTextureArray());
     this.groundMat = worldMaterial(tex, true);
     this.groundMat.side = THREE.DoubleSide;
     this.buildMat = worldMaterial(tex, false);
@@ -96,6 +99,14 @@ export class World {
   /** Sectores con el suelo cambiado, y con qué. */
   private paved = new Map<string, string>();
   private raw = new Map<string, GroundData>();
+  /** Últimos pasos del suelo de cada sector, sin las marcas nuevas: añadir un cambio al final no obliga a rehacer los de antes. */
+  private steps = new Map<string, { how: string[]; data: GroundData }[]>();
+  private texts = new WeakMap<Paving, string>();
+  /** Descripción de un cambio de firme: dos iguales dejan el mismo suelo. */
+  private text(g: Paving) { let t = this.texts.get(g); if (!t) this.texts.set(g, (t = `${g.back ? "o" : g.cls},${g.variant},${g.color}:${g.pieces.map((p) => p.map((q) => `${q[0].toFixed(2)},${q[1].toFixed(2)}`).join()).join()};`)); return t; }
+  /** Edificios de cada sector, y en cuál está cada uno de los que han cambiado de aspecto. */
+  private blocks = new Map<string, { list: Building[]; mesh: THREE.Mesh | null }>();
+  private homes = new Map<string, string>();
   /** Aplica unos cambios sobre el mapa generado y rehace solo lo que sale distinto. Espera al suelo nuevo. */
   async edit(edits: Edits) {
     this.edits = edits;
@@ -106,7 +117,7 @@ export class World {
       let text = "";
       for (let ix = Math.floor((b.x0 - west) / sector); ix <= Math.floor((b.x1 - west) / sector); ix++) for (let iy = Math.floor((b.z0 - north) / sector); iy <= Math.floor((b.z1 - north) / sector); iy++) { const k = `${ix},${iy}`; now.set(k, (now.get(k) ?? "") + (text ||= what())); }
     };
-    for (const g of s.ground) mark(g.box, () => `${g.cls},${g.variant},${g.color}:${g.pieces.map((p) => p.map((q) => `${q[0].toFixed(2)},${q[1].toFixed(2)}`).join()).join()};`);
+    for (const g of s.ground) mark(g.box, () => this.text(g));
     for (const r of s.stripes) mark({ x0: r.p[0][0], z0: r.p[0][1], x1: r.p[0][0], z1: r.p[0][1] }, () => `${r.c}:${r.p.map((q) => `${q[0].toFixed(2)},${q[1].toFixed(2)}`).join()};`);
     const changed = [...new Set([...now.keys(), ...this.paved.keys()])].filter((k) => now.get(k) !== this.paved.get(k));
     this.paved = now;
@@ -115,6 +126,7 @@ export class World {
     for (const b of boxes) rasterize(terrain.patch(b), b.x0, b.z0, sector, s.ground.filter((g) => meet(g.box, b)));
     this.fences.set(s.fences, boxes); this.forest.set(s.trees); this.furniture.set(s.things, boxes); this.lamps.set(s.things, boxes.length > 0);
     if (!old) return;
+    for (const k of new Set([...s.dresses.keys(), ...old.dresses.keys()].filter((k) => s.dresses.get(k) !== old.dresses.get(k)).map((k) => this.homes.get(k)))) if (k) this.build(k);
     this.onEdit();
     await Promise.all(changed.filter((k) => this.done.has(k)).map((k) => { const [ix, iy] = k.split(",").map(Number); return this.ground(ix, iy); }));
   }
@@ -125,7 +137,7 @@ export class World {
     let data = this.raw.get(k) ?? (await loadGround(ix, iy));
     if (this.done.has(k)) this.raw.set(k, data);
     const x = west + ix * sector, z = north + iy * sector;
-    if (this.paved.has(k)) data = repave(data, x, z, sector, (a, b) => this.terrain.bare(a, b), this.scene.ground, this.scene.stripes, this.scene.shifts);
+    if (this.paved.has(k)) data = this.pave(k, data, x, z); else this.steps.delete(k);
     const mesh = groundMesh(data, this.groundMat);
     mesh.position.set(x, 0, z); mesh.name = k;
     mesh.geometry.computeBoundingSphere();
@@ -133,6 +145,44 @@ export class World {
     if (old) { this.grounds.remove(old); old.geometry.dispose(); }
     this.grounds.add(mesh);
   }
+
+  private pave(k: string, raw: GroundData, x: number, z: number) {
+    const { ground, stripes, shifts, roads } = this.scene, size = this.info.sector, box: Box = { x0: x, z0: z, x1: x + size, z1: z + size }, bare = (a: number, b: number) => this.terrain.bare(a, b);
+    const ops = ground.filter((g) => meet(g.box, box)), how = [roads, ...ops.map((g) => this.text(g))], steps = this.steps.get(k) ?? [];
+    let step = steps.filter((s) => s.how.length <= how.length && s.how.every((t, i) => t === how[i])).sort((a, b) => b.how.length - a.how.length)[0];
+    if (!step || step.how.length < how.length) {
+      const from = step ? step.how.length - 1 : 0;
+      step = { how, data: repave(step?.data ?? raw, x, z, size, bare, ops.slice(from), [], step ? [] : shifts, raw) };
+      this.steps.set(k, [...steps.slice(-3), step]);
+    }
+    const marks = stripes.filter((s) => meet(boxOf(s.p), box));
+    return marks.length ? repave(step.data, x, z, size, bare, [], marks, []) : step.data;
+  }
+
+  /** Levanta los edificios de un sector con el aspecto que tengan ahora. Los muros solo se cierran la primera vez: su planta no cambia. */
+  private build(k: string, walls: Solid = { add: () => 0, remove: () => {} }) {
+    const block = this.blocks.get(k)!, geo = buildingsGeometry(block.list, walls, this.scene.dresses);
+    if (block.mesh) { this.buildings.remove(block.mesh); block.mesh.geometry.dispose(); }
+    if (!geo) return;
+    const m = (block.mesh = new THREE.Mesh(geo, this.buildMat));
+    m.castShadow = m.receiveShadow = true;
+    geo.computeBoundingSphere();
+    this.buildings.add(m);
+  }
+  building(key: string) { const k = this.homes.get(key); return k === undefined ? undefined : this.blocks.get(k)!.list.find((b) => buildingKey(b) === key); }
+  /** Edificios de la misma promoción que otro, él incluido. */
+  siblings(b: Building) { return b.y === undefined ? [b] : [...this.blocks.values()].flatMap(({ list }) => list.filter((o) => o.y === b.y)); }
+  /** ¿Hay alguna marca vial pintada dentro de un recuadro, en un punto que cumpla `test`? */
+  painted(b: Box, test: (x: number, z: number) => boolean) {
+    for (const o of this.grounds.children as THREE.Mesh[]) {
+      const { x, z } = o.position, size = this.info.sector, { position: p, layer } = o.geometry.attributes, index = o.geometry.index!;
+      if (!meet(b, { x0: x, z0: z, x1: x + size, z1: z + size })) continue;
+      for (let i = o.userData.plain as number; i < index.count; i++) { const v = index.getX(i); if (layer.getX(v) !== (Surface.Paint as number)) continue; const px = x + p.getX(v) / 100, pz = z + p.getZ(v) / 100; if (px >= b.x0 && px <= b.x1 && pz >= b.z0 && pz <= b.z1 && test(px, pz)) return true; }
+    }
+    return false;
+  }
+  /** Cambios que ya no encuentran su sitio en el mapa. */
+  get lost() { return this.scene.lost + (this.loading ? 0 : [...this.scene.dresses.keys()].filter((k) => !this.homes.has(k)).length); }
 
   get loading() { return this.pending.length + this.active; }
 
@@ -160,16 +210,12 @@ export class World {
   }
 
   private async sector(ix: number, iy: number) {
-    const [, buildings] = await Promise.all([this.ground(ix, iy), loadBuildings(ix, iy)]);
-    this.done.add(`${ix},${iy}`);
-    this.onBuildings(buildings.map((b) => b.r));
-    for (const b of buildings) this.footprints.add(b.r);
-    const geo = buildingsGeometry(buildings, this.walls);
-    if (!geo) return;
-    const b = new THREE.Mesh(geo, this.buildMat);
-    b.castShadow = b.receiveShadow = true;
-    geo.computeBoundingSphere();
-    this.buildings.add(b);
+    const k = `${ix},${iy}`, [, list] = await Promise.all([this.ground(ix, iy), loadBuildings(ix, iy)]);
+    this.done.add(k);
+    this.onBuildings(list.map((b) => b.r));
+    for (const b of list) { this.footprints.add(b); this.homes.set(buildingKey(b), k); }
+    this.blocks.set(k, { list, mesh: null });
+    this.build(k, this.walls);
   }
 
   /** ¿Están cargados todos los sectores a menos de r metros? */

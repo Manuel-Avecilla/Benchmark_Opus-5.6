@@ -1,4 +1,5 @@
 import { Surface } from "../world/data";
+import { cleanDress, type Dress } from "../world/skins";
 import type { Pt } from "./shapes";
 
 /** Cambios hechos a mano sobre el mapa generado: lo que se quita, por su clave, y lo que se añade. Es lo que guarda y exporta el modo desarrollador. */
@@ -16,7 +17,8 @@ interface Base { id: string }
 export interface Fence extends Base { t: "muro"; /** Tipo, en el orden de fences.ts. */ k: number; p: Pt[] }
 export interface Tree extends Base { t: "arbol"; /** Especie, en el orden de props.ts. */ k: number; x: number; z: number; /** Radio de copa. */ r: number }
 export interface Item extends Base { t: "objeto"; k: string; x: number; z: number; a: number }
-export interface Zone extends Base { t: "suelo"; k: Ground; p: Pt[]; /** Color de una pista. */ c?: string }
+/** Suelo de una zona. Con `r` es una pincelada: `p` es su recorrido y `r`, su radio. «original» devuelve el que había en el mapa. */
+export interface Zone extends Base { t: "suelo"; k: Ground | "original"; p: Pt[]; r?: number; /** Color de una pista. */ c?: string; /** Modelo de baldosa o de firme; sin él, el de la calle más próxima. */ m?: number }
 /** Cambios en una calle del mapa. */
 export interface Road extends Base { t: "calle"; key: string; w?: number; l?: Side; r?: Side; /** Sentido: 0 doble, 1 y −1 único. */ one?: 0 | 1 | -1; /** Calle quitada, y el suelo que queda en su lugar. */ gone?: Ground }
 /** Calle nueva. */
@@ -25,9 +27,14 @@ export interface Street extends Base { t: "via"; p: Pt[]; w: number; l: Side; r:
 export interface Row extends Base { t: "fila"; p: Pt[]; k: Exclude<Bay, "no">; side: 1 | -1; /** Parte de las plazas que está ocupada. */ full: number }
 export interface Lot extends Base { t: "recinto"; p: Pt[]; full: number }
 export interface Stroke extends Base { t: "marca"; k: Mark; p: Pt[] }
-/** Zona en la que se borran las marcas viales. */
-export interface Wipe extends Base { t: "borrado"; p: Pt[] }
-export type Feature = Fence | Tree | Item | Zone | Road | Street | Row | Lot | Stroke | Wipe;
+/** Zona en la que se borran las marcas viales; con `r`, una pasada de la goma. */
+export interface Wipe extends Base { t: "borrado"; p: Pt[]; r?: number }
+/** Aspecto de un edificio del mapa. */
+export interface Facade extends Base, Dress { t: "edificio"; key: string }
+export type Feature = Fence | Tree | Item | Zone | Road | Street | Row | Lot | Stroke | Wipe | Facade;
+
+/** Se guarda como contorno, no como línea. */
+export const isClosed = (f: Feature) => (f.t === "suelo" && !f.r) || f.t === "recinto" || (f.t === "borrado" && !f.r);
 
 /** Cómo se pone cada suelo: clase, clase del mapa de un metro si es otra, color base y modelo de pavimento (−1, el de la calle más próxima). */
 export const GROUNDS: Record<Ground, { name: string; cls: Surface; floor?: Surface; color: [number, number, number]; variant: number; swatch: string }> = {
@@ -62,12 +69,14 @@ export function parse(data: unknown): Edits {
   const good = (f: Feature) => {
     if (!f || typeof f.id !== "string") return false;
     const least = POINTS[f.t];
-    if (least) return isPoints((f as Fence).p, least) && (f.t !== "suelo" || f.k in GROUNDS) && (f.t !== "via" || (num(f.w) && !!f.l && !!f.r));
+    const brush = (f as Zone).r;
+    if (brush !== undefined && f.t !== "arbol" && f.t !== "calle" && f.t !== "via" && !(num(brush) && brush > 0 && isPoints((f as Fence).p, 1))) return false;
+    if (least) return isPoints((f as Fence).p, brush !== undefined ? 1 : least) && (f.t !== "suelo" || f.k in GROUNDS || f.k === "original") && (f.t !== "via" || (num(f.w) && !!f.l && !!f.r));
     if (f.t === "arbol") return num(f.x, f.z, f.r, f.k);
     if (f.t === "objeto") return num(f.x, f.z, f.a) && typeof f.k === "string";
-    return f.t === "calle" && typeof f.key === "string";
+    return (f.t === "calle" || f.t === "edificio") && typeof f.key === "string";
   };
-  return { v: 1, drop: d.drop.filter((k) => typeof k === "string"), add: d.add.filter(good) };
+  return { v: 1, drop: d.drop.filter((k) => typeof k === "string"), add: d.add.filter(good).map((f) => (f.t === "edificio" ? { id: f.id, t: f.t, key: f.key, ...cleanDress(f) } : f)) };
 }
 
 /** Los cambios del proyecto y, si lo hay, el borrador de este navegador, que manda sobre ellos. */

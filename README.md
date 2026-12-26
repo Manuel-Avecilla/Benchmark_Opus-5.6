@@ -18,7 +18,7 @@ Montequinto (Dos Hermanas, Sevilla) en 3D y en el navegador, con el aire de los 
 - **Choques:** quitan vida y, a gran velocidad, el conductor sale despedido.
 - **Dinero:** roba carteras por la espalda, recoge lo que sueltan los muertos o revienta las puertas traseras de un furgón blindado de «Tunsagur».
 - **Policía:** de una a cinco estrellas de búsqueda, con conos de visión en el radar: mantente fuera de ellos y te librarás. Pueden aturdirte y detenerte. Si te eliminan, vuelves junto a un centro de salud.
-- **Editor del mapa:** cambia a mano calles, aceras, aparcamientos, muros, árboles y mobiliario, y pruébalo al momento. [Guía](docs/15_editor_del_mapa.md).
+- **Editor del mapa:** cambia a mano calles, aceras, aparcamientos, muros, árboles, mobiliario y fachadas, pinta el suelo con un pincel y pruébalo al momento. [Guía](docs/15_editor_del_mapa.md).
 - Mundo abierto para explorar, sin misiones. Todo funciona en el navegador, sin servidor ni cuentas.
 
 | | |

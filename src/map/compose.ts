@@ -1,10 +1,10 @@
 import type { Edge, Surface, WorldInfo } from "../world/data";
 import { StreetMap, type Street as Lane } from "../world/streets";
 import { lotPlan, rowPlan, type Parking } from "./bays";
-import { GROUNDS, type Edits, type Feature, type Mark, type Road, type Street } from "./edits";
+import { GROUNDS, type Edits, type Facade, type Feature, type Mark, type Road, type Street, type Wipe, type Zone } from "./edits";
 import { paving, type Paving, type Shift, type Stripe } from "./repave";
 import { finish, layout, measure, slabOf, type Profile } from "./section";
-import { along, boxOf, crossing, meet, project, triangles, within, type Box, type Pt } from "./shapes";
+import { along, boxOf, crossing, meet, project, sweptBy, triangles, within, type Box, type Pt } from "./shapes";
 
 /** Elementos del mapa. Los generados llevan clave; los añadidos a mano, el identificador de su cambio. */
 export interface Barrier { k: number; p: number[]; key: string; id?: string }
@@ -16,6 +16,7 @@ export interface Scenery { fences: Barrier[]; trees: Plant[]; things: Thing[]; c
 export interface Composed extends Scenery {
   nodes: [number, number][]; edges: Edge[]; /** Las calles han cambiado respecto a la vez anterior. */ roads: string;
   ground: Paving[]; stripes: Stripe[]; shifts: { box: Box; move: Shift }[];
+  /** Edificios con otro aspecto, por su clave. */ dresses: Map<string, Facade>;
   /** Elementos quitados que ya no existen en el mapa: señal de que se ha vuelto a generar con otros datos. */ lost: number;
 }
 
@@ -60,21 +61,27 @@ export class Composer {
   compose(edits: Edits): Composed {
     const { base, info } = this, drop = new Set(edits.drop), found = new Set<string>();
     const left = <T extends { key: string }>(list: T[]) => (drop.size ? list.filter((o) => { if (!drop.has(o.key)) return true; found.add(o.key); return false; }) : [...list]);
-    const out: Composed = { fences: left(base.fences), trees: left(base.trees), things: left(base.things), cars: left(base.cars), nodes: info.nodes, edges: info.edges, roads: "", ground: [], stripes: [], shifts: [], lost: 0 };
+    const out: Composed = { fences: left(base.fences), trees: left(base.trees), things: left(base.things), cars: left(base.cars), nodes: info.nodes, edges: info.edges, roads: "", ground: [], stripes: [], shifts: [], dresses: new Map(), lost: 0 };
     out.lost = drop.size - found.size;
     const of = <K extends Feature["t"]>(t: K) => edits.add.filter((f): f is Extract<Feature, { t: K }> => f.t === t);
     const roads = of("calle"), lanes = of("via");
     if (roads.length || lanes.length) this.network(out, roads, lanes);
 
-    const cars: Car[] = [], park = (id: string, list: Parking[]) => list.forEach((c, i) => cars.push({ ...c, key: `${id}#${i}`, id }));
-    const clear: Pt[][] = [], barred = out.fences.filter((f) => f.k === RAISED);
+    const barred = out.fences.filter((f) => f.k === RAISED), plans = [...roads, ...lanes].flatMap((r) => { const p = this.road(r, barred); return p ? [{ ...p, id: r.id }] : []; });
+    let cars: Car[] = [];
+    const park = (id: string, list: Parking[]) => list.forEach((c, i) => cars.push({ ...c, key: `${id}#${i}`, id }));
+    const clear: Pt[][] = [];
+    // las calles van debajo de lo que se pinta encima
+    for (const p of plans) { out.ground.push(...p.ground); out.stripes.push(...p.stripes); park(p.id, p.cars); }
     for (const f of edits.add) {
-      if (f.t === "suelo") {
-        const n = this.streets.nearest(f.p[0][0], f.p[0][1], 60), how = finish(f.k, slabOf(n?.e.n ?? ""));
-        if (f.k === "pista" && f.c) how.color = this.tinted(f.c);
-        out.ground.push(paving({ ...how, pieces: triangles(f.p) }));
-        if (how.cls !== GROUNDS.asfalto.cls) clear.push(f.p);
-      } else if (f.t === "borrado") out.ground.push(paving({ color: [0, 0, 0], variant: 0, pieces: triangles(f.p) }));
+      if (f.t === "suelo" || f.t === "borrado") {
+        const g = this.lay(f);
+        out.ground.push(g);
+        // lo que se puso antes debajo desaparece: las rayas siempre, y los coches si ya no es sitio para ellos
+        const covered = (x: number, z: number) => x > g.box.x0 && x < g.box.x1 && z > g.box.z0 && z < g.box.z1 && g.pieces.some((p) => within(p, x, z)), soft = g.cls !== undefined && g.cls !== GROUNDS.asfalto.cls;
+        if (!g.back) out.stripes = out.stripes.filter((s) => !covered((s.p[0][0] + s.p[2][0]) / 2, (s.p[0][1] + s.p[2][1]) / 2));
+        if (soft) { cars = cars.filter((c) => !covered(c.x, c.z)); clear.push(...(f.r ? g.pieces : [f.p])); }
+      } else if (f.t === "edificio") out.dresses.set(f.key, f);
       else if (f.t === "fila" || f.t === "recinto") {
         const plan = f.t === "fila" ? rowPlan(f) : lotPlan(f);
         out.ground.push(...plan.ground); out.stripes.push(...plan.stripes); park(f.id, plan.cars);
@@ -84,19 +91,12 @@ export class Composer {
       else if (f.t === "arbol") out.trees.push({ k: f.k, x: f.x, z: f.z, r: f.r, seed: Math.round(f.x * 7 + f.z * 13), key: f.id, id: f.id });
       else if (f.t === "objeto") out.things.push({ k: f.k, x: f.x, z: f.z, a: f.a, key: f.id, id: f.id });
     }
-    // las calles van debajo de lo que se pinta encima
-    const under: Paving[] = [];
-    for (const r of [...roads, ...lanes]) {
-      const plan = this.road(r, barred);
-      if (!plan) continue;
-      under.push(...plan.ground);
-      out.stripes.push(...plan.stripes); park(r.id, plan.cars);
+    for (const plan of plans) {
       out.shifts.push({ box: plan.box, move: plan.parked });
       const inside = (o: { x: number; z: number }) => o.x > plan.box.x0 && o.x < plan.box.x1 && o.z > plan.box.z0 && o.z < plan.box.z1;
       const move = <T extends { x: number; z: number; id?: string }>(list: T[], how: Shift) => list.flatMap((o) => { if (o.id || !inside(o)) return [o]; const to = how(o.x, o.z); return to === undefined ? [o] : to ? [{ ...o, x: to[0], z: to[1] }] : []; });
       out.things = move(out.things, plan.things); out.trees = move(out.trees, plan.things); out.cars = move(out.cars, plan.parked);
     }
-    out.ground.unshift(...under);
     if (clear.length) { const zones = clear.map((p) => ({ p, b: boxOf(p) })); out.cars = out.cars.filter((c) => !zones.some(({ p, b }) => c.x > b.x0 && c.x < b.x1 && c.z > b.z0 && c.z < b.z1 && within(p, c.x, c.z))); }
     out.cars.push(...cars);
     // un contenedor, un seto o un árbol puesto a mano sobre una fila de coches se queda con el hueco
@@ -105,6 +105,21 @@ export class Composer {
     return out;
   }
 
+  private laid = new WeakMap<Feature, Paving>();
+  /** Firme de una zona o de una pincelada. Los cambios no se modifican nunca, así que cada uno se calcula una vez. */
+  private lay(f: Zone | Wipe): Paving {
+    let g = this.laid.get(f);
+    if (g) return g;
+    const pieces = f.r ? sweptBy(f.p, f.r) : triangles(f.p);
+    if (f.t === "borrado" || f.k === "original") g = paving({ color: [0, 0, 0], variant: 0, back: f.t === "suelo", pieces });
+    else {
+      const how = finish(f.k, slabOf(this.streets.nearest(f.p[0][0], f.p[0][1], 60)?.e.n ?? ""));
+      if (f.k === "pista" && f.c) how.color = this.tinted(f.c);
+      g = paving({ ...how, variant: f.m ?? how.variant, pieces });
+    }
+    this.laid.set(f, g);
+    return g;
+  }
   private tinted(hex: string): [number, number, number] { const n = parseInt(hex.slice(1), 16) || 0; return [n >> 16, (n >> 8) & 255, n & 255]; }
 
   /** Sección de una calle cambiada o nueva. Se guarda: medir y rehacer cuesta, y en cada retoque solo cambia una. */

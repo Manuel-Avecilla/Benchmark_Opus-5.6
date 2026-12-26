@@ -1,6 +1,8 @@
 import { keep, newId, parse, type Edits, type Feature } from "../map/edits";
-import { boxOf, lengthOf, outside, within, type Pt } from "../map/shapes";
-import type { Barrier, Composed } from "../map/compose";
+import { BAYS } from "../map/bays";
+import { along, boxOf, lengthOf, meet, mitres, outside, simplify, sweptBy, within, type Pt } from "../map/shapes";
+import type { Barrier, Car } from "../map/compose";
+import type { World } from "../world/world";
 import type { StreetMap, Street as Lane } from "../world/streets";
 import { points } from "../map/section";
 import { linePoints } from "./pick";
@@ -41,31 +43,80 @@ export class Doc {
   async open(file: File) { this.set(parse(JSON.parse(await file.text()))); }
 }
 
-export interface Broom { muros: boolean; arboles: boolean; objetos: boolean; coches: boolean; marcas: boolean }
+export interface Broom { muros: boolean; arboles: boolean; objetos: boolean; coches: boolean; marcas: boolean; /** Suelo cambiado a mano. */ suelo: boolean }
+/** Un contorno o, con `r`, la pasada de una goma redonda. */
+export interface Area { p: Pt[]; r?: number }
 
-/** Vacía una zona: quita lo suelto y corta los muros por su borde. */
-export function sweep(e: Edits, scene: Composed, zone: Pt[], what: Broom): Edits {
-  const b = boxOf(zone), drop = [...e.drop], gone = new Set<string>(), fresh: Feature[] = [], inside = (o: { x: number; z: number }) => o.x >= b.x0 && o.x <= b.x1 && o.z >= b.z0 && o.z <= b.z1 && within(zone, o.x, o.z);
+/** Vacía una zona: quita lo suelto, corta los muros por su borde y abre las filas de aparcamiento. */
+export function sweep(e: Edits, world: World, zone: Area, what: Broom): Edits {
+  const { scene } = world, drop = [...e.drop], gone = new Set<string>(), fresh: Feature[] = [], p = tidy(zone.p), mark = zone.r ? { p, r: zone.r } : { p };
+  /** La zona en piezas, algo más ancha para lo que ocupa más que un punto. */
+  const reach = (more: number) => { const polys = zone.r ? sweptBy(p, zone.r + more) : [p], b = boxOf(polys.flat()); return { polys, b, has: (x: number, z: number) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && polys.some((q) => within(q, x, z)) }; };
+  const area = reach(0), wide = reach(0.3), long = reach(0.9);
   const take = (o: { key: string; id?: string }) => { if (o.id) gone.add(o.id); else drop.push(o.key); };
-  if (what.arboles) scene.trees.filter(inside).forEach(take);
-  if (what.objetos) scene.things.filter(inside).forEach(take);
-  if (what.coches) scene.cars.filter((c) => !c.id && inside(c)).forEach(take);
+  if (what.arboles) scene.trees.filter((o) => wide.has(o.x, o.z)).forEach(take);
+  if (what.objetos) scene.things.filter((o) => wide.has(o.x, o.z)).forEach(take);
   /** Lo que queda de una línea, si la zona la toca. */
-  const rest = (p: Pt[]) => { const left = outside(p, zone); return Math.abs(left.reduce((s, q) => s + lengthOf(q), 0) - lengthOf(p)) < 0.02 ? null : left; };
-  if (what.muros) for (const f of scene.fences) { const left = rest(linePoints(f.p)); if (left) { take(f); for (const p of left) fresh.push({ id: newId(), t: "muro", k: f.k, p: tidy(p) }); } }
-  if (what.marcas) {
-    for (const f of e.add) if (f.t === "marca") { const left = rest(f.p); if (left) { gone.add(f.id); for (const p of left) fresh.push({ ...f, id: newId(), p: tidy(p) }); } }
-    fresh.push({ id: newId(), t: "borrado", p: tidy(zone) });
+  const rest = (line: Pt[]) => { if (!meet(boxOf(line), area.b)) return null; const left = area.polys.reduce((l, q) => l.flatMap((o) => outside(o, q)), [line]); return Math.abs(left.reduce((n, q) => n + lengthOf(q), 0) - lengthOf(line)) < 0.02 ? null : left; };
+  if (what.coches) {
+    scene.cars.filter((c) => !c.id && long.has(c.x, c.z)).forEach(take);
+    for (const f of e.add) {
+      if (f.t === "recinto" && area.has(...middle(f.p))) gone.add(f.id);
+      if (f.t !== "fila") continue;
+      // las plazas tocadas salen de la fila, que puede quedar partida
+      const { deep, step } = BAYS[f.k], hit = along(f.p, step).filter((q) => long.has(q.x - (q.dz * deep * f.side) / 2, q.z + (q.dx * deep * f.side) / 2));
+      if (!hit.length) continue;
+      let left: Pt[][] = [], from = 0;
+      for (const q of hit) { left.push(slice(f.p, from, q.s - step / 2)); from = q.s + step / 2; }
+      left = [...left, slice(f.p, from, Infinity)].filter((q) => q.length > 1 && lengthOf(q) > step * 0.9);
+      gone.add(f.id); for (const q of left) fresh.push({ ...f, id: newId(), p: tidy(q) });
+    }
   }
-  return { v: 1, drop, add: [...e.add.filter((f) => !gone.has(f.id)), ...fresh] };
+  if (what.muros) for (const f of scene.fences) { const left = rest(linePoints(f.p)); if (left) { take(f); for (const q of left) fresh.push({ id: newId(), t: "muro", k: f.k, p: tidy(q) }); } }
+  if (what.marcas) {
+    for (const f of e.add) if (f.t === "marca") { const left = rest(f.p); if (left) { gone.add(f.id); for (const q of left) fresh.push({ ...f, id: newId(), p: tidy(q) }); } }
+    if (world.painted(area.b, area.has)) fresh.push({ id: newId(), t: "borrado", ...mark });
+  }
+  if (what.suelo && scene.ground.some((g) => (g.cls !== undefined || g.back) && meet(g.box, area.b))) fresh.push({ id: newId(), t: "suelo", k: "original", ...mark });
+  return drop.length === e.drop.length && !gone.size && !fresh.length ? e : { v: 1, drop, add: [...e.add.filter((f) => !gone.has(f.id)), ...fresh] };
+}
+const middle = (p: Pt[]): Pt => { const b = boxOf(p); return [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2]; };
+
+/** Coches que forman fila con otro: los de al lado si están en batería, o los de delante y detrás si están en línea. */
+export function carRow(cars: Car[], from: Car): Car[] {
+  const near = cars.filter((c) => !c.id && Math.hypot(c.x - from.x, c.z - from.z) < 120);
+  const alike = near.filter((c) => c !== from && Math.abs(Math.sin(c.a - from.a)) < 0.35), gap = (a: Car, b: Car) => Math.hypot(a.x - b.x, a.z - b.z), s = Math.sin(from.a), k = Math.cos(from.a);
+  // la fila va hacia la plaza pegada, si la hay al costado; en los aparcamientos en ángulo no cae justo al lado
+  const beside = alike.filter((c) => gap(c, from) < 4.2 && Math.abs((c.x - from.x) * k - (c.z - from.z) * s) > 1.8).sort((m, n) => gap(m, from) - gap(n, from))[0], reach = beside ? 8.6 : 18;
+  const way: Pt = beside ? [(beside.x - from.x) / gap(beside, from), (beside.z - from.z) / gap(beside, from)] : [s, k], row = new Map<Car, Pt>([[from, way]]), queue = [from];
+  for (let c = queue.shift(); c; c = queue.shift()) {
+    const [ux, uz] = row.get(c)!;
+    for (const o of near) {
+      const dx = o.x - c.x, dz = o.z - c.z, along = Math.abs(dx * ux + dz * uz), off = Math.abs(dz * ux - dx * uz);
+      // de una plaza a la siguiente, saltando hasta dos vacías y siguiendo la curva
+      if (row.has(o) || along > reach || off > 0.45 + along * 0.12 || Math.abs(Math.sin(o.a - c.a)) > 0.35) continue;
+      const l = Math.hypot(dx, dz) * Math.sign(dx * ux + dz * uz) || 1;
+      row.set(o, l > 0 && l < 7 ? [dx / l, dz / l] : [ux, uz]); queue.push(o);
+    }
+  }
+  return [...row.keys()];
+}
+/** Quita una fila entera de coches del mapa y las rayas de sus plazas. */
+export function clearRow(e: Edits, world: World, row: Car[]): Edits {
+  const [c] = row, s = Math.sin(c.a), k = Math.cos(c.a), far = (o: Car, x: number, z: number) => (o.x - c.x) * x + (o.z - c.z) * z, across = Math.max(...row.map((o) => Math.abs(far(o, k, -s)))), ahead = Math.max(...row.map((o) => Math.abs(far(o, s, k)))), side = across >= ahead || row.length < 2;
+  const [ux, uz] = side ? [k, -s] : [s, k], line = [...row].sort((a, b) => far(a, ux, uz) - far(b, ux, uz)), half = side ? 2.6 : 1.3, end = side ? 1.5 : 2.9;
+  const p: Pt[] = line.map((o) => [o.x, o.z]), a = p[0], b = p[p.length - 1];
+  const spine: Pt[] = [[a[0] - ux * end, a[1] - uz * end], ...simplify(p, 0.4), [b[0] + ux * end, b[1] + uz * end]], n = mitres(spine), edge = (d: number) => spine.map(([x, z], i): Pt => [x + n[i][0] * d, z + n[i][1] * d]), zone = tidy([...edge(-half), ...edge(half).reverse()]);
+  const next = sweep({ ...e, drop: [...e.drop, ...row.map((o) => o.key)] }, world, { p: zone }, { muros: false, arboles: false, objetos: false, coches: false, marcas: true, suelo: false });
+  return next;
 }
 
 /** Deja una zona como salió del mapa: olvida lo quitado y lo añadido en ella. */
 export function restore(e: Edits, zone: Pt[], lane: (key: string) => Lane | undefined): Edits {
-  const mid = (p: Pt[]): Pt => { const b = boxOf(p); return [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2]; }, inside = (p: Pt[]) => p.some((q) => within(zone, ...q)) || within(zone, ...mid(p));
-  const spot = (f: Feature): Pt[] => { if ("p" in f) return f.p; if (f.t !== "calle") return [[f.x, f.z]]; const l = lane(f.key); return l ? [mid(points(l))] : []; };
+  const inside = (p: Pt[]) => p.some((q) => within(zone, ...q)) || (p.length > 0 && within(zone, ...middle(p)));
   // la clave de cada elemento lleva escrito dónde está, en decímetros
   const place = (key: string): Pt[] => { const n = key.slice(key.indexOf(":") + 1).split(",").map((v) => Number(v) / 10); return key[0] === "m" ? [[n[0], n[1]], [n[2], n[3]]] : [[n[0], n[1]]]; };
+  const spot = (f: Feature): Pt[] => { if ("p" in f) return f.p; if (f.t === "edificio") return place(f.key); if (f.t !== "calle") return [[f.x, f.z]]; const l = lane(f.key); return l ? [middle(points(l))] : []; };
   return { v: 1, drop: e.drop.filter((k) => !inside(place(k))), add: e.add.filter((f) => !inside(spot(f))) };
 }
 

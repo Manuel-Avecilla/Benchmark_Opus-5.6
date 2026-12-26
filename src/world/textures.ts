@@ -23,6 +23,8 @@ const PAVING: Record<number, Tex[]> = {
   [Tex.Asphalt]: [Tex.Asphalt, Tex.Asphalt, Tex.AsphaltB, Tex.AsphaltC, Tex.YardPlain], [Tex.Sidewalk]: [Tex.SidewalkE, Tex.SidewalkB, Tex.Sidewalk, Tex.SidewalkC, Tex.SidewalkE, Tex.SidewalkD, Tex.SidewalkE], [Tex.Plaza]: [Tex.Plaza, Tex.PlazaB, Tex.PlazaC],
   [Surface.Yard]: [Tex.YardTile, Tex.YardPlain],
 };
+/** Modelos distintos de un pavimento: número y capa. */
+export const pavings = (cls: number): [number, Tex][] => (PAVING[cls] ?? []).map((t, i): [number, Tex] => [i, t]).filter(([i, t], _, all) => all.findIndex((o) => o[1] === t) === i);
 /** Capa de una clase de suelo. `variant` es propio de cada calle. */
 export const groundLayer = (cls: number, variant: number) => PAVING[cls]?.[variant % PAVING[cls].length] ?? cls;
 

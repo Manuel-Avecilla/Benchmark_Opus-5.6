@@ -49,6 +49,19 @@
 #bars .shelf button { padding: 0 0 5px; justify-content: flex-start; }
 #bars .shelf img, #bars .shelf i { width: 100%; height: 52px; object-fit: contain; background: #9fb0b6; }
 #bars .shelf i { height: 30px; }
+#bars .shelf i.undo { display: grid; place-items: center; background: rgb(255 255 255 / .14); }
+#bars .shelf.faces img { height: 74px; object-fit: cover; }
+#bars .shelf.slabs { grid-template-columns: repeat(4, 1fr); }
+#bars .shelf.slabs img { height: 44px; object-fit: cover; }
+#bars .shelf.slabs button:not(:has(img)) { justify-content: center; }
+#bars .paints { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; }
+#editor #bars .paints button, #bars .paints .own { height: 28px; padding: 0; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .35); }
+#editor #bars .paints .on { outline: 3px solid var(--sun); outline-offset: -1px; }
+#bars .paints .own { position: relative; grid-column: span 3; }
+#bars .paints .own span { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+#bars .paints input { width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+#bars .paints input::-webkit-color-swatch-wrapper { padding: 0; }
+#bars .paints input::-webkit-color-swatch { border: 0; }
 #bars .acts { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 -10px; }
 #bars footer { margin-top: auto; padding-top: 12px; display: grid; gap: 4px; }
 #bars .warn { padding: 10px 12px; background: #6a2415; opacity: 1; display: grid; gap: 6px; justify-items: start; }

@@ -47,11 +47,11 @@ export class Orbit {
     return Math.hypot(x - o.x, z - o.z) > 2500 ? null : [x, z];
   }
 
-  /** Distancia hasta lo primero que tapa la vista, si hay algo. */
+  /** Lo primero que tapa la vista, si hay algo. */
   blocked(sx: number, sy: number, w: number, h: number, by: THREE.Object3D) {
-    if (!by.visible) return Infinity;
+    if (!by.visible) return undefined;
     this.ray.setFromCamera(this.ndc.set((sx / w) * 2 - 1, 1 - (sy / h) * 2), this.camera);
-    return this.ray.intersectObjects(by.children.filter((o) => o.visible), false)[0]?.distance ?? Infinity;
+    return this.ray.intersectObjects(by.children.filter((o) => o.visible), false)[0];
   }
 
   /** Mueve el suelo para que `at` quede bajo el cursor. */

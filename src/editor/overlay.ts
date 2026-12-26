@@ -1,8 +1,9 @@
 import { BAYS, lotPlan } from "../map/bays";
-import { GROUNDS, type Feature, type Road, type Street } from "../map/edits";
-import { along, areaOf, mitres, type Pt } from "../map/shapes";
+import { GROUNDS, isClosed, type Feature, type Road, type Street } from "../map/edits";
+import { along, areaOf, mitres, sweptBy, type Pt } from "../map/shapes";
+import type { Building } from "../world/data";
 import type { Editor, Section } from "./editor";
-import { tall } from "./pick";
+import { edges, tall } from "./pick";
 
 const SUN = "#f2b134", WHITE = "#fff", INK = "rgba(20,14,26,.9)", RED = "#ef5a3c", TEXT = '600 15px "Barlow Condensed", "Arial Narrow", sans-serif';
 const num = (v: number) => v.toLocaleString("es-ES", { maximumFractionDigits: 1 });
@@ -21,21 +22,56 @@ export class Overlay {
     g.lineJoin = g.lineCap = "round"; g.font = TEXT; g.textAlign = "center"; g.textBaseline = "middle";
     const f = ed.view(), { tool, draft, cursor } = ed;
     // lo cambiado a mano que no se distingue a simple vista
-    if (tool !== "elegir" || !f) for (const o of ed.doc.now.add) if (o.t === "borrado" || o.t === "recinto") this.shape(o, "rgba(255,255,255,.35)", 1.5);
-    if (ed.hover && !ed.temp) { if (ed.hover.t === "coche") this.ring(ed.hover.o.x, ed.hover.o.z, 2.4, WHITE); else { const h = ed.viewOf(ed.hover); if (h && h.id + JSON.stringify(h) !== (f?.id ?? "") + JSON.stringify(f)) this.shape(h, WHITE, 2.5); } }
+    if (tool === "zona" || tool === "aparcar" || (tool === "elegir" && !f)) for (const o of ed.doc.now.add) if ((o.t === "borrado" && !o.r) || o.t === "recinto") this.shape(o, "rgba(255,255,255,.35)", 1.5);
+    if (tool === "borrar") { if (ed.hover && !ed.press) this.doomed(ed.hover); }
+    else if (ed.hover?.t === "edificio") { if (!(ed.sel?.t === "edificio" && ed.building === ed.hover.o)) this.house(ed.hover.o, ed.style ? SUN : WHITE, 2); }
+    else if (ed.hover && !ed.temp) { if (ed.hover.t === "coche") this.ring(ed.hover.o.x, ed.hover.o.z, 2.4, WHITE); else { const h = ed.viewOf(ed.hover); if (h && h.id + JSON.stringify(h) !== (f?.id ?? "") + JSON.stringify(f)) this.shape(h, WHITE, 2.5); } }
     if (ed.sel?.t === "coche") { const o = ed.world.scene.cars.find((k) => k.key === ed.sel!.key); if (o) this.ring(o.x, o.z, 2.4, SUN); }
-    if (f) {
+    if (ed.building) this.house(ed.building, SUN, 2.5, ed.walls(ed.building));
+    else if (f) {
       this.shape(f, SUN, 3);
-      if (f.t === "calle" || f.t === "via") this.section(ed.section(f, ed.sel!.at), f); else if ("p" in f && ed.temp) this.sizes(f.p, f.t === "suelo" || f.t === "recinto" || f.t === "borrado");
+      if (f.t === "calle" || f.t === "via") this.section(ed.section(f, ed.sel!.at), f); else if ("p" in f && ed.temp) this.sizes(f.p, isClosed(f));
       for (const { g: k, at } of ed.grips()) this.grip(at, k.k, k.k === "punto" && k.i === ed.vertex);
     }
     if (tool === "zona" || tool === "suelo" || tool === "muro" || tool === "aparcar" || tool === "marca" || tool === "calle") this.sketch();
+    if (ed.tip) this.rubber();
     if ((tool === "arbol" || tool === "objeto") && draft.length && cursor) this.path([draft[0], cursor], false, WHITE, 1.5, [5, 5]);
     if (tool === "hueco") {
       const from = ed.breaching;
       if (from) { this.dot(from, SUN); if (cursor && ed.snapped) this.path([from, cursor], false, RED, 4); }
       if (cursor && ed.snapped) this.dot(cursor, WHITE);
     }
+  }
+
+  /** Punta de la goma o del pincel, y lo que lleva recorrido. */
+  private rubber() {
+    const { ed, g } = this, { cursor, draft, tool, tip: r, opt } = ed, k = opt.pincel.k, color = tool === "borrar" ? "#ef5a3c" : k === "original" ? "#78c8ff" : GROUNDS[k].swatch;
+    const line = draft.length ? draft : ed.straight ? [ed.last!, cursor!] : [];
+    if (line.length) {
+      // el ancho del trazo cambia con la distancia a la cámara: se dibuja tramo a tramo
+      g.save(); g.globalAlpha = tool === "borrar" ? 0.4 : 0.75; g.fillStyle = color; g.beginPath();
+      for (const q of sweptBy(line, r)) { const pts = q.map(([x, z]) => ed.screen(x, z)); if (pts.some((s) => !s)) continue; pts.forEach((s, i) => (i ? g.lineTo(...s!) : g.moveTo(...s!))); g.closePath(); }
+      g.fill("nonzero"); g.restore();
+    }
+    if (cursor) { this.ring(cursor[0], cursor[1], r, tool === "borrar" ? RED : WHITE, 2); if (tool === "pincel" && !line.length) { const q = ed.screen(...cursor); if (q) { g.beginPath(); g.arc(...q, 5, 0, 7); g.fillStyle = color; g.fill(); } } }
+  }
+  /** Lo que se llevaría un clic de la goma. */
+  private doomed(h: NonNullable<Editor["hover"]>) {
+    const { ed } = this, row = ed.doomed(h);
+    if (row) { for (const c of row) this.ring(c.x, c.z, 1.7, RED, 2.5); if (row.length > 1) { const q = ed.screen(...(ed.cursor ?? [row[0].x, row[0].z])); if (q) this.tag(`${row.length} coches y sus rayas`, q[0], q[1] - 26); } }
+    else if (h.t === "coche") this.ring(h.o.x, h.o.z, 2.4, RED);
+    else if (h.t === "muro" && ed.opt.goma.tramo && ed.cursor) { const [, , a, b] = ed.stretch(h.o, ed.cursor); this.path([a, b], false, RED, 4); }
+    else { const f = ed.viewOf(h); if (f) this.shape(f, RED, 3.5); }
+  }
+  /** Aristas de un edificio; con `only`, solo las de esas paredes van gruesas. */
+  private house(b: Building, color: string, width: number, only: number[] | null = null) {
+    const { g, ed } = this, { terrain } = ed.world, all = edges(b), bold = width;
+    if (only) width = 1;
+    const at = ([x, z]: Pt, y: number) => ed.screen(x, z, y - terrain.bare(x, z)), low = b.b ?? b.g, wall = (e: { a: Pt; b: Pt }) => [at(e.a, low), at(e.b, low), at(e.b, b.t), at(e.a, b.t)];
+    const draw = (pts: (Pt | null)[], close: boolean) => { if (pts.some((q) => !q)) return; g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(...q!) : g.moveTo(...q!))); if (close) g.closePath(); g.strokeStyle = "rgba(0,0,0,.5)"; g.lineWidth = width + 2; g.stroke(); g.strokeStyle = color; g.lineWidth = width; g.stroke(); };
+    for (const e of all) { draw([at(e.a, b.t), at(e.b, b.t)], false); draw([at(e.a, low), at(e.b, low)], false); if (Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]) > 1.5) draw([at(e.a, low), at(e.a, b.t)], false); }
+    width = bold + 1;
+    for (const i of only ?? []) { const q = wall(all[i]); if (q.some((s) => !s)) continue; draw(q, true); }
   }
 
   /** Lo que se está trazando, con la forma que va a tener. */
@@ -90,9 +126,9 @@ export class Overlay {
     switch (f.t) {
       case "arbol": this.ring(f.x, f.z, f.r, color, width); { const { ed } = this, a = ed.screen(f.x, f.z), b = ed.screen(f.x, f.z, tall({ ...f, key: "", seed: 0 })); if (a && b) { const { g } = this; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.strokeStyle = color; g.lineWidth = 1.5; g.setLineDash([3, 4]); g.stroke(); g.setLineDash([]); } } break;
       case "objeto": this.ring(f.x, f.z, 1.1, color, width); this.path([[f.x, f.z], [f.x + Math.sin(f.a) * 1.1, f.z + Math.cos(f.a) * 1.1]], false, color, width); break;
-      case "suelo": if (full) this.fill(f.p, `${GROUNDS[f.k].swatch}aa`); this.path(f.p, true, color, width); break;
+      case "suelo": if (f.r) { this.stroke(f.p, f.r, color, width); break; } if (full && f.k !== "original") this.fill(f.p, `${GROUNDS[f.k].swatch}aa`); this.path(f.p, true, color, width); break;
       case "recinto": this.path(f.p, true, color, width); if (full && Math.abs(areaOf(f.p)) < 40000) for (const s of lotPlan(f).stripes) this.path([s.p[0], s.p[2]], false, "rgba(255,255,255,.8)", 1); break;
-      case "borrado": this.path(f.p, true, color, width, [6, 6]); break;
+      case "borrado": if (f.r) { this.stroke(f.p, f.r, color, width); break; } this.path(f.p, true, color, width, [6, 6]); break;
       case "fila": {
         this.path(f.p, false, color, width);
         const { deep, step } = BAYS[f.k], n = mitres(f.p), far = f.p.map(([x, z], i): Pt => [x + n[i][0] * deep * f.side, z + n[i][1] * deep * f.side]);
@@ -101,8 +137,16 @@ export class Overlay {
         break;
       }
       case "calle": case "via": this.road(f, color, width); break;
+      case "edificio": break;
       default: this.path(f.p, false, color, width);
     }
+  }
+
+  /** Borde de una pincelada. */
+  private stroke(p: Pt[], r: number, color: string, width: number) {
+    if (p.length < 2) { this.ring(...p[0], r, color, width); return; }
+    const n = mitres(p), side = (d: number) => p.map(([x, z], i): Pt => [x + n[i][0] * d, z + n[i][1] * d]), cap = (at: Pt, k: number, turn: number) => Array.from({ length: 7 }, (_, i): Pt => { const a = Math.atan2(n[k][1], n[k][0]) + turn + (i / 8 + 0.0625) * Math.PI; return [at[0] + Math.cos(a) * r, at[1] + Math.sin(a) * r]; });
+    this.path([...side(-r), ...cap(p[p.length - 1], p.length - 1, Math.PI), ...side(r).reverse(), ...cap(p[0], 0, 0)], true, color, width);
   }
 
   private road(f: Road | Street, color: string, width: number) {

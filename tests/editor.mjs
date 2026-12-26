@@ -1,4 +1,4 @@
-// Prueba del editor del mapa con ratón y teclado: calles, muros, suelo, limpieza, historia, ficheros y borrador.
+// Prueba del editor del mapa con ratón y teclado: calles, muros, suelo, goma, pincel, fachadas, limpieza, historia, ficheros y borrador.
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { preview } from "vite";
@@ -15,12 +15,13 @@ const ready = async () => {
   // sin esperar a que acabe la intro, que tapa el menú medio minuto
   await page.addStyleTag({ content: "#intro { display: none !important; } body:has(#editor:not([hidden])) #menu { display: none !important; }" });
   await page.evaluate(() => { document.querySelector("#menu").hidden = false; });
-  await page.click("#edit"); await page.waitForFunction(() => window.editor);
+  await page.click("#edit"); await page.waitForFunction(() => window.editor?.doc);
 };
 await page.goto(server.resolvedUrls.local[0]);
 await ready();
 
 const look = (x, z, dist, pitch = 1.1) => page.evaluate((v) => { Object.assign(window.editor.orbit, v, { goal: null }); window.game.tick(0.016); }, { x, z, dist, pitch, yaw: 0 });
+const drag = async (...list) => { const q = await page.evaluate((l) => l.map((p) => window.editor.screen(...p)), list); await page.mouse.move(...q[0]); await page.mouse.down(); for (const p of q.slice(1)) await page.mouse.move(...p, { steps: 4 }); await page.mouse.up(); };
 const click = async (x, z) => { await page.mouse.move(...(await page.evaluate((q) => window.editor.screen(...q), [x, z]))); await page.mouse.down(); await page.mouse.up(); };
 const data = (k) => page.click(`#editor [data-k="${k}"]`);
 /** Cómo está el mapa junto a la calle Aveiro. Antes espera a que el suelo esté rehecho. */
@@ -34,7 +35,9 @@ const state = () => page.evaluate(async () => {
   // alguien que anda hacia el norte: ¿pasa?
   const stopped = (x) => { const p = { x, z: 80 }; for (let i = 0; i < 280; i++) { p.z -= 0.05; walls.push(p, 0.3, terrain.height(p.x, p.z)); } return p.z > 68; };
   const near = (o) => Math.hypot(o.x + 300, o.z - 80) < 30;
-  return { hash, corners, area, count: doc.count, width: streets.nearest(-304.4, 76, 10).e.w, cars: scene.cars.filter(near).length, trees: scene.trees.filter(near).length, wall: stopped(-288.5), gap: stopped(-285), ground: terrain.surface(-285, 90), tar: terrain.surface(-301, 76), edges: streets.edges.filter((e) => !e.gone).length };
+  // sin importar en qué orden están los sectores
+  let skin = 0; for (const m of world.buildings.children) { let one = 0; for (const k of ["layer", "tint"]) for (const v of m.geometry.attributes[k].array) one = (Math.imul(one, 31) + v) | 0; skin = (skin + one) | 0; }
+  return { skin, hash, corners, area, count: doc.count, width: streets.nearest(-304.4, 76, 10).e.w, cars: scene.cars.filter(near).length, trees: scene.trees.filter(near).length, wall: stopped(-288.5), gap: stopped(-285), ground: terrain.surface(-285, 90), tar: terrain.surface(-301, 76), edges: streets.edges.filter((e) => !e.gone).length };
 });
 
 const first = await state();
@@ -73,6 +76,49 @@ checks["deshacer lo deja igual"] = undone.hash === before.hash && undone.trees =
 for (let i = 0; i < 12; i++) await page.keyboard.press("Control+z");
 const zero = await state();
 checks["deshacer todo devuelve el mapa original"] = zero.count === 0 && zero.hash === first.hash && zero.corners === first.corners && zero.cars === first.cars && !zero.wall && zero.width === first.width;
+
+// goma: un muro del mapa, una fila de coches y una pasada que lo corta todo
+const spot = await page.evaluate(() => { const { world } = window.game, { scene } = world, c = scene.cars.find((o) => world.painted({ x0: o.x - 2, z0: o.z - 2, x1: o.x + 2, z1: o.z + 2 }, () => true) && scene.cars.filter((q) => Math.hypot(q.x - o.x, q.z - o.z) < 9).length > 5 && !scene.trees.some((t) => Math.hypot(t.x - o.x, t.z - o.z) < 14)); return [c.x, c.z]; });
+const around = () => page.evaluate(([x, z]) => { const { world } = window.game; return { cars: world.scene.cars.filter((c) => Math.hypot(c.x - x, c.z - z) < 60).length, lines: world.painted({ x0: x - 2, z0: z - 2, x1: x + 2, z1: z + 2 }, () => true) }; }, spot);
+await look(...spot, 50, 1.4);
+const parked = await around();
+await page.keyboard.press("g"); await click(...spot); await state();
+const cleared = await around();
+checks["borrar una fila de coches con sus rayas"] = parked.cars - cleared.cars > 2 && parked.lines && !cleared.lines;
+await page.keyboard.press("Control+z");
+const fence = await page.evaluate(() => { const { scene, buildings } = window.game.world; const f = scene.fences.find((o) => o.k === 4 && o.p.length === 4 && Math.hypot(o.p[2] - o.p[0], o.p[3] - o.p[1]) > 120 && !scene.trees.some((t) => Math.hypot(t.x - (o.p[0] + o.p[2]) / 20, t.z - (o.p[1] + o.p[3]) / 20) < 8)); return { key: f.key, a: [f.p[0] / 10, f.p[1] / 10], b: [f.p[2] / 10, f.p[3] / 10] }; });
+const mid = [(fence.a[0] + fence.b[0]) / 2, (fence.a[1] + fence.b[1]) / 2], dir = [fence.b[0] - fence.a[0], fence.b[1] - fence.a[1]].map((v) => v / Math.hypot(fence.b[0] - fence.a[0], fence.b[1] - fence.a[1]));
+const length = () => page.evaluate(([m]) => window.game.world.scene.fences.filter((f) => f.k === 4).reduce((s, f) => { for (let i = 2; i < f.p.length; i += 2) if (Math.hypot((f.p[i] + f.p[i - 2]) / 20 - m[0], (f.p[i + 1] + f.p[i - 1]) / 20 - m[1]) < 40) s += Math.hypot(f.p[i] - f.p[i - 2], f.p[i + 1] - f.p[i - 1]) / 10; return s; }, 0), [mid]);
+await look(...mid, 40, 1.5);
+const whole = await length();
+await drag([mid[0] - dir[1] * 3, mid[1] + dir[0] * 3], [mid[0] + dir[1] * 3, mid[1] - dir[0] * 3]);
+const cut = whole - (await length());
+await page.keyboard.press("Control+z"); await click(...mid);
+checks["la goma corta un muro del mapa y un clic lo quita"] = cut > 2.5 && cut < 6 && (await page.evaluate((k) => window.editor.doc.now.drop.includes(k), fence.key));
+await page.keyboard.press("Control+z");
+
+// pincel: pinta, y el suelo original vuelve igual
+await look(-295, 78, 75);
+await page.keyboard.press("b"); await data("gasfalto"); await drag([-290, 90], [-280, 90]);
+const inked = await state();
+await data("goriginal"); await data("Ancho#"); await page.keyboard.press("Control+a"); await page.keyboard.type("8"); await page.keyboard.press("Enter"); await drag([-293, 90], [-277, 90]);
+const back = await state();
+checks["pintar el suelo con el pincel"] = inked.ground === 1 && first.ground !== 1 && Math.abs(inked.area - first.area) < 0.5;
+checks["el pincel devuelve el suelo original"] = back.hash === first.hash && Math.abs(back.area - first.area) < 0.5;
+await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
+
+// fachadas
+await page.keyboard.press("t");
+const house = await page.evaluate(() => { const { world } = window.game, b = [...world.blocks.values()].flatMap((o) => o.list).filter((o) => o.k === 1 && !o.l && o.b === undefined && o.r.length === 1).sort((p, q) => q.t - q.g - p.t + p.g)[0], r = b.r[0], n = r.length / 2; let x = 0, z = 0; for (let i = 0; i < n; i++) { x += r[2 * i] / 10 / n; z += r[2 * i + 1] / 10 / n; } return { x, z, h: b.t - b.g }; });
+await look(house.x, house.z, house.h + 60, 1.5);
+await page.mouse.move(550, 320); await page.mouse.down(); await page.mouse.up();
+await data("Qué cambiarwin"); await data("facristalada"); await data("Qué cambiarcolor"); await data("Pared#1f7d60");
+const dressed = await state();
+checks["cambiar la fachada de un edificio"] = dressed.skin !== first.skin && dressed.count === 1 && (await page.evaluate(() => { const [f] = window.editor.doc.now.add; return f.t === "edificio" && f.win === "acristalada" && f.wall === "#1f7d60"; }));
+await data("Volver al original");
+const bare = await state();
+checks["y devolverle la suya"] = bare.skin === first.skin && bare.count === 0;
+await look(-295, 78, 75);
 
 await page.keyboard.press("2"); await data("Trazar una calle nueva"); await click(-303.6, 72); await click(-262, 72); await page.keyboard.press("Enter");
 const street = await state();
