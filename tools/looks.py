@@ -3,6 +3,7 @@ import json
 
 import numpy as np
 import shapely
+import shapely.ops
 from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon
 
@@ -41,7 +42,30 @@ def extend(items):
     for x in DATA["extra"]:
         blank = dict.fromkeys(items[0])
         out.append({**blank, "id": x["id"], "name": x.get("name"), "cls": "apartments", "floors": x["floors"], "geom": Polygon(utm(x["r"])), "look": x["look"]})
+    return homes(out)
+
+
+def homes(items):
+    """Cambia los macizos de casas sueltas por sus casas, una a una."""
+    spots = [Point(q) for q in utm(DATA["homes_in"])]
+    blank = dict.fromkeys(items[0])
+    out = [b for b in items if not any(b["geom"].contains(p) for p in spots)]
+    for k, (axis, count, long, wide) in enumerate(DATA["homes"]):
+        line = LineString(utm(axis))
+        for i, s in enumerate(np.linspace(0, line.length, count)):
+            a, b = (np.array(line.interpolate(np.clip(s + d, 0, line.length)).coords[0]) for d in (-2, 2))
+            u = (b - a) / np.hypot(*(b - a)) * long / 2
+            v, c = np.array([-u[1], u[0]]) / long * wide, np.array(line.interpolate(s).coords[0])
+            out.append({**blank, "id": f"x-casa-{k}-{i}", "cls": "semidetached_house", "floors": 2, "geom": Polygon([c - u - v, c + u - v, c + u + v, c - u + v])})
     return out
+
+
+def straight(poly):
+    """Tramos rectos de una hilera en ángulo."""
+    parts = [poly]
+    for line in DATA["bends"]:
+        parts = [q for part in parts for q in shapely.get_parts(shapely.ops.split(part, LineString(utm(line))))]
+    return parts
 
 
 def apply(items):

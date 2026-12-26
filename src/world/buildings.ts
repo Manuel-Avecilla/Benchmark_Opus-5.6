@@ -62,6 +62,8 @@ class Batch {
     return g;
   }
 }
+/** Color de cubierta: la ortofoto las da apagadas; `vivid` las aviva. Las de los edificios con modelo propio ya vienen elegidas. */
+const tone = ([r, g, b]: number[], vivid: number, light: number) => { const m = (r + g + b) / 3, f = (v: number) => Math.max(0, Math.min(1, (m + (v - m) * vivid) * light / 255)); return new THREE.Color(f(r), f(g), f(b)); };
 const srgb = (hex: string) => { const c = new THREE.Color(); c.setStyle(hex, THREE.LinearSRGBColorSpace); return c; };
 
 export function buildingsGeometry(list: Building[], walls: Walls): THREE.BufferGeometry | null {
@@ -245,12 +247,13 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
   const palette = brick ? BRICKS : PALETTE[b.k], own1 = random(b.s + b.r[0][0] * 7 + b.r[0][1] * 13);
   const wallColor = srgb(b.w ?? (look ? look.wall[Math.floor(own1() * look.wall.length)] : palette[Math.floor(own() * palette.length)]));
   const model = row();
-  const roof = new THREE.Color(b.c[0] / 255, b.c[1] / 255, b.c[2] / 255).multiplyScalar(1.12);
+  const roof = b.l || b.m ? tone(b.c, 1, 1.13) : tone(b.c, 1.6, b.k === Kind.House ? 1.26 : 1.2);
   const red = b.c[0] > b.c[2] * 1.22;
   const rings = b.r.map((r) => Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i] / 10, r[2 * i + 1] / 10]));
   const y0 = b.b ?? b.g;
   const parapet = b.a ?? (b.k === Kind.Annex || b.k === Kind.Hall ? 0.2 : 0.8);
-  const ridge = b.k === Kind.House && red && rings.length === 1 && rings[0].length === 4 ? ridgeOf(rings[0], b.p) : null;
+  const four = b.k === Kind.House && red && rings.length === 1 ? corners(rings[0]) : null, eaves = four ? four.map((i) => rings[0][i]) : rings[0];
+  const ridge = four ? ridgeOf(eaves, b.p && four.map((i) => b.p![i])) : null;
   const shops = b.k === Kind.Shop || (b.k === Kind.Block && row() < 0.4);
   const upper = b.k === Kind.House ? (model < 0.3 ? Tex.HouseUp : model < 0.55 ? Tex.HouseUpB : model < 0.78 ? Tex.HouseUpC : Tex.HouseUpD) : brick ? (model < 0.5 ? Tex.BrickUp : Tex.BrickUpB) : b.k === Kind.Block ? (model < 0.4 ? Tex.BlockUp : model < 0.7 ? Tex.BlockUpB : Tex.BlockUpC) : Tex.PairWin;
   const ground = b.k === Kind.House ? (row() < 0.5 ? Tex.HouseGarage : Tex.HouseDoor) : b.k === Kind.School ? Tex.PairWin : brick ? Tex.BrickPortal : Tex.BlockPortal;
@@ -307,7 +310,7 @@ function addBuilding(batch: Batch, b: Building, walls: Walls) {
   }
   if (b.o) for (let i = 0; i < b.o.length; i += 3) post(batch.paint(srgb(b.oc ?? "#e6e4de"), Tex.Plain), b.o[i], b.o[i + 1], b.o[i + 2], y0, b.oc ? 0.08 : 0.14);
   if (b.q) hipped(batch.paint(roof, ROOFS[b.m ?? "tile"]), b.q, b.t - 0.15);
-  else if (ridge) gable(batch, rings[0], ridge, b.t - 0.2, roof, wallColor);
+  else if (ridge !== null) gable(batch, eaves, ridge, b.t - 0.2, roof, wallColor);
   else flatRoof(batch.paint(roof, b.m ? ROOFS[b.m] : b.k === Kind.Hall ? Tex.RoofMetal : red && b.k === Kind.School ? Tex.RoofTile : Tex.RoofFlat), rings, b.t - parapet, false);
 }
 
@@ -335,7 +338,34 @@ function rooftop(batch: Batch, b: Building, ring: number[][], y: number, wall: T
     const kind = rnd();
     if (kind < 0.25) box(1.9, 1.2, 0.35, white, white, Tex.Solar);
     else if (kind < 0.55) box(0.9, 0.9, 1.1, white, white, Tex.Plain);
-  } else for (let k = 0, n = Math.min(7, 2 + Math.floor(room / 90)); k < n; k++) box(0.6, 0.6, 1.5, white, white, Tex.Plain, 0.8);
+    return;
+  }
+  if (b.l !== "espana") terraces(batch, ring, inside, y, [ux, uz], roof);
+  for (let k = 0, n = Math.min(7, 2 + Math.floor(room / 90)); k < n; k++) box(0.6, 0.6, 1.5, white, white, Tex.Plain, 0.8);
+}
+
+/** Azotea de bloque: pretiles blancos entre las terrazas de cada escalera, suelos de dos tonos y el casetón del ascensor. */
+function terraces(batch: Batch, ring: number[][], inside: (x: number, z: number) => boolean, y: number, [ux, uz]: number[], roof: THREE.Color) {
+  const [o] = ring, s = ring.map((p) => (p[0] - o[0]) * ux + (p[1] - o[1]) * uz), t = ring.map((p) => (p[1] - o[1]) * ux - (p[0] - o[0]) * uz);
+  const s0 = Math.min(...s), s1 = Math.max(...s), t0 = Math.min(...t), t1 = Math.max(...t), at = (a: number, b: number) => [o[0] + ux * a - uz * b, o[1] + uz * a + ux * b];
+  // se reparte a lo largo del lado mayor
+  const turn = t1 - t0 > s1 - s0, [a0, a1, b0, b1] = turn ? [t0, t1, s0, s1] : [s0, s1, t0, t1], spot = (a: number, b: number) => (turn ? at(b, a) : at(a, b));
+  if (b1 - b0 < 7 || a1 - a0 < 9) return;
+  const n = Math.max(1, Math.round((a1 - a0) / 7)), w = (a1 - a0) / n, white = srgb("#e9e6df"), warm = roof.r > roof.b * 1.18, rosy = roof.r > roof.g * 1.3, other = warm ? roof.clone().lerp(srgb(rosy ? "#d6bb94" : "#b8685e"), 0.6) : roof.clone().multiplyScalar(0.9), rnd = random(Math.round(o[0] * 7 + o[1] * 3)), grey = srgb("#cfccc6");
+  const slab = (p: number, q: number, u: number, v: number, h: number, side: THREE.Color, top: THREE.Color) => {
+    const c = [spot(p, v), spot(q, v), spot(q, u), spot(p, u)];
+    if (!c.every(([x, z]) => inside(x, z))) return;
+    const r = turn ? c.reverse() : c;
+    if (h > 0.05) { batch.paint(side, Tex.Plain); r.forEach((e, i) => { const f = r[(i + 1) % 4]; batch.wall(e[0], e[1], f[0], f[1], y, y + h, 1, h / 3); }); }
+    flatRoof(batch.paint(top, Tex.RoofFlat), [r], y + h, false);
+  };
+  const m = (b0 + b1) / 2;
+  for (let i = 0; i < n; i++) {
+    const p = a0 + w * i;
+    for (const [u, v] of [[b0 + 0.3, m], [m, b1 - 0.3]]) if (rnd() < 0.42) slab(p + 0.2, p + w - 0.2, u, v, 0.04, white, other);
+    if (i) for (const [u, v] of [[b0 + 0.3, m - 1.5], [m + 1.5, b1 - 0.3]]) slab(p - 0.1, p + 0.1, u, v, 0.95, white, white);
+    if (i % 2 === 1 || n < 2) slab(p + w / 2 - 1.6, p + w / 2 + 1.6, m - 2.2, m + 2.2, 2.7, white, grey);
+  }
 }
 
 /** Fachada según la promoción: paños de ventanas, terrazas en columna, testeros ciegos y planta baja. */
@@ -405,6 +435,15 @@ function balconies(batch: Batch, color: THREE.Color, ax: number, az: number, bx:
       batch.tri([px, y + 0.95, pz], [qx + ox, y + 0.95, qz + oz], [qx, y + 0.95, qz], 3, [1, 0]);
     }
   }
+}
+
+/** Las cuatro esquinas de una planta casi rectangular, sin los quiebros que apenas doblan, o null. */
+function corners(ring: number[][]) {
+  const keep = ring.map((_, i) => i).filter((i) => {
+    const [a, p, c] = [ring[(i + ring.length - 1) % ring.length], ring[i], ring[(i + 1) % ring.length]], ux = p[0] - a[0], uz = p[1] - a[1], vx = c[0] - p[0], vz = c[1] - p[1];
+    return Math.abs(ux * vz - uz * vx) > 0.3 * Math.hypot(ux, uz) * Math.hypot(vx, vz);
+  });
+  return keep.length === 4 ? keep : null;
 }
 
 /** Índice de la arista donde empieza la cumbrera (une su punto medio con el de la opuesta), o null si no es un rectángulo. */

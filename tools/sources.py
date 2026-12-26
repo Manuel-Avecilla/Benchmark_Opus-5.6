@@ -37,6 +37,8 @@ class Osm:
             if len(near) != 1:
                 raise SystemExit(f"nudo sin identificar en {x}, {z}")
             self.nodes[near[0]] = (to_x + OX, OZ - to_z)
+        for way, tags in extra["retag"].items():
+            self.ways[way][1].update(tags)
         for i, (x, z) in enumerate(extra["crossings"]):
             self.nodes[f"paso{i}"], self.node_tags[f"paso{i}"] = (x + OX, OZ - z), {"highway": "crossing"}
 

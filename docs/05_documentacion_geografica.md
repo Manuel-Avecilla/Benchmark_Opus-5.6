@@ -128,7 +128,7 @@ El usuario aportó diez capturas de la vista 3D de Google. Se usaron solo **para
 |---|---|---|
 | Plantas de 49 edificios | Contadas a ojo en las capturas | Puede fallar una planta, sobre todo en los que se ven de lejos |
 | Color y tipo de fachada de 77 edificios y 14 grupos de casas | A ojo; el módulo de ventanas es genérico | El conjunto se parece; cada ventana no está en su sitio |
-| Dos bloques al norte de Cinequinto que faltaban en la fuente | Huella trazada sobre la ortofoto | En la ortofoto, uno está aún en obras; se supone terminado e igual a sus vecinos |
+| Dos bloques al norte de Cinequinto que faltaban en la fuente | Huella trazada sobre la ortofoto | Terminados, por indicación del usuario; el hueco contiguo sigue en obras (D-142) |
 | Parroquia, hacienda contigua y su nave | Huella y cúpula sobre la ortofoto; alturas a ojo | Portada y espadaña a ojo |
 | Muros «MONTEQUINTO» | El del oeste se ve en la ortofoto; el del este queda bajo árboles | Posición del segundo aproximada |
 | Pistas deportivas | Color medio de cada una en la ortofoto | Medido, con brillo y saturación ajustados |
@@ -211,3 +211,21 @@ Mismo uso: solo **para mirar**. Las posiciones salen de la ortofoto.
 | Parroquia (fachada a la plaza), mercado de ladrillo, parque con caucho y placita redonda, quiosco | Buena; el dibujo de las fachadas, aproximado |
 | Colegio de la calle Los Pinos: pistas, cubierta y arbolado; aparcamiento de la biblioteca | Buena; la cubierta no sale en la captura (D-095) |
 | Patios traseros y azoteas de las casas en hilera | **Por analogía** en todo el barrio |
+
+### Pulido del mapa, paquete 1: diez vistas aéreas
+![El juego desde la cámara de las diez capturas](img/pulido_1.jpg)
+
+Mismo uso: solo **para mirar**. La cámara del juego se coloca donde estaba la de cada captura y se comparan las dos imágenes; las correcciones se trazan sobre la ortofoto (D-138).
+
+| Qué | Certeza |
+|---|---|
+| Calzadas: eje y ancho de 50 calles; cuatro patios de la avenida de Europa pasan a peatonales | Medido sobre la ortofoto |
+| Aparcamiento: 114 tramos en batería o en ángulo, aparcamientos del club, de la calle privada de chalés y de la torre de Condequinto | Lado, tramo y ángulo, buenos; el número exacto de plazas, aproximado |
+| Pareados del oeste, casa por casa; hileras en ángulo con cada tramo de tejado | Posición buena; fachadas genéricas |
+| Huertos, 18 pistas y patios de colegio, suelo y césped de los patios de manzana | Buena; el dibujo de los bancales, aproximado |
+| Arbolado: olivar, chalés, metro, huertos | Posición buena; especie supuesta |
+| Solar junto al colegio, que OSM da por pista y es tierra | Buena |
+| Obra de la calle Rómulo | **Inventada** dentro del solar real (D-142) |
+
+Queda sin afinar: plazas en el aparcamiento privado junto a la glorieta (vista 5), color de las cubiertas de algunos chalés nuevos (blancas y planas en la realidad) y vallas interiores entre parcelas de chalé.
+

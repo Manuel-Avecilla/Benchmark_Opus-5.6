@@ -99,6 +99,23 @@ def drape(area, cell=10):
     return [[*t, t[2]] for t in out]
 
 
+def beds():
+    """Bancales de los huertos: polígono UTM y color. La foto da verdes, tierra roja y tierra seca; cuál toca a cada uno es inventado."""
+    rnd = np.random.default_rng(5)
+    tones = [(78, 96, 58), (92, 106, 64), (66, 84, 54), (142, 96, 72), (128, 104, 78), (156, 136, 104)]
+    for quad in DATA["plots"]:
+        a, b, c, d = np.array(utm(quad))
+        at = lambda u, v: (a + (b - a) * u) * (1 - v) + (d + (c - d) * u) * v
+        across, down = max(1, round(np.hypot(*(b - a)) / 9)), max(1, round(np.hypot(*(d - a)) / 2.6))
+        for i in range(across):
+            for j in range(down):
+                if j % 4 == 0:
+                    tone = rnd.integers(len(tones))
+                e, f = 0.5 / 9, 0.35 / 2.6
+                u0, u1, v0, v1 = (i + e) / across, (i + 1 - e) / across, (j + f) / down, (j + 1 - f) / down
+                yield Polygon([at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]), tuple(int(v) for v in np.clip(np.array(tones[tone if rnd.random() < 0.7 else rnd.integers(len(tones))]) + rnd.integers(-8, 9), 0, 255))
+
+
 def paint(roads, paths, osm, classes, near):
     """Marcas de color: cuadrilátero UTM, color y altura sobre la rasante. `near` son las esquinas."""
     asphalt, walk = classes[1], classes[2]
@@ -152,7 +169,10 @@ def paint(roads, paths, osm, classes, near):
         out += hatch(area, 2.2, 0.16, YELLOW, (0.7854, 2.3562)) + [(q, YELLOW, FLAT) for g in shapely.get_parts(area) for q in ribbon(g.exterior, 0.18)]
     for f in DATA["fills"]:
         area, up = Polygon(utm(f["r"])), f.get("up", 0)  # con `up`, sobre la acera, y por capas
+        if f.get("floor"):  # solo donde no hay césped ni agua
+            area = area.difference(classes[3]).difference(classes[6])
         out += [(q, tuple(f["c"]), 0.12 + 0.012 * up if up else FLAT) for q in drape(area if up else area.intersection(asphalt))]
+    out += [(q, tone, 0.13) for bed, tone in beds() for q in drape(bed)]
     for s in DATA["strokes"]:
         out += [(q, YELLOW, FLAT) for q in ribbon(LineString(utm(s)), 0.14)]
     for h in DATA["humps"]:

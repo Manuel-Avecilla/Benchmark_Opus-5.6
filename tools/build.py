@@ -153,6 +153,7 @@ def main():
     sites.apply(items)
     street.styles(items)
     print("nudos de calle apartados de fachadas:", rd.settle(osm, [b["geom"] for b in items]))
+    rd.fit(osm)
     road, paths, rails, passages = rd.collect(osm, [b["geom"] for b in items])
     bands = parking.bays(osm, road, items, image)
     private = photo.pools(osm, image, items, playable)
@@ -171,8 +172,7 @@ def main():
         pieces, (te, tn, tr), (fences, extras), grounds = (j.result() for j in jobs)
     special = landmarks.build(pieces, terrain)
 
-    tint = nature.ground_tint(image)
-    dry = lambda e, n: (lambda c: c[:, 0].astype(int) > c[:, 1] + 5)(tint(e, n))
+    dry = nature.dryness(image)
     species = looks.trees(street.tree_kinds(osm, te, tn, tr, raster, playable, road, dry(te, tn)), te, tn, tr)
     extra = np.concatenate([looks.planted(raster), street.planting(classes, image, np.column_stack([te, tn]), road), street.oleanders(gd.hedgerow(road), playable)])
     te, tn, tr, species = (np.concatenate([a, extra[:, k]]) for k, a in enumerate((te, tn, tr, species)))
@@ -189,6 +189,7 @@ def main():
     e, n = np.meshgrid(np.arange(E0, E1) + 0.5, N1 - np.arange(N1 - N0) - 0.5)
     # el césped de los patios, aunque esté seco, no es descampado
     raster = gd.wild(raster, STATE["roof"], turf & dry(e.ravel(), n.ravel()).reshape(raster.shape))
+    tint = nature.ground_tint(image, raster, STATE["roof"])
     cars = parking.cars(slots, np.column_stack([te, tn]), playable, [shapely.LineString([(x / 10 + OX, OZ - z / 10) for x, z in zip(f[::2], f[1::2])]) for _, f in fences], [b["geom"] for b in items], road)
     by_sector = {}
     for p in pieces:

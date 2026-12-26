@@ -26,7 +26,7 @@ const SIZES = [[1.25, 2.4, 1.35], [1.25, 1.6, 0.95], [1.2, 3.6, 1.6], [1.2, 4.2,
 const SPECIES = SIZES.length, FIRST_BUSH = 10, LAST_BUSH = 12;
 function treeTexture() {
   const c = document.createElement("canvas");
-  c.width = 128 * SPECIES; c.height = 128;
+  c.width = 128 * SPECIES; c.height = 256; // abajo, la copa vista desde arriba
   const g = c.getContext("2d")!, rnd = random(9);
   /** Copa de manchas dentro de una elipse; más clara arriba. */
   const crown = (k: number, cy: number, rx: number, ry: number, n: number, size: number, [r, gr, b]: number[]) => {
@@ -74,12 +74,30 @@ function treeTexture() {
     branch(14, 64, 42, x, y, 2, "#7f8a52");
     for (let k = -4; k <= 4; k++) { const b = a + k * 0.3; branch(14, x, y, x + Math.cos(b) * 15, y + Math.sin(b) * 14 + Math.abs(k) * 0.8, 2, ["#4c6a35", "#658245", "#7d9a56"][(i + k + 9) % 3]); }
   }
+  for (let k = 0; k < SPECIES; k++) {
+    const cx = k * 128 + 64, cy = 192;
+    if (k === 3 || k === 14) { // hojas de palmera en abanico
+      for (let i = 0; i < 17; i++) { const a = i / 17 * 6.283, l = 50 + rnd() * 10; for (let q = 4; q < l; q += 3) { const v = 58 + rnd() * 34 + q * 0.3; g.fillStyle = `rgb(${v * 0.75 | 0},${v * 1.08 | 0},${v * 0.45 | 0})`; g.fillRect(cx + Math.cos(a) * q - 4, cy + Math.sin(a) * q - 4, 8, 8); } }
+      continue;
+    }
+    // el color es el de su alzado, más claro hacia el centro
+    const from = g.getImageData(k * 128 + 24, 20, 80, 60).data, reach = k === 7 ? 28 : k === 8 ? 36 : 58;
+    for (let i = 0; i < 620; i++) {
+      const a = rnd() * 6.283, q = 1 - Math.sqrt(i / 620), edge = reach * (0.86 + 0.14 * Math.sin(a * 5 + k) * Math.cos(a * 3)), r = q * edge + rnd() * 9;
+      let p = (rnd() * 4800 | 0) * 4;
+      for (let n = 0; n < 6 && from[p + 3] < 200; n++) p = (rnd() * 4800 | 0) * 4;
+      if (from[p + 3] < 200) continue;
+      const l = 1.34 - q * 0.44;
+      g.fillStyle = `rgb(${from[p] * l | 0},${from[p + 1] * l | 0},${from[p + 2] * l | 0})`;
+      g.fillRect(cx + Math.cos(a) * Math.min(r, 59) - 5, cy + Math.sin(a) * Math.min(r, 59) - 5, 10, 10);
+    }
+  }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 
-/** Árboles detectados en la ortofoto y arbustos plantados: tres planos cruzados, como en la época. */
+/** Árboles detectados en la ortofoto y arbustos plantados: tres planos cruzados, como en la época, y la copa cerrada por arriba con una pirámide baja. */
 export function trees(data: Int16Array, terrain: Terrain) {
   const plane = new THREE.PlaneGeometry(2.2, 2.2);
   plane.translate(0, 1.05, 0);
@@ -90,6 +108,10 @@ export function trees(data: Int16Array, terrain: Terrain) {
     for (let i = 0; i < 4; i++) nor.push(0, 1, 0);
     idx.push(...Array.from(p.index!.array, (i) => i + base));
   }
+  for (let i = 1; i < uv.length; i += 2) uv[i] = 0.5 + uv[i] / 2; // el alzado, en la mitad de arriba
+  const top = pos.length / 3;
+  for (const [x, z] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(x * 0.92, x ? 1.18 : 1.74, z * 0.92); uv.push(0.5 + x * 0.48, 0.25 + z * 0.24); nor.push(0, 1, 0); }
+  idx.push(...[1, 2, 3, 4].flatMap((i) => [top, top + (i % 4) + 1, top + i]));
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
@@ -101,7 +123,8 @@ export function trees(data: Int16Array, terrain: Terrain) {
   // la sombra necesita la misma silueta
   const depth = new THREE.MeshDepthMaterial({ map: mat.map, alphaTest: 0.5, side: THREE.DoubleSide });
   depth.onBeforeCompile = pick;
-  mat.onBeforeCompile = (s) => { pick(s); s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;"); };
+  // la tapa de la copa solo se ve por arriba: desde debajo sería una lámina oscura
+  mat.onBeforeCompile = (s) => { pick(s); s.fragmentShader = s.fragmentShader.replace("#include <map_fragment>", "if (!gl_FrontFacing && vMapUv.y < 0.5) discard;\n#include <map_fragment>").replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;"); };
   const group = new THREE.Group(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
   const list = Array.from({ length: data.length / 3 }, (_, i) => i * 3);
   const clear = list.filter((i) => terrain.deck(data[i] / 10, data[i + 1] / 10) === -Infinity);

@@ -9,6 +9,7 @@ import { streetFurniture } from "./furniture";
 import { lettering } from "./lettering";
 import { Lamps, pylons, signs, trees } from "./props";
 import { Scrub } from "./scrub";
+import { buildingSite } from "./site";
 import { StreetMap } from "./streets";
 import { buildTextureArray, worldMaterial } from "./textures";
 
@@ -49,7 +50,7 @@ export class World {
     this.scrub = new Scrub(terrain);
     const furniture = streetFurniture(info, terrain, this.streets, this.walls);
     this.culled.push(...furniture.children);
-    this.group.add(forest, this.lamps.group, this.signs, this.scrub.mesh, pylons(info.pylons, terrain), lettering(info, this.walls), furniture, this.fences);
+    this.group.add(forest, this.lamps.group, this.signs, this.scrub.mesh, pylons(info.pylons, terrain), lettering(info, this.walls), furniture, this.fences, buildingSite(terrain, this.walls));
     this.fences.children.forEach((o) => { o.userData.limit = 300; });
     for (const geometry of [decksGeometry(info.decks, terrain, this.walls), footbridgeGeometry(info, terrain, this.walls), landmarksGeometry(info.landmarks, this.walls)]) {
       const mesh = new THREE.Mesh(geometry, this.buildMat);

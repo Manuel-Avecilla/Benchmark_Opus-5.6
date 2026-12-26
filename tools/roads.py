@@ -3,6 +3,7 @@ import numpy as np
 import shapely
 from shapely.geometry import Point
 
+import details
 from config import OX, OZ
 
 DRIVE = {"motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link", "secondary", "secondary_link",
@@ -84,9 +85,27 @@ def settle(osm, walls, limit=2.6):
     return sum(np.hypot(*(now[k] - home[k])) > 0.5 for k in home)
 
 
+def fit(osm):
+    """Lleva el eje de las calles medidas (details.json) al centro de su carril. En un cruce manda lo que pide cada calle a lo ancho."""
+    ask = {}
+    for way, left, right in details.DATA["sections"]:
+        refs = [r for r in osm.ways[way][0] if r in osm.nodes]
+        p = np.array([osm.nodes[r] for r in refs])
+        ring = refs[0] == refs[-1]
+        for k, ref in enumerate(refs):
+            a, b = (p[k - 1] if k else p[-2] if ring else p[0]), (p[k + 1] if k + 1 < len(p) else p[1] if ring else p[-1])
+            t = (b - a) / np.hypot(*(b - a))
+            ask.setdefault(ref, []).append((t[1], -t[0], (left + right) / 2))
+    for ref, want in ask.items():
+        m = np.array(want)
+        d = np.linalg.lstsq(m[:, :2], m[:, 2], rcond=0.4)[0]
+        osm.nodes[ref] = tuple(float(v) for v in np.array(osm.nodes[ref]) + d)
+
+
 def collect(osm, walls):
     """Vías con su ancho. El ancho por tipo se recorta con el hueco real entre fachadas."""
     tree = shapely.STRtree(walls)
+    wide = {way: right - left for way, left, right in details.DATA["sections"]}
     roads, paths, rails, passages = [], [], [], []
     for wid, (refs, tags) in osm.ways.items():
         line = osm.line(refs)
@@ -112,7 +131,7 @@ def collect(osm, walls):
             near = tree.query_nearest(pts, max_distance=9, return_distance=True, all_matches=False)
             if len(near[1]) > 0.3 * len(pts) and "tunnel" not in tags:
                 w = min(w, max(3.4, 2 * (np.percentile(near[1], 25) - 1.6)))
-            roads.append({"id": wid, "line": line, "refs": refs, "w": float(w), "cls": cls, "oneway": oneway,
+            roads.append({"id": wid, "line": line, "refs": refs, "w": float(wide.get(wid, w)), "cls": cls, "oneway": oneway,
                           "rev": tags.get("oneway") == "-1", "name": tags.get("name", ""), "lanes": lanes or (1 if oneway else 2),
                           "ring": tags.get("junction") == "roundabout", "aisle": tags.get("service") == "parking_aisle",
                           "under": tags.get("tunnel") == "yes"})

@@ -114,7 +114,7 @@ function shop(color: string, awning: string): Painter {
 
 const PAINTERS: Painter[] = [
   flat("#ffffff", 26),
-  (g, rnd) => { noise(g, rnd, 92, 20); },
+  (g, rnd) => { noise(g, rnd, 104, 20); },
   tiles("#c9bfae", 16, "#9f9585"),
   (g, rnd) => { noise(g, rnd, 214, 60, 2); for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? "255,255,235" : "70,80,50"},.3)`; g.fillRect(rnd() * S, rnd() * S, 1, 3); } },
   tiles("#cdb79a", 21, "#a88f72"),
@@ -320,10 +320,10 @@ const PAINTERS: Painter[] = [
   (g, rnd, f) => { tiles("#b98a72", 16, "#8d6452")(g, rnd, f); g.fillStyle = "#cba28b"; for (let x = 4; x < S; x += 8) for (let y = 4; y < S; y += 8) g.fillRect(x - 1, y - 1, 2, 2); },
   // asfalto gastado, con parches y grietas; y asfalto nuevo
   (g, rnd) => {
-    noise(g, rnd, 122, 24); g.fillStyle = "rgba(70,70,72,.28)"; g.fillRect(8, 10, 16, 7); g.fillRect(42, 40, 7, 14); g.strokeStyle = "rgba(50,50,50,.4)"; g.lineWidth = 1;
+    noise(g, rnd, 116, 22); g.fillStyle = "rgba(70,70,72,.28)"; g.fillRect(8, 10, 16, 7); g.fillRect(42, 40, 7, 14); g.strokeStyle = "rgba(50,50,50,.4)"; g.lineWidth = 1;
     for (let i = 0; i < 4; i++) { let x = rnd() * S, y = rnd() * S; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) g.lineTo(x += (rnd() - 0.5) * 16, y += rnd() * 9); g.stroke(); }
   },
-  (g, rnd) => { noise(g, rnd, 74, 14); },
+  (g, rnd) => { noise(g, rnd, 92, 16); },
   // plaza: adoquín en hiladas y losa clara
   (g, rnd, f) => { flat("#a9a49a", 24)(g, rnd, f); g.fillStyle = "#7f7a70"; for (let y = 0, r = 0; y < S; y += 8, r++) { g.fillRect(0, y, S, 1); for (let x = r % 2 ? 6 : 0; x < S; x += 13) g.fillRect(x, y, 1, 8); } },
   (g, rnd, f) => { tiles("#cfc8bb", 16, "#a9a192")(g, rnd, f); g.fillStyle = "#a79a88"; g.fillRect(0, 0, S, 3); g.fillRect(0, 0, 3, S); },

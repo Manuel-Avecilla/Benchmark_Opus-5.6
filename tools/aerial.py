@@ -86,6 +86,12 @@ def cover(small, free, private):
     return out
 
 
+def leafy(small, plots):
+    """Parte de las parcelas de chalé cubierta de vegetación: todo lo que no es claramente solería, teja o tierra clara."""
+    r, g, b = (small[..., k] for k in range(3))
+    return outline(smooth(((g > r - 5) & (small.mean(2) < 112) & (g > b * 0.99)) & burn([plots], 1)), 12).intersection(plots)
+
+
 def bare(small, parks):
     """Claros de albero de los parques: ni verdes ni en sombra."""
     r, g, b = (small[..., k] for k in range(3))

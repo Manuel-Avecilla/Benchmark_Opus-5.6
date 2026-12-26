@@ -102,7 +102,7 @@ def surfaces(osm, roads, paths, rails, items, bands):
         (PITCH, u([g.buffer(-0.06) for g, _ in osm.areas(lambda t: t.get("leisure") == "pitch")])),
         (PLAZA, u([plaza, ways("footway", "pedestrian", "steps")])),
         (TRACK, u([ways("track", "path"), dirt, details.zone("dirt"), middle, *parking.lots(osm, False)])),
-        (GRASS, area(lambda t: t.get("leisure") in ("park", "garden", "golf_course") or t.get("landuse") == "grass" or t.get("natural") in ("grassland", "scrub")).union(lawn).union(details.zone("lawn"))),
+        (GRASS, area(lambda t: t.get("leisure") in ("park", "garden", "golf_course") or t.get("landuse") == "grass" or t.get("natural") in ("grassland", "scrub")).union(lawn).union(details.zone("lawn")).union(details.zone("turf"))),
     ]
     used, out = shapely.Polygon(), {}
     for cls, geom in layers:
@@ -153,8 +153,13 @@ def yards(image, classes, items, playable, parks):
     small = aerial.tones(image)
     lawn, paved = aerial.cover(small, free, u([b["geom"].buffer(14, quad_segs=2) for b in items if b.get("lone")]))
     albero = aerial.bare(small, shapely.make_valid(classes[GRASS]).intersection(u(parks)).intersection(playable))
+    # los claros se cierran alrededor de cada copa: debajo de un olivo no hay una isla de césped
+    albero = albero.buffer(4.5, quad_segs=2).buffer(-4.5, quad_segs=2)
+    # la parcela de un chalé es jardín salvo lo que la foto muestra pavimentado
+    leafy = aerial.leafy(small, u([b["geom"].buffer(16, quad_segs=2) for b in items if b.get("lone")]).intersection(free))
+    paved, lawn = paved.difference(leafy), u([lawn, leafy])
     # pegado a una casa y sin verde, es terraza: las de barro cocido se confunden con tierra en la foto
-    porch = u([b["geom"].buffer(4.5, quad_segs=2) for b in items if b["kind"] == HOUSE])
+    porch = u([b["geom"].buffer(2.2 if b.get("lone") else 4.5, quad_segs=2) for b in items if b["kind"] == HOUSE])
     paved = u([paved, porch.intersection(free).difference(lawn)])
     # sigue por debajo de los edificios y sin rendijas de tierra: recortarlo casa por casa costaba 200.000 triángulos
     taken = u([*classes.values(), lawn])
@@ -268,7 +273,7 @@ def sector_mesh(ix, iy, classes, asphalt, paint, terrain, tint, pitches, corner)
         cls = np.concatenate([cls, np.full(len(kp), KERB, np.uint8)])
         yellow = np.repeat(shapely.contains_xy(corner, kp.reshape(-1, 6, 2)[:, :2].mean(1)), 6)
         shade = np.concatenate([shade, np.where(yellow[:, None], details.YELLOW, details.WHITE).astype(np.uint8)])
-    color = tint(pts[:, 0], pts[:, 1])
+    color = tint(pts[:, 0], pts[:, 1], cls)
     color[len(color) - len(shade):] = shade
     play = np.nonzero(cls == PITCH)[0]
     if len(play):

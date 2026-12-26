@@ -334,8 +334,10 @@ def tree_kinds(osm, e, n, r, raster, playable, roads, dry):
     pick = lambda *steps: np.select([rnd < s for s, _ in steps[:-1]], [k for _, k in steps[:-1]], steps[-1][1])
     paved = np.isin(cls, (SIDEWALK, PLAZA, ASPHALT))
     # parques y césped
-    kind = np.where(r > 2.4, pick((0.34, PINE), (0.5, PLANE), (0.62, JACARANDA), (0.72, MELIA), (0, SHADE)),
-                    pick((0.16, CYPRESS), (0.3, PLUM), (0.42, ORANGE), (0.5, PALM), (0.62, JACARANDA), (0.74, YOUNG), (0, SHADE)))
+    kind = np.where(r > 2.4, pick((0.38, PINE), (0.52, PLANE), (0.57, JACARANDA), (0.72, MELIA), (0, SHADE)),
+                    pick((0.16, CYPRESS), (0.3, PLUM), (0.42, ORANGE), (0.5, PALM), (0.55, JACARANDA), (0.7, YOUNG), (0, SHADE)))
+    # las copas que pasan de diez metros son de pino, ficus o plátano
+    kind = np.where(r > 4.6, pick((0.6, PINE), (0.75, PLANE), (0, SHADE)), kind)
     # jardines de las casas
     garden = cls == BASE
     kind = np.where(garden, np.where(r > 2.4, pick((0.2, PINE), (0.36, MELIA), (0.5, PALM), (0, SHADE)),

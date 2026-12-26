@@ -12,6 +12,7 @@ import sites
 from config import OX, OZ
 
 FLOOR = 3.0
+YARD = [176, 168, 154]  # solería y toldos de los patios traseros
 PATIO = 18  # fondo a partir del cual una hilera son dos, con patios en medio
 HOUSE, BLOCK, SHOP, SCHOOL, HALL, ANNEX = range(6)  # tipologías que entiende el juego
 HOUSES = {"house", "terrace", "detached", "semidetached_house", "residential_house", "bungalow"}
@@ -114,7 +115,7 @@ def build(items, passages, terrain, image, playable, fixes):
             b["h"] = b["floors"] * FLOOR + 1
         g = shapely.make_valid(b["geom"].simplify(0.1 if "site" in b else 0.25))
         inside = playable.intersects(g)
-        for part in [g] if "site" in b else polys(g):
+        for part in [g] if "site" in b else [q for part in polys(g) for q in looks.straight(part)]:
             step = None if b.get("lone") or "site" in b else {HOUSE: 7.5, BLOCK: 21, SCHOOL: 24}.get(b["kind"])
             pieces, cuts = split(part, step) if step and part.area > 160 and inside else ([part], [])
             line = shapely.unary_union(cuts).buffer(0.05) if cuts else None
@@ -132,8 +133,22 @@ def build(items, passages, terrain, image, playable, fixes):
                 for sec, base in sections:
                     out.append(record(b, sec, base, line, tunnel if through else None, terrain, image, inside))
             for piece in back or []:
-                out.append(record({**b, "floors": 1, "h": 3.1}, piece, 0, back_line(piece), None, terrain, image, inside))
-    return out
+                out.append({**record({**b, "floors": 1, "h": 3.1}, piece, 0, back_line(piece), None, terrain, image, inside), "c": YARD})
+    return even(out)
+
+
+def even(pieces):
+    """Las casas de una promoción llevan la misma cubierta: color cercano a la mediana de todas, y todas de teja o ninguna (el juego lo decide por lo cálido del color)."""
+    groups = {}
+    for p in pieces:
+        if p["k"] == HOUSE and "y" in p and p["c"] is not YARD:
+            groups.setdefault(p["y"], []).append(p)
+    for group in groups.values():
+        mean = np.median([p["c"] for p in group], 0)
+        for p in group:
+            r, g, b = mean * 0.8 + np.array(p["c"]) * 0.2
+            p["c"] = [round(float(v)) for v in ((r, min(g, r * 0.83), min(b, r * 0.74)) if mean[0] > mean[2] * 1.05 else (r, g, max(b, r / 1.2)))]
+    return pieces
 
 
 def patios(pieces, cuts):

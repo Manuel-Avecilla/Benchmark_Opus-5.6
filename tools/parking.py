@@ -76,7 +76,11 @@ def unbuilt(r, tree):
 
 
 def bays(osm, roads, items, image):
-    """Bandas en batería: lista de (vía, lado, s0, s1). Se descartan parques, pistas, piscinas y jardines de chalés, que también dan rayas."""
+    """Bandas en batería: lista de (vía, lado, s0, s1, ángulo). Las de las zonas revisadas están anotadas calle a calle en details.json;
+    en el resto se detectan. Se descartan parques, pistas, piscinas y jardines de chalés, que también dan rayas."""
+    index = {r["id"]: i for i, r in enumerate(roads)}
+    read = [(index[b[0]], 1 if b[1] == "R" else -1, float(b[2]), min(float(b[3]), roads[index[b[0]]]["line"].length), b[4] if len(b) > 4 else 0) for b in details.DATA["bays"]]
+    seen = shapely.unary_union([Polygon(sites.utm(r)) for r in details.DATA["seen"]])
     taken = lots(osm) + [g for g, _ in osm.areas(lambda t: t.get("leisure") in ("pitch", "swimming_pool", "park", "playground", "garden") or t.get("landuse") == "grass")]
     taken += [Polygon(sites.utm(r)) for r in details.DATA["no_bays"]]
     taken += [b["geom"].buffer(9, quad_segs=1) for b in items if b.get("lone")] + [bridge().buffer(4)]
@@ -86,7 +90,8 @@ def bays(osm, roads, items, image):
     tree = shapely.STRtree(geoms)
     lanes = [r["line"].buffer(r["w"] / 2 + 0.3, cap_style="flat") for r in roads]
     lane_tree, taken = shapely.STRtree(lanes), shapely.STRtree(taken)
-    out = []
+    shapely.prepare(seen)
+    out = read
     for i, r in enumerate(roads):
         if r["cls"] in SKIP or r["ring"] or r["under"] or r["line"].length < 14 or r["aisle"] or unbuilt(r, tree):
             continue
@@ -100,18 +105,38 @@ def bays(osm, roads, items, image):
             hit, other = lane_tree.query(spots, predicate="dwithin", distance=DEPTH / 2)
             free = gaps[k] > start + DEPTH + 1.2
             free[hit[other != i]] = False
+            free[shapely.contains(seen, spots)] = False
             free[taken.query(spots, predicate="dwithin", distance=1.5)[0]] = False
             # la fila sigue aunque falten coches o los tape un árbol, hasta 9 m
             ok = binary_opening(binary_closing(np.pad(ok & free, 20), iterations=9)[20:-20] & free, iterations=8)
-            cut = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0]))
-            out += [(i, side, float(s[a]), float(s[b - 1])) for a, b in zip(cut[::2], cut[1::2]) if b - a >= 15]
+            out += [(i, side, float(s[a]), float(s[b]), 0) for a, b in whole(ok, free)]
+    return out
+
+
+def whole(ok, free, gap=44, end=30, least=40):
+    """Tramos enteros: en la calle la banda va de esquina a esquina, no a trozos. Une lo que dista menos de `gap` celdas dentro del
+    mismo frente libre, la lleva hasta el final si le faltan menos de `end` y descarta lo que no llega a ocho coches."""
+    spans = lambda m: (lambda c: list(zip(c[::2], c[1::2] - 1)))(np.flatnonzero(np.diff(np.r_[0, m.astype(int), 0])))
+    out = []
+    for a, b in spans(free):
+        runs = []
+        for x, y in spans(ok[a:b + 1]):
+            if runs and x - runs[-1][1] < gap:
+                runs[-1][1] = y
+                runs[-1][2] += y - x
+            else:
+                runs.append([x, y, y - x])
+        for x, y, seen in runs:
+            x, y = 0 if x < end else x, b - a if b - a - y < end else y
+            if seen >= least and seen > 0.35 * (y - x):
+                out.append((a + x, a + y))
     return out
 
 
 def strips(roads, bands):
     """Suelo de cada banda."""
     out = []
-    for i, side, s0, s1 in bands:
+    for i, side, s0, s1, _ in bands:
         r = roads[i]
         _, p, _, _ = rail(shapely.ops.substring(r["line"], s0, s1), [side * (r["w"] / 2 - 0.2), side * (r["w"] / 2 + DEPTH)], 1)
         if len(p) > 2:
@@ -164,7 +189,10 @@ def stalls(osm, roads, bands, asphalt, items):
         t, n = t * np.cos(k) - n * np.sin(k), n * np.cos(k) + t * np.sin(k)
         out += [(q[0], a, b, True, 0.9) for q, a, b in zip(p, t, n)]
     ours, near = len(out), shapely.union_all(marked).buffer(9)
+    plain = [Point(q) for q in sites.utm(details.DATA["plain"])]
     for area in lots(osm):
+        if any(area.contains(q) for q in plain):
+            continue
         paved = area not in dirt
         # los viales de OSM parten el recinto, y cada trozo ordena sus propias filas
         aisles = shapely.unary_union([roads[i]["line"].buffer(2.6, cap_style="flat") for i in tree.query(area)])
@@ -177,10 +205,13 @@ def stalls(osm, roads, bands, asphalt, items):
                     spots = [s for s in spots if part.exterior.distance(Point(s[0])) < 12]
                 full = 0.42 if len(spots) > 60 else 0.6
                 out += [(*s, paved, full) for s in spots]
-    for i, side, s0, s1 in bands:
-        r = roads[i]
-        _, p, t, n = rail(shapely.ops.substring(r["line"], s0, s1), [side * (r["w"] / 2 + DEPTH / 2)], PITCH)
-        out += [(q[0], a, b * side, True, 0.88) for q, a, b in zip(p, t, n)]
+    for i, side, s0, s1, skew in bands:
+        r, k = roads[i], np.radians(skew)
+        _, p, t, n = rail(shapely.ops.substring(r["line"], s0, s1), [side * (r["w"] / 2 + DEPTH / 2)], PITCH / np.cos(k))
+        # en ángulo, el morro entra hacia la acera y hacia donde va el tráfico de ese lado
+        ahead, side_out = t * (1 if r["oneway"] or side > 0 else -1), n * side
+        nose = side_out * np.cos(k) + ahead * np.sin(k)
+        out += [(q[0], np.array([b[1], -b[0]]), b, True, 0.88) for q, b in zip(p, nose)]
     out = out[:ours] + [o for o in out[ours:] if not near.contains(Point(o[0]))]
     # fuera las que pisan un paso de cebra, un edificio o a otra plaza
     centre = shapely.points([o[0] for o in out])

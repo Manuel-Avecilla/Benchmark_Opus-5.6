@@ -10,13 +10,16 @@ export function groundMesh(d: GroundData, material: THREE.Material) {
     const cls = raw[i * 6 + 3], c = i * 12 + 8;
     pos.set([raw[i * 6], raw[i * 6 + 1], raw[i * 6 + 2], 0], i * 4);
     layer[i] = groundLayer(cls, bytes[c + 3]);
-    // donde la foto es verde, el césped se aviva; donde está agostado, se queda pajizo
-    const green = Math.max(0, bytes[c + 1] - bytes[c]) * 1.5 + (bytes[c + 1] >= bytes[c] ? 12 : 0);
-    for (let k = 0; k < 3; k++) {
-      const real = bytes[c + k];
-      // el terreno, el césped y las pistas toman su tono de la ortofoto; el resto, el de su textura; marcas y bordillos traen el suyo
-      tint[i * 3 + k] = cls === Surface.Base || cls === Surface.Pitch ? Math.min(255, real * 1.25 + 12) : cls === Surface.Grass ? Math.min(255, ((real + (k === 1 ? green : 0)) * 1.35 + 14) * (k === 2 ? 0.66 : 1)) : cls === Surface.Yard ? Math.min(250, (real * 0.75 + (bytes[c] + bytes[c + 1] + bytes[c + 2]) * 0.083) * 1.2 + 6) : cls === Surface.Paint || cls === Surface.Kerb ? real : 255;
-    }
+    const [r, g, b] = [bytes[c], bytes[c + 1], bytes[c + 2]], grey = (r + g + b) / 3;
+    // el terreno, el césped y las pistas toman su tono de la ortofoto; el resto, el de su textura; marcas y bordillos traen el suyo
+    const tone = (real: number, k: number) => {
+      if (cls === Surface.Grass) return g >= r - 3 ? [real * 1.2 + 6, real * 1.32 + 12, real * 0.86][k] : [real * 1.2 + 4, real * 1.28 + 6, real * 0.82][k]; // el agostado se queda pajizo
+      if (cls === Surface.Pitch) return real * 1.25 + 12;
+      if (cls === Surface.Base) return grey + (real - grey) * 1.25 + grey * 0.25 + 12;
+      if (cls === Surface.Yard) return (real * 0.75 + grey * 0.25) * 1.12 + 4;
+      return cls === Surface.Paint || cls === Surface.Kerb ? real : 255;
+    };
+    [r, g, b].forEach((real, k) => { tint[i * 3 + k] = Math.max(0, Math.min(255, tone(real, k))); });
   }
   const g = new THREE.BufferGeometry();
   const inter = new THREE.InterleavedBuffer(pos, 4);
