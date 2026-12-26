@@ -229,3 +229,21 @@ Mismo uso: solo **para mirar**. La cámara del juego se coloca donde estaba la d
 
 Queda sin afinar: plazas en el aparcamiento privado junto a la glorieta (vista 5), color de las cubiertas de algunos chalés nuevos (blancas y planas en la realidad) y vallas interiores entre parcelas de chalé.
 
+### Pulido del mapa, paquete 2: diez vistas aéreas
+![El juego antes y después desde la cámara de las capturas del segundo paquete](img/pulido_2.jpg)
+
+Mismo método y mismo uso que el paquete 1.
+
+| Qué | Certeza |
+|---|---|
+| Cubiertas por promoción: teja a dos aguas en todas las casas de una hilera, o azoteas; tono de cada barrio | Tipo de cubierta, bueno; el tono, a ojo sobre las capturas. Qué casa lleva la azotea de barro o encalada, inventado |
+| Chalés modernos, de azotea clara y muros blancos | Se deduce del color de la cubierta en la ortofoto: alguno puede estar equivocado |
+| Avenida de Europa al sur de la glorieta: carril bici central, pasos de peatones y terrizo asfaltado con coches | Buena; el número de plazas, aproximado |
+| 21 pasos de peatones que OSM no trae | Buena |
+| Aparcamiento en batería o en ángulo de las calles junto al metro de Montequinto y de las del centro; filas del aparcamiento del metro Olivar de Quinto y del privado de la avenida de Montequinto, rojo y verde | Lado y tramo, buenos; número de plazas, aproximado. En el metro Olivar de Quinto mandan las filas de la ortofoto: en la captura, más reciente, parecen distintas |
+| Solares de tierra enteros, talud de la autovía y mediana con más arbusto que adelfa | Buena |
+| Campos de labor en tierra rojiza | La ortofoto es de verano y los da en rastrojo; las capturas, recién arados |
+| Pistas de los bloques de la calle Venecia, del colegio y del club; suelos de colores y juegos de agua del parque Cuatro Estaciones; toldos verdes de Los Pinos | Posición buena; alto de los toldos, a ojo |
+| Naves del polígono de la avenida de Montequinto, partidas en frentes de 26 m | **Por analogía**: el reparto real entre naves no consta |
+
+Queda sin afinar: marquesinas y vado de autobuses del metro Olivar de Quinto, buhardillas de las hileras de la calle Genciana, cubierta por tramos de los locales junto al parque Cuatro Estaciones y vallas interiores entre parcelas de chalé.

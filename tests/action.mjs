@@ -94,7 +94,7 @@ const result = await page.evaluate(async () => {
   // empieza con las manos vacías; compra si le llega, y conserva lo comprado al caer
   g.police.active = false; g.begin({ x: -193, z: 18 }, true); g.running = false; g.simulate(1);
   const shop = out.shop = { empty: g.combat.owned.filter(Boolean).length === 1 && g.loot.money === 0, sites: g.dealers.list.length };
-  shop.ground = g.dealers.list.every((d) => terrain.surface(d.x, d.z) === 12 && streets.inside(d.x, d.z) && Math.abs(terrain.height(d.at.x, d.at.z) - d.y) < 0.6 && streets.nearest(d.x, d.z, 90)?.d < 70);
+  shop.ground = g.dealers.list.every((d) => [0, 12].includes(terrain.surface(d.x, d.z)) /* descampado o tierra de labor */ && streets.inside(d.x, d.z) && Math.abs(terrain.height(d.at.x, d.at.z) - d.y) < 0.6 && streets.nearest(d.x, d.z, 90)?.d < 70);
   shop.reach = g.dealers.list.every((d) => { g.player.place(d.at.x, d.at.z, 0, g.world); return g.dealers.near(g.player.x, g.player.z) === d; });
   const press = (code) => { g.input.taps.add(code); tick(1 / 60); };
   g.running = true; press("KeyE"); shop.open = g.shop.open; const wait = g.traffic.timer; press("Enter"); shop.poor = g.combat.owned.filter(Boolean).length === 1;
@@ -259,7 +259,7 @@ const checks = {
   "movimiento continuo a 144 Hz": result.smooth.min > 0 && result.smooth.max < result.smooth.min * 1.3,
   "cada motor, su sonido": new Set(result.engines.map((e) => e.mark)).size >= 12 && result.engines.every((e) => e.peak > 0.03 && e.peak < 0.7),
   "cada arma, su sonido": result.shots.every((a, i) => result.shots.every((b, j) => j <= i || Math.abs(a.low - b.low) > 0.05 || Math.abs(a.late - b.late) > 5 || Math.abs(a.peak - b.peak) > 0.15)) && result.shots.every((e) => e.peak > 0.2 && e.peak < 1.1), "chirrido al derrapar": result.skid[0] !== result.skid[1],
-  "empieza sin armas ni dinero": result.shop.empty, "autocaravanas en descampados con acceso": result.shop.sites >= 5 && result.shop.ground && result.shop.reach,
+  "empieza sin armas ni dinero": result.shop.empty, "autocaravanas en campo abierto con acceso": result.shop.sites >= 5 && result.shop.ground && result.shop.reach,
   "se entra en PepePizza, PacoBurger, Mercao, Los Lili, los dos Menos y Damas Pizza": result.venues.every((v) => v.in === v.id && v.floor && v.barred && v.out), "dentro no se disparan armas": result.venues.every((v) => v.quiet),
   "la comida cuesta y sube salud y estamina": result.venues.every((v) => v.poor && v.eating && v.hud && v.drink === 150) && result.venues[0].paid === 9 && result.venues[0].max === 150 && result.venues[0].hp === 150 && result.venues[1].paid === 7 && result.venues[1].max === 130 && result.venues[1].stamina >= 130 && result.venues[2].paid === 4 && result.venues[2].max === 120, "el efecto se pasa": result.venues.every((v) => v.after.every((n) => n === 100)),
   "banco: se entra, no vende nada y tiene cajeros dentro y en la calle": result.atms.length === 2 && result.atms.every((a) => a.in === a.id && a.counter && a.barred && /cajeros/.test(a.hint) && (a.id === "beibi" ? a.count.join() === "3,2" : a.count.join() === "2,5")),

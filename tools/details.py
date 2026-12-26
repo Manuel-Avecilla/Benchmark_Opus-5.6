@@ -22,7 +22,7 @@ def utm(points):
 
 
 def zone(kind):
-    """Isletas de tierra (`dirt`) o de césped (`lawn`)."""
+    """Isletas de tierra (`dirt`) o de césped (`lawn`), y terrizos que conservan sus árboles (`earth`), o tierras de labor sin etiquetar (`fields`)."""
     return shapely.unary_union([Polygon(utm(r)) for r in DATA[kind]])
 
 
@@ -171,7 +171,7 @@ def paint(roads, paths, osm, classes, near):
         area, up = Polygon(utm(f["r"])), f.get("up", 0)  # con `up`, sobre la acera, y por capas
         if f.get("floor"):  # solo donde no hay césped ni agua
             area = area.difference(classes[3]).difference(classes[6])
-        out += [(q, tuple(f["c"]), 0.12 + 0.012 * up if up else FLAT) for q in drape(area if up else area.intersection(asphalt))]
+        out += [(q, tuple(f["c"]), 0.12 + 0.012 * up if up else LOW if f.get("low") else FLAT) for q in drape(area if up else area.intersection(asphalt))]
     out += [(q, tone, 0.13) for bed, tone in beds() for q in drape(bed)]
     for s in DATA["strokes"]:
         out += [(q, YELLOW, FLAT) for q in ribbon(LineString(utm(s)), 0.14)]

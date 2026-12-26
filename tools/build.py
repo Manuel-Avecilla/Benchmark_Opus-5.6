@@ -189,7 +189,10 @@ def main():
     e, n = np.meshgrid(np.arange(E0, E1) + 0.5, N1 - np.arange(N1 - N0) - 0.5)
     # el césped de los patios, aunque esté seco, no es descampado
     raster = gd.wild(raster, STATE["roof"], turf & dry(e.ravel(), n.ravel()).reshape(raster.shape))
-    tint = nature.ground_tint(image, raster, STATE["roof"])
+    fields = shapely.unary_union([g for g, _ in osm.areas(lambda t: t.get("landuse") == "farmland")]).union(details.zone("fields"))
+    shapely.prepare(fields)
+    raster[(raster == gd.WILD) & shapely.contains_xy(fields, e, n)] = gd.BASE  # la tierra arada no es un descampado con hierba
+    tint = nature.ground_tint(image, raster, STATE["roof"], fields)
     cars = parking.cars(slots, np.column_stack([te, tn]), playable, [shapely.LineString([(x / 10 + OX, OZ - z / 10) for x, z in zip(f[::2], f[1::2])]) for _, f in fences], [b["geom"] for b in items], road)
     by_sector = {}
     for p in pieces:

@@ -83,6 +83,10 @@ def apply(items):
                 continue
             near["look"] = rule["look"]
             near["kind"] = rule.get("kind", 1)
+            if "c" in rule:
+                near["paint"] = rule["c"]
+            if "roof" in rule:
+                near["roof"] = rule["roof"]
             if "floors" in rule:
                 near["floors"], near["est"] = rule["floors"], False
                 near["h"] = rule["floors"] * FLOOR + 1
@@ -92,6 +96,8 @@ def apply(items):
             b = items[i]
             if b["kind"] == HOUSE and "look" not in b and area.contains(b["geom"].centroid):
                 b["look"] = zone["look"]
+                if "roof" in zone:
+                    b["roof"] = zone["roof"]
 
 
 def trees(kind, e, n, r):

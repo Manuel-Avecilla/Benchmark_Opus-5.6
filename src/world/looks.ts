@@ -59,7 +59,7 @@ export const LOOKS: Record<string, Look> = {
   nave_gris: { wall: ["#d5d6d2", "#c9ccc9"], win: Tex.Plain, step: 8, ground: Tex.Shutter, trim: "#b4b8b6" },
   nave_blanca: { wall: ["#eeeeea"], win: Tex.Panel, step: 8, ground: Tex.Shutter, trim: "#c9cdca" },
   verdeladrillo: { wall: ["#dcbd9c", "#d8b896"], win: Tex.BrickUp, step: 5, bay: Tex.Glazed, every: 4, side: ["#8ba04c"], ends: 18, stripWall: "#eceae2", ground: Tex.BrickUpB, trim: "#7d9a50", caps: "#e8e4dc" },
-  torre_parda: { wall: ["#ece8df"], win: Tex.WinSmall, step: 4.5, bay: Tex.OpenBay, bayWall: "#7a5140", every: 2, out: 0.8, side: ["#dcc6a3"], strip: Tex.Plain, ground: Tex.DarkBase, groundWall: "#8a5a46", shops: true, trim: "#7a5140", caps: "#e4d6bd" },
+  torre_parda: { wall: ["#ece8df"], win: Tex.WinSmall, step: 4.5, bay: Tex.OpenBay, bayWall: "#7a5140", every: 2, out: 0.8, side: ["#ead8cc"], strip: Tex.WinSmall, ground: Tex.DarkBase, groundWall: "#8a5a46", shops: true, trim: "#7a5140", caps: "#e4d6bd" },
   ladrillo_ojos: { wall: ["#d79a78"], win: Tex.BrickUp, step: 5, bay: Tex.Glazed, bayWall: "#ece9e2", every: 2, out: 0.8, side: ["#d79a78"], ends: 18, strip: Tex.Porthole, ground: Tex.BrickPortal, groundWall: "#e4e0d6", trim: "#ece9e2", caps: "#f0ede8" },
   blanco_verde: { wall: ["#f1eee7"], win: Tex.GreenWin, step: 5, bay: Tex.Glazed, bayWall: "#f1eee7", every: 4, out: 0.6, ground: Tex.BlockPortal, shops: true, trim: "#e4dfd3", caps: "#f3f1ec" },
   esquina_fronton: { wall: ["#d2a183"], win: Tex.BrickUp, step: 4, ground: Tex.DarkBase, groundWall: "#8d5f4a", shops: true, trim: "#e4d8bb" },
@@ -125,6 +125,7 @@ export const LOOKS: Record<string, Look> = {
   guarderia: { wall: ["#b9704e"], win: Tex.BrickUp, step: 5, ground: Tex.BrickUp },
   // viviendas en hilera y chalés
   casa_blanca: { ...HOUSE, wall: ["#f5f2ea", "#f5f2ea", "#f2ede0"] },
+  casa_moderna: { ...HOUSE, wall: ["#f7f6f2", "#f7f6f2", "#f1efe9", "#e9e2d6"] },
   casa_mixta: { ...HOUSE, wall: ["#f3efe4", "#ecd9a8", "#e6c27c", "#e9c9c4", "#f3efe4", "#d79a72", "#ece2cb"], win: Tex.WinRed, ground: Tex.HouseDoor },
   casa_beis: { ...HOUSE, wall: ["#ecd9b4", "#e8cfa3", "#efe0c4"], win: Tex.HouseUpB },
   casa_salmon: { ...HOUSE, wall: ["#ebbfa6", "#e8b79c", "#edc6b0"] },

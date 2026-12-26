@@ -1,5 +1,8 @@
 {"_": "Huellas de la fuente partidas en piezas y trazos propios sobre la ortofoto PNOA (CC BY 4.0 scne.es). Metros locales, z hacia el sur. h: alto del alero; y: base de las piezas elevadas; f: plantas; c: color de cubierta. Alturas contadas por plantas, no medidas.",
 "sites": [
+ {"_": "toldos verdes de los juegos infantiles de Los Pinos", "name": "toldo-0", "at": [[212.2, 477.8]], "parts": [{"y": 3, "h": 3.3, "posts": 5, "post": "#4d5a52", "c": [62, 132, 104], "tex": "plain"}]},
+ {"_": "toldos verdes de los juegos infantiles de Los Pinos", "name": "toldo-1", "at": [[-74.3, 379.1]], "parts": [{"y": 3, "h": 3.3, "posts": 5, "post": "#4d5a52", "c": [62, 132, 104], "tex": "plain"}]},
+ 
 {"name": "los-lili", "_": "supermercado de la calle Numa: la fuente no trae el ala baja delantera ni la torre de paneles. Alturas a ojo sobre las capturas del usuario", "at": [[-662.2,-663.9]], "trace": 1, "parts": [
  {"r": [[-631.3, -644.5], [-640.5, -646.9], [-640.8, -644.3], [-683.6, -655.6], [-692, -662.9], [-695.5, -669.2], [-693.2, -681], [-628.8, -663.8]], "k": 5, "h": 4.4, "wall": "#fbfbf9", "c": [214, 214, 208], "a": 0.3},
  {"free": 1, "r": [[-630.8, -647.9], [-646.2, -651.9], [-646.3, -650.9], [-693.3, -664.9], [-695.5, -669.2], [-693.2, -681], [-628.8, -663.8]], "y": 4.2, "h": 6.7, "f": 1, "look": "lili_nave", "c": [226, 228, 224], "a": 0.5},

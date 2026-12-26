@@ -101,7 +101,7 @@ def surfaces(osm, roads, paths, rails, items, bands):
         # un dedo más pequeñas: si dos se tocan, sus triángulos se mezclarían y el color también
         (PITCH, u([g.buffer(-0.06) for g, _ in osm.areas(lambda t: t.get("leisure") == "pitch")])),
         (PLAZA, u([plaza, ways("footway", "pedestrian", "steps")])),
-        (TRACK, u([ways("track", "path"), dirt, details.zone("dirt"), middle, *parking.lots(osm, False)])),
+        (TRACK, u([ways("track", "path"), dirt, details.zone("dirt"), details.zone("earth"), middle, *parking.lots(osm, False)])),
         (GRASS, area(lambda t: t.get("leisure") in ("park", "garden", "golf_course") or t.get("landuse") == "grass" or t.get("natural") in ("grassland", "scrub")).union(lawn).union(details.zone("lawn")).union(details.zone("turf"))),
     ]
     used, out = shapely.Polygon(), {}

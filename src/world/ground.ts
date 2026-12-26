@@ -15,7 +15,7 @@ export function groundMesh(d: GroundData, material: THREE.Material) {
     const tone = (real: number, k: number) => {
       if (cls === Surface.Grass) return g >= r - 3 ? [real * 1.2 + 6, real * 1.32 + 12, real * 0.86][k] : [real * 1.2 + 4, real * 1.28 + 6, real * 0.82][k]; // el agostado se queda pajizo
       if (cls === Surface.Pitch) return real * 1.25 + 12;
-      if (cls === Surface.Base) return grey + (real - grey) * 1.25 + grey * 0.25 + 12;
+      if (cls === Surface.Base) return grey + (real - grey) * 1.1 + grey * 0.25 + 12;
       if (cls === Surface.Yard) return (real * 0.75 + grey * 0.25) * 1.12 + 4;
       return cls === Surface.Paint || cls === Surface.Kerb ? real : 255;
     };

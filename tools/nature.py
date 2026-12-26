@@ -1,5 +1,6 @@
 """Arbolado detectado en la ortofoto y color medio del suelo."""
 import numpy as np
+import shapely
 from scipy.ndimage import binary_dilation, binary_opening, distance_transform_edt, gaussian_filter, maximum_filter, uniform_filter
 
 from config import E0, N1, ORTHO_RES
@@ -22,7 +23,10 @@ def dryness(image):
 FAMILIES = (((GRASS,), 0.55, 14), ((BASE, WILD, TRACK), 0.3, 12), ((YARD, PLAZA, SIDEWALK), 0.75, 20))
 
 
-def ground_tint(image, classes, solid):
+PLOUGHED = np.array((136, 101, 86))  # tierra de labor recién arada: la ortofoto es de verano y la da en rastrojo
+
+
+def ground_tint(image, classes, solid, fields):
     """Color del suelo por familias. Sombras, copas y tejados no cuentan: manchaban de gris todo lo que tenían cerca."""
     step = int(2 / ORTHO_RES)
     small = image[::step, ::step].astype(np.float32)
@@ -39,6 +43,8 @@ def ground_tint(image, classes, solid):
         layer = (layer * (1 - pull) + mean * pull).clip(0, 255).astype(np.uint8)
         layers.update(dict.fromkeys(family, layer))
 
+    shapely.prepare(fields)
+
     def tint(e, n, kind):
         r = np.clip(((N1 - n) / 2).astype(int), 0, small.shape[0] - 1)
         c = np.clip(((e - E0) / 2).astype(int), 0, small.shape[1] - 1)
@@ -46,6 +52,9 @@ def ground_tint(image, classes, solid):
         for k in np.unique(kind):
             if k in layers:
                 out[kind == k] = layers[k][r[kind == k], c[kind == k]]
+        farm = shapely.contains_xy(fields, e, n) & np.isin(kind, (BASE, WILD))
+        light = out[farm].mean(1, keepdims=True) / 128  # se conserva el claroscuro de la foto
+        out[farm] = np.clip(out[farm] * 0.2 + PLOUGHED * 0.8 * light, 0, 255)
         return out
     return tint
 

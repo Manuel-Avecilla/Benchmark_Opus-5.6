@@ -91,13 +91,15 @@ def bays(osm, roads, items, image):
     lanes = [r["line"].buffer(r["w"] / 2 + 0.3, cap_style="flat") for r in roads]
     lane_tree, taken = shapely.STRtree(lanes), shapely.STRtree(taken)
     shapely.prepare(seen)
-    out = read
+    out, marked = read, {b[:2] for b in read}  # lo anotado de una acera manda sobre lo detectado en ella
     for i, r in enumerate(roads):
         if r["cls"] in SKIP or r["ring"] or r["under"] or r["line"].length < 14 or r["aisle"] or unbuilt(r, tree):
             continue
         gaps = facades(r["line"], tree, geoms)
         s, mid, _, _ = rail(r["line"], [-(r["w"] / 2 + DEPTH / 2), r["w"] / 2 + DEPTH / 2])
         for k, side in enumerate((1, -1)):
+            if (i, side) in marked:
+                continue
             start = r["w"] / 2
             force, leaf = rhythm(grey, green, r["line"], side, start)
             ok = (force > 13) & (leaf < 0.3)

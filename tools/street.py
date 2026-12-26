@@ -397,7 +397,7 @@ def oleanders(strip, playable):
         x0, y0, x1, y1 = g.bounds
         e, n = np.meshgrid(np.arange(x0, x1, 2.6), np.arange(y0, y1, 2.6))
         p = np.column_stack([e.ravel(), n.ravel()]) + rnd.uniform(-0.5, 0.5, (e.size, 2))
-        out += [(a, b, rnd.uniform(1, 1.5), OLEANDER) for a, b in p[shapely.contains_xy(g, *p.T)]]
+        out += [(a, b, rnd.uniform(1, 1.5), OLEANDER if rnd.random() < 0.3 else SHRUB) for a, b in p[shapely.contains_xy(g, *p.T)]]
     return np.array(out).reshape(-1, 4)
 
 

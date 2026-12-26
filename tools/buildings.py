@@ -14,6 +14,8 @@ from config import OX, OZ
 FLOOR = 3.0
 YARD = [176, 168, 154]  # solería y toldos de los patios traseros
 PATIO = 18  # fondo a partir del cual una hilera son dos, con patios en medio
+SHADOW = 78  # brillo por debajo del cual un punto de la foto está en sombra
+NAVE = 26  # frente de cada nave de un polígono que la fuente da en una pieza
 HOUSE, BLOCK, SHOP, SCHOOL, HALL, ANNEX = range(6)  # tipologías que entiende el juego
 HOUSES = {"house", "terrace", "detached", "semidetached_house", "residential_house", "bungalow"}
 SCHOOLS = {"school", "college", "university", "kindergarten", "public", "civic", "library", "hospital", "government"}
@@ -101,7 +103,10 @@ def roof_color(image, poly):
         return [170, 150, 135]
     r, c = ortho.pixel(e.ravel()[ok], n.ravel()[ok])
     r, c = np.clip(r, 0, image.shape[0] - 1), np.clip(c, 0, image.shape[1] - 1)
-    return [int(v) for v in np.median(image[r, c], axis=0)]
+    seen = image[r, c]
+    # la sombra que un edificio echa sobre otro no es el color de su cubierta
+    lit = seen[seen.mean(1) > SHADOW]
+    return [int(v) for v in np.median(lit if len(lit) > 0.2 * len(seen) else seen, axis=0)]
 
 
 def build(items, passages, terrain, image, playable, fixes):
@@ -116,7 +121,7 @@ def build(items, passages, terrain, image, playable, fixes):
         g = shapely.make_valid(b["geom"].simplify(0.1 if "site" in b else 0.25))
         inside = playable.intersects(g)
         for part in [g] if "site" in b else [q for part in polys(g) for q in looks.straight(part)]:
-            step = None if b.get("lone") or "site" in b else {HOUSE: 7.5, BLOCK: 21, SCHOOL: 24}.get(b["kind"])
+            step = None if b.get("lone") or "site" in b else {HOUSE: 7.5, BLOCK: 21, SCHOOL: 24, HALL: NAVE if part.area > 1500 else None}.get(b["kind"])
             pieces, cuts = split(part, step) if step and part.area > 160 and inside else ([part], [])
             line = shapely.unary_union(cuts).buffer(0.05) if cuts else None
             back = None
@@ -138,17 +143,93 @@ def build(items, passages, terrain, image, playable, fixes):
 
 
 def even(pieces):
-    """Las casas de una promoción llevan la misma cubierta: color cercano a la mediana de todas, y todas de teja o ninguna (el juego lo decide por lo cálido del color)."""
+    """Las casas de una promoción llevan la misma cubierta: la anotada en looks.json o, si no hay, un color cercano a la mediana de
+    todas; y todas de teja o ninguna (el juego lo decide por lo cálido del color)."""
     groups = {}
     for p in pieces:
-        if p["k"] == HOUSE and "y" in p and p["c"] is not YARD:
+        roof = p.pop("roof", None)
+        if p["k"] != HOUSE or p["c"] is YARD:
+            continue
+        if roof:
+            p["c"] = cover(p, **roof)
+        elif "y" in p:
             groups.setdefault(p["y"], []).append(p)
     for group in groups.values():
         mean = np.median([p["c"] for p in group], 0)
         for p in group:
             r, g, b = mean * 0.8 + np.array(p["c"]) * 0.2
             p["c"] = [round(float(v)) for v in ((r, min(g, r * 0.83), min(b, r * 0.74)) if mean[0] > mean[2] * 1.05 else (r, g, max(b, r / 1.2)))]
+    tiled = []
+    for p in pieces:
+        if p["k"] == HOUSE and p["c"] is not YARD and p["c"][0] > p["c"][2] * TILED and "q" not in p and "b" not in p and len(p["r"]) == 1:
+            tiled.append(p)
+    # las casas que la fuente da una a una no saben cuáles de sus muros son medianeros: se ve en las vecinas
+    shape = lambda p: Polygon(np.array(p["r"][0]).reshape(-1, 2) / 10)
+    near = shapely.STRtree([shape(p).buffer(0.5) for p in pieces if p["k"] == HOUSE and p["c"] is not YARD])
+    for p in tiled:
+        c = np.array(p["r"][0]).reshape(-1, 2) / 10
+        mids = shapely.points((c + np.roll(c, -1, 0)) / 2)
+        touch = np.bincount(near.query(mids, predicate="intersects")[0], minlength=len(mids)) > 1
+        saddle(p, touch | (np.array(p.get("p", [0] * len(mids))) == 1))
     return pieces
+
+
+def modern(c):
+    """¿Azotea de chalé moderno? La teja es cálida u oscura; las azoteas, claras y casi grises."""
+    return sum(c) > 345 and c[0] < c[2] * 1.2
+
+
+TILED = 1.22  # rojo entre azul a partir del cual el juego pone teja
+
+
+def cover(p, tile=None, flat=None):
+    """Cubierta anotada: teja de un tono, con leves diferencias de casa en casa, o azoteas, con alguna de barro y alguna encalada."""
+    rnd = np.random.default_rng(p["s"] + sum(p["r"][0][:2]) % 9973)
+    base = np.array(tile or flat, float)
+    if flat:
+        pick = rnd.random()
+        base = np.array([168, 140, 130]) if pick < 0.2 else np.array([196, 190, 180]) if pick < 0.32 else base
+    r, g, b = base * rnd.uniform(0.92, 1.08)
+    return [round(v) for v in ((r, g, b) if tile else (r, max(g, r * 0.88), max(b, r / 1.2)))]
+
+
+def saddle(p, shared, slope=0.42):
+    """Tejado a dos aguas de una casa en hilera con entrantes: la cumbrera corre a lo largo de la calle, a media casa, y los hastiales
+    cierran lo que asoma sobre el alero. Deja `q` (faldones) y `u` (hastiales), que el juego ya sabe dibujar."""
+    ring = np.array(p["r"][0], float).reshape(-1, 2) / 10 * [1, -1]
+    side = np.roll(ring, -1, 0) - ring
+    long = np.hypot(*side.T)
+    if not shared.any():
+        return
+    # de las dos direcciones de la casa, la que suma más medianera es la que va de calle a patio
+    k = int(np.argmax(np.where(shared, long, 0)))
+    v = side[k] / long[k]
+    along = np.abs(side @ v) > 0.7 * long
+    if long[shared & ~along].sum() > long[shared & along].sum():
+        v = np.array([-v[1], v[0]])
+    if np.ptp(ring @ v) > 17 > np.ptp(ring @ [-v[1], v[0]]):  # la fila de testero, que la fuente da en una pieza
+        v = np.array([-v[1], v[0]])
+    t = ring @ v
+    low, high = t.min(), t.max()
+    if not 4 < high - low < 17:
+        return
+    lift = lambda c: slope * np.minimum(c @ v - low, high - c @ v)
+    axis = np.array([-v[1], v[0]])
+    o = ring[0] + v * ((low + high) / 2 - t[0])
+    verts, index, ends = [], [], []
+    for half in shapely.get_parts(shapely.ops.split(Polygon(ring), LineString([o - axis * 60, o + axis * 60]))):
+        half = shapely.geometry.polygon.orient(half, 1.0)
+        for tri in shapely.get_parts(shapely.constrained_delaunay_triangles(half)):
+            c = shapely.get_coordinates(tri)[:3]
+            index += range(len(verts), len(verts) + 3)
+            verts += [(round(x * 10), round(-y * 10), round(h * 100)) for (x, y), h in zip(c, lift(c))]
+        c = shapely.get_coordinates(half.exterior)
+        h = lift(c)
+        for i in range(len(c) - 1):
+            ridge = abs((c[i] - o) @ v) < 0.02 and abs((c[i + 1] - o) @ v) < 0.02
+            if not ridge and max(h[i], h[i + 1]) > 0.1 and np.hypot(*(c[i + 1] - c[i])) > 0.1:
+                ends += [round(float(n), 2) for n in (c[i][0], -c[i][1], h[i], c[i + 1][0], -c[i + 1][1], h[i + 1])]
+    p["q"], p["u"] = [[n for q in verts for n in q], index], ends
 
 
 def patios(pieces, cuts):
@@ -205,13 +286,18 @@ def record(b, poly, base, cuts, tunnel, terrain, image, inside):
     h = terrain.height(c[:, 0], c[:, 1])
     ref = float(np.mean(terrain.height(b["datum"][:, 0], b["datum"][:, 1]) if "site" in b else h[:-1]))
     rec = {"r": rings, "g": round(float(h.min()) - 0.6, 2), "t": round(ref + b["h"], 2), "f": b["floors"],
-           "k": b["kind"], "c": roof_color(image, poly), "s": seed(b["id"]) % 100000, "e": int(b["est"])}
+           "k": b["kind"], "c": b.get("paint") or roof_color(image, poly), "s": seed(b["id"]) % 100000, "e": int(b["est"])}
     if base:
         rec["b"] = round(ref + base, 2)
-    if b.get("lone") and "site" not in b and inside and not base and 45 < poly.area < 450 and rec["c"][0] > rec["c"][2] * 1.12:
+    if b.get("lone") and b["kind"] == HOUSE and "site" not in b and inside and not base and not b.get("look") and modern(rec["c"]):
+        b = {**b, "look": "casa_moderna"}
+        rec["c"] = [round(v * 0.25 + w * 0.75) for v, w in zip(rec["c"], (196, 192, 186))]
+    elif b.get("lone") and "site" not in b and inside and not base and 45 < poly.area < 450 and rec["c"][0] > rec["c"][2] * 1.12:
         rec["q"] = hipped(poly)
     if any(party):
         rec["p"] = party
+    if b.get("roof"):
+        rec["roof"] = b["roof"]
     if "style" in b:
         rec["y"] = b["style"]
     if b.get("look"):
