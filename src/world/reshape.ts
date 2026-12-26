@@ -1,6 +1,7 @@
-import type { Shape } from "../map/edits";
-import { areaOf, crossing, grown, project, simple, triangles, within, type Pt } from "../map/shapes";
+import type { Cap, Shape } from "../map/edits";
+import { areaOf, crossing, simple, within, type Pt } from "../map/shapes";
 import type { Building } from "./data";
+import { capped, reroof } from "./roofs";
 
 /** Pared de un edificio: extremos en metros. */
 export interface Wall { a: Pt; b: Pt }
@@ -26,64 +27,6 @@ export function heirs(now: Wall[], old: Wall[]): number[] {
   return now.length === old.length ? found.map((i, k) => (i < 0 ? k : i)) : found;
 }
 
-const EAVES = 0.35;
-type Roof = [number[], number[]];
-class Tiles {
-  private v: number[] = []; private index: number[] = [];
-  add(poly: Pt[], h: (p: Pt) => number) { const n = this.v.length / 3; for (const p of poly) this.v.push(p[0] * 10, p[1] * 10, h(p) * 100); for (let i = 1; i + 1 < poly.length; i++) this.index.push(n, n + i, n + i + 1); }
-  get roof(): Roof { return [this.v, this.index]; }
-}
-/** Parte de un polígono convexo en la que `f`, lineal, no es negativa. */
-function half(p: Pt[], f: (q: Pt) => number): Pt[] {
-  return p.flatMap((a, i) => { const b = p[(i + 1) % p.length], s = f(a), t = f(b), out: Pt[] = s >= 0 ? [a] : []; if ((s > 0 && t < 0) || (s < 0 && t > 0)) { const k = s / (s - t); out.push([a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]); } return out; });
-}
-
-/** Tejado a cuatro aguas sobre un contorno: la altura crece con la distancia al alero. El mismo que hace tools/buildings.py. */
-function hipped([ring, ...courts]: Pt[][], slope: number): Roof {
-  const eave = grown(ring, EAVES), out = new Tiles(), n = eave.length, side = areaOf(eave) < 0 ? -1 : 1;
-  const depth = (i: number) => { const a = eave[i], b = eave[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return (p: Pt) => (((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / l) * side; };
-  const depths = eave.map((_, i) => depth(i)), convex = eave.every((_, i) => depths[i](eave[(i + 2) % n]) > -0.02);
-  // en una planta convexa cada faldón es la parte más cercana a su alero
-  if (convex && !courts.length) { depths.forEach((d, i) => { const face = depths.reduce((p, o, k) => (k === i || p.length < 3 ? p : half(p, (q) => o(q) - d(q) + (k < i ? -1e-6 : 0))), eave); if (face.length > 2) out.add(face, (p) => Math.max(0, d(p)) * slope); }); return out.roof; }
-  const away = (p: Pt) => { let best = Infinity; for (let i = 0; i < n; i++) best = Math.min(best, project(p[0], p[1], eave[i], eave[(i + 1) % n]).d); return best * slope; };
-  const cut = (t: Pt[]) => {
-    const l = t.map((p, i) => Math.hypot(t[(i + 1) % 3][0] - p[0], t[(i + 1) % 3][1] - p[1])), k = l.indexOf(Math.max(...l));
-    if (l[k] < 0.9) { out.add(t, away); return; }
-    const a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3], m: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    cut([a, m, c]); cut([m, b, c]);
-  };
-  // el tejado vuela también sobre los patios, salvo que sean tan pequeños que los taparía
-  triangles(eave, courts.map((c) => { const q = grown(c, -EAVES); return simple(q, 1) && Math.abs(areaOf(q)) < Math.abs(areaOf(c)) ? q : c; })).forEach(cut);
-  return out.roof;
-}
-
-/** Tejado a dos aguas con la cumbrera a media casa, y los hastiales que cierran lo que asoma sobre el alero. */
-function saddle([ring, ...courts]: Pt[][], [x, z]: Pt, slope: number): { q: Roof; u: number[] } {
-  const t = (p: Pt) => p[0] * x + p[1] * z, all = ring.map(t), low = Math.min(...all), high = Math.max(...all), mid = (low + high) / 2, h = (p: Pt) => slope * Math.max(0, Math.min(t(p) - low, high - t(p)));
-  const q = new Tiles(), u: number[] = [];
-  for (const s of triangles(ring, courts)) for (const k of [1, -1]) { const p = half(s, (o) => (t(o) - mid) * k); if (p.length > 2) q.add(p, h); }
-  ring.forEach((a, i) => {
-    const b = ring[(i + 1) % ring.length], s = t(a) - mid, e = t(b) - mid, k = s / (s - e), stops = s * e < 0 ? [a, [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k] as Pt, b] : [a, b];
-    for (let j = 1; j < stops.length; j++) { const p = stops[j - 1], r = stops[j]; if (Math.max(h(p), h(r)) > 0.1) u.push(p[0], p[1], h(p), r[0], r[1], h(r)); }
-  });
-  return { q: q.roof, u };
-}
-/** Hacia dónde cae el agua en un tejado a dos aguas: lo que dice su faldón mayor. */
-function fall([v, index]: Roof): Pt {
-  let best = 0, way: Pt = [1, 0];
-  for (let i = 0; i < index.length; i += 3) {
-    const [a, b, c] = [0, 1, 2].map((k) => v.slice(3 * index[i + k], 3 * index[i + k] + 3)), ux = b[0] - a[0], uz = b[1] - a[1], uh = b[2] - a[2], vx = c[0] - a[0], vz = c[1] - a[1], vh = c[2] - a[2], det = ux * vz - uz * vx, gx = uh * vz - vh * uz, gz = vh * ux - uh * vx, l = Math.hypot(gx, gz);
-    if (Math.abs(det) > best && l > 1e-6) { best = Math.abs(det); way = [gx / l, gz / l]; }
-  }
-  return way;
-}
-const peak = ([v]: Roof) => v.reduce((m, h, i) => (i % 3 === 2 ? Math.max(m, h) : m), 0);
-/** El tejado de un edificio sobre otra planta, del mismo tipo y con la misma pendiente. */
-function reroof(q: Roof, gables: boolean, old: Pt[][], now: Pt[][]): Pick<Building, "q" | "u"> {
-  const way = fall(q), over = (rings: Pt[][], slope: number) => (gables ? saddle(rings, way, slope) : { q: hipped(rings, slope) });
-  return over(now, peak(q) / (peak(over(old, 1).q) || 1));
-}
-
 /** Contornos que tendría un edificio, en su sitio original. */
 export const planOf = (b: Building, s: Shape): Pt[][] => s.plan ?? ringsOf(b.from ?? b);
 /** ¿Se puede levantar un edificio con esa planta? */
@@ -98,6 +41,16 @@ function resize(b: Building, { high = 0, lift = 0 }: Shape): Partial<Building> {
   const base = b.b ?? b.g, by = Math.max(high, (b.b === undefined ? LOWEST : 0.3) - (b.t - base));
   return { t: b.t + by + lift, f: Math.max(1, b.f + Math.round(by / STOREY)), ...(b.b === undefined ? {} : { b: b.b + lift }) };
 }
+/** Naves: sus tejados son de chapa. */
+const HALL = 4;
+/** Le pone a un edificio el tejado que se ha pedido, con el color y el material que suele llevar. */
+function recap(b: Building, rings: Pt[][], c: Cap) {
+  delete b.q; delete b.u;
+  if (c.k === "plano") { b.flat = 1; b.a = c.h; return; }
+  Object.assign(b, capped(rings, c), { open: 1 });
+  delete b.x;
+  if (c.k === "boveda" || c.k === "sierra" || b.k === HALL) b.m ??= "metal"; else if (b.c[0] <= b.c[2] * 1.22) b.c = [178, 108, 80];
+}
 /** Un edificio del mapa con otra planta, otro alto o en otro sitio. Conserva su clave, y con ella su aspecto. */
 export function reshape(b: Building, key: string, s: Shape, bare: (x: number, z: number) => number): Building {
   const [dx, dz] = s.move ?? [0, 0], from = ringsOf(b), out: Building = { ...b, ...(s.high || s.lift ? resize(b, s) : {}), key, from: b }, plan = planOf(b, s);
@@ -108,6 +61,7 @@ export function reshape(b: Building, key: string, s: Shape, bare: (x: number, z:
     if (b.q) Object.assign(out, reroof(b.q, !!b.u, from, rings));
     if (b.x && !Array.from({ length: b.x.length / 2 }, (_, i) => within(rings[0], b.x![2 * i], b.x![2 * i + 1])).every(Boolean)) delete out.x;
   }
+  if (s.cap) recap(out, rings, s.cap);
   const shift = (list: number[], size: number, k = 1, at = [0, 1]) => list.map((v, i) => (at.includes(i % size) ? v + (at.indexOf(i % size) % 2 ? dz : dx) * k : v));
   if (dx || dz) {
     if (out.q) out.q = [shift(out.q[0], 3, 10), out.q[1]];

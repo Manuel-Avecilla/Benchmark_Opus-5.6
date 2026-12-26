@@ -97,7 +97,7 @@ function clearance(m: StreetMap, e: Edge, end: boolean) {
   return e.len;
 }
 
-export interface Wish { w: number; l?: Side; r?: Side; gone?: Ground; /** Metros que se le quitan en cada punta, y el suelo que queda ahí. */ ends?: [number, number]; rest?: Ground; /** Metros que se aparta hacia la derecha en cada punto, y si las aceras se van con ella. */ off?: number[]; carry?: 1 }
+export interface Wish { w: number; l?: Side; r?: Side; gone?: Ground; /** Metros que se le quitan en cada punta, y el suelo que queda ahí. */ ends?: [number, number]; rest?: Ground; /** Metros que se aparta hacia la derecha en cada punto, y si las aceras se van con ella. */ off?: number[]; carry?: 1; /** Está girada. */ turned?: boolean }
 
 /**
  * Rehace una calle con otras medidas. Trabaja por secciones: en cada una sabe dónde acababan el asfalto y la acera y dónde
@@ -109,6 +109,8 @@ export function layout(m: StreetMap, e: Edge, wish: Wish, old: Profile | null, g
   const tar: Pt[][] = [], walk: Pt[][] = [], wider: Pt[][] = [], back = new Map<Surface, Pt[][]>(), stripes: Stripe[] = [], cars: Parking[] = [], spaces: Space[] = [], lost: Pt[][] = [];
   // las distancias se siguen midiendo desde el eje original: una calle apartada tiene un lado más hondo y otro menos
   const cum = run(line), off = wish.off && !wish.gone ? wish.off : line.map(() => 0), carry = !!wish.carry && off.some((v) => Math.abs(v) > 0.02);
+  // girada, cada sección la corta en diagonal: ahí mide más
+  const lean = line.map((_, i) => { const a = Math.max(0, i - 1), b = Math.min(line.length - 1, i + 1); return wish.turned && b > a ? Math.hypot(1, (off[b] - off[a]) / (cum[b] - cum[a] || 1)) : 1; });
   const [head, tail] = wish.ends ?? [0, 0], span: Pt = wish.gone ? [Infinity, Infinity] : [head, cum[cum.length - 1] - tail], kept = (s: number) => s > span[0] - 1e-6 && s < span[1] + 1e-6;
   // lo que se quita empieza donde acaba la calzada de las calles con las que se cruza
   const mouth: Pt = old && (wish.gone || head || tail) ? [clearance(m, e, false), cum[cum.length - 1] - clearance(m, e, true)] : [0, Infinity];
@@ -122,7 +124,7 @@ export function layout(m: StreetMap, e: Edge, wish: Wish, old: Profile | null, g
       const was = now?.[i] ?? { bay: 0, out: 0, beyond: Surface.Base, cross: cross[i] };
       // las filas nuevas dejan libres las esquinas
       const corner = !!want.bay && cross.some((c, k) => c && Math.abs(cum[k] - cum[i]) < CORNER);
-      const bay = want.bay ? (want.bay === "no" || corner ? 0 : BAYS[want.bay].deep) : was.bay, tar1 = half + off[i] * side + bay, tar0 = w0 / 2 + was.bay;
+      const bay = want.bay ? (want.bay === "no" || corner ? 0 : BAYS[want.bay].deep) : was.bay, tar1 = half * lean[i] + off[i] * side + bay, tar0 = w0 / 2 + was.bay;
       return { cross: cross[i], tar0, out0: was.out, beyond: was.beyond, bay, tar1, out1: edge(was.out, tar0, tar1) };
     });
     for (let i = 1; i < line.length; i++) {
@@ -134,14 +136,14 @@ export function layout(m: StreetMap, e: Edge, wish: Wish, old: Profile | null, g
         list.push(...quad(mid(p0, q0, t0), mid(p0, q0, t1), mid(p2, q2, t1), mid(p2, q2, t0)));
       };
       /** Una medida en los dos extremos de la sección. */
-      const both = (f: (tar1: number, shift: number) => number): Pt => [i - 1, i].map((k) => f(half + off[k] * side + c.bay, off[k] * side)) as Pt, flat = (r: number): Pt => [r, r];
+      const both = (f: (tar1: number, shift: number, half: number) => number): Pt => [i - 1, i].map((k) => f(half * lean[k] + off[k] * side + c.bay, off[k] * side, half * lean[k])) as Pt, flat = (r: number): Pt => [r, r];
       // una sección en la que empieza o acaba la calle se hace a trozos
       const l = cum[i] - cum[i - 1] || 1, stops = [0, ...[...span, ...mouth].map((s) => (s - cum[i - 1]) / l).filter((t) => t > 1e-3 && t < 1 - 1e-3).sort((p, q) => p - q), 1];
       for (let k = 1; k < stops.length; k++) {
         t0 = stops[k - 1]; t1 = stops[k];
         const middle = cum[i - 1] + (l * (t0 + t1)) / 2;
         if (!kept(middle)) { if (middle > mouth[0] && middle < mouth[1]) strip(lost, flat(0), flat(a.cross || b.cross ? w0 / 2 : c.out0 + 0.4)); continue; }
-        strip(tar, both((_, o) => Math.max(0, o - half)), a.cross || b.cross ? both((_, o) => half + o) : both((t) => t));
+        strip(tar, both((_, o, w) => Math.max(0, o - w)), a.cross || b.cross ? both((_, o, w) => w + o) : both((t) => t));
         if (a.cross || b.cross) continue;
         const q = back.get(c.beyond) ?? []; back.set(c.beyond, q);
         const end = both((t) => edge(c.out0, c.tar0, t));
@@ -155,7 +157,7 @@ export function layout(m: StreetMap, e: Edge, wish: Wish, old: Profile | null, g
         const open = (k: number) => k < s.length && s[k].bay && !s[k].cross && kept(cum[k]);
         if (!open(i)) { i++; continue; }
         let j = i; while (open(j + 1)) j++;
-        const front = Array.from({ length: j - i + 1 }, (_, k) => at(i + k, side * half + off[i + k]));
+        const front = Array.from({ length: j - i + 1 }, (_, k) => at(i + k, side * half * lean[i + k] + off[i + k]));
         if (front.length > 2) { const r = bayRow(front, side, want.bay, 0.85, `${e.p[0]},${e.p[1]},${side},${i}`, (x, z) => !gate(x, z), e.o ? 1 : side); cars.push(...r.cars); stripes.push(...r.stripes); spaces.push(...r.spaces); }
         i = j + 1;
       }

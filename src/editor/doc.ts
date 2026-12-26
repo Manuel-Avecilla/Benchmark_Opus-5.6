@@ -1,10 +1,12 @@
 import { keep, newId, parse, type Edits, type Feature } from "../map/edits";
+import { figureKind, type Figure } from "../map/figures";
 import { BAYS } from "../map/bays";
 import { along, boxOf, lengthOf, meet, mitres, outside, simplify, slice, sweptBy, within, type Pt } from "../map/shapes";
 import type { Barrier, Car, Composer } from "../map/compose";
 import { vacate } from "./parking";
 import type { World } from "../world/world";
 import type { StreetMap, Street as Lane } from "../world/streets";
+import { outlineOf } from "../map/ramps";
 import { points } from "../map/section";
 import { linePoints } from "./pick";
 
@@ -23,7 +25,7 @@ export class Doc {
 
   get canUndo() { return this.past.length > 0; }
   get canRedo() { return this.future.length > 0; }
-  get count() { return this.now.drop.length + this.now.add.length; }
+  get count() { return this.now.drop.length + this.now.add.length + (this.now.figures?.length ?? 0); }
   get dirty() { return JSON.stringify(this.now) !== JSON.stringify(this.project); }
 
   set(next: Edits) { this.past.push(this.now); if (this.past.length > MAX) this.past.shift(); this.future = []; this.move(next); }
@@ -35,13 +37,20 @@ export class Doc {
   /** Pone un cambio: sustituye al que tenga su identificador, o se añade al final. `drop`: elemento del mapa al que releva. */
   put(f: Feature, drop?: string) {
     const { add } = this.now, i = add.findIndex((o) => o.id === f.id);
-    this.set({ v: 1, drop: drop ? [...this.now.drop, drop] : this.now.drop, add: i < 0 ? [...add, f] : add.map((o, k) => (k === i ? f : o)) });
+    this.set({ ...this.now, drop: drop ? [...this.now.drop, drop] : this.now.drop, add: i < 0 ? [...add, f] : add.map((o, k) => (k === i ? f : o)) });
   }
   /** Pone varios cambios de una vez, cada uno en el sitio del que tenga su identificador. Un edificio al que ya no le queda nada cambiado se quita. */
   merge(list: Feature[]) { const next = new Map(list.map((f) => [f.id, f])), add = this.now.add.map((o) => { const f = next.get(o.id); next.delete(o.id); return f ?? o; }); this.set({ ...this.now, add: [...add, ...next.values()].filter((f) => f.t !== "edificio" || Object.keys(f).length > 3) }); }
   add(list: Feature[]) { if (list.length) this.set({ ...this.now, add: [...this.now.add, ...list] }); }
   remove(id: string) { this.set({ ...this.now, add: this.now.add.filter((f) => f.id !== id) }); }
   drop(key: string) { this.set({ ...this.now, drop: [...this.now.drop, key] }); }
+  /** Guarda figuras: cada una sustituye a la que tenga su identificador. */
+  shape(list: Figure[]) { const next = new Map(list.map((f) => [f.id, f])), old = (this.now.figures ?? []).map((o) => { const f = next.get(o.id); next.delete(o.id); return f ?? o; }); this.set({ ...this.now, figures: [...old, ...next.values()] }); }
+  /** Quita una figura y, si no queda otra igual en el juego, también las que haya colocadas. */
+  unshape(id: string, stays: boolean) {
+    const { figures: old = [], ...rest } = this.now, figures = old.filter((f) => f.id !== id), kind = figureKind(id);
+    this.set({ ...rest, ...(figures.length ? { figures } : {}), add: stays ? rest.add : rest.add.filter((f) => !(f.t === "objeto" && f.k === kind)) });
+  }
   /** Trae los cambios de un fichero en lugar de los que hay. Se puede deshacer. */
   async open(file: File) { this.set(parse(JSON.parse(await file.text()))); }
 }
@@ -80,11 +89,12 @@ export function sweep(e: Edits, world: World, zone: Area, what: Broom): Edits {
   }
   if (what.muros) for (const f of scene.fences) { const left = rest(linePoints(f.p)); if (left) { take(f); for (const q of left) fresh.push({ id: newId(), t: "muro", k: f.k, ...(f.h ? { h: f.h } : {}), p: tidy(q) }); } }
   if (what.marcas) {
-    for (const f of e.add) if (f.t === "marca") { const left = rest(f.p); if (left) { gone.add(f.id); for (const q of left) fresh.push({ ...f, id: newId(), p: tidy(q) }); } }
+    for (const f of e.add) if (f.t === "marca") { const left = rest(f.p); if (left) { gone.add(f.id); for (const q of left) fresh.push({ ...f, id: newId(), p: tidy(q) }); } } else if (f.t === "pegatina" && wide.has(f.x, f.z)) gone.add(f.id);
     if (world.painted(area.b, area.has)) fresh.push({ id: newId(), t: "borrado", ...mark });
   }
+  if (what.suelo) for (const f of e.add) if (f.t === "rampa" && outlineOf(f).some((q) => wide.has(...q))) gone.add(f.id);
   if (what.suelo && scene.ground.some((g) => (g.cls !== undefined || g.back) && meet(g.box, area.b))) fresh.push({ id: newId(), t: "suelo", k: "original", ...mark });
-  return drop.length === e.drop.length && !gone.size && !fresh.length ? e : { v: 1, drop, add: [...e.add.filter((f) => !gone.has(f.id)), ...fresh] };
+  return drop.length === e.drop.length && !gone.size && !fresh.length ? e : { ...e, drop, add: [...e.add.filter((f) => !gone.has(f.id)), ...fresh] };
 }
 const middle = (p: Pt[]): Pt => { const b = boxOf(p); return [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2]; };
 
@@ -123,13 +133,13 @@ export function restore(e: Edits, zone: Pt[], composer: Composer): Edits {
   // la clave de cada elemento lleva escrito dónde está, en decímetros
   const place = (key: string): Pt[] => { const n = key.slice(key.indexOf(":") + 1).split(",").map((v) => Number(v) / 10); return key[0] === "m" ? [[n[0], n[1]], [n[2], n[3]]] : [[n[0], n[1]]]; };
   const spot = (f: Feature): Pt[] => { if ("p" in f) return f.p; if (f.t === "edificio") return place(f.key); if (f.t !== "calle") return [[f.x, f.z]]; const l = composer.lane(f.key); return l ? [middle(points(l))] : []; };
-  return composer.prune({ v: 1, drop: e.drop.filter((k) => !inside(place(k))), add: e.add.filter((f) => !inside(spot(f))) });
+  return composer.prune({ ...e, drop: e.drop.filter((k) => !inside(place(k))), add: e.add.filter((f) => !inside(spot(f))) });
 }
 
 /** Quita el tramo de un muro entre dos puntos suyos, dados por la distancia recorrida. */
 export function gap(e: Edits, f: Barrier, from: number, to: number): Edits {
   const p = linePoints(f.p), a = slice(p, 0, Math.min(from, to)), b = slice(p, Math.max(from, to), Infinity), keepers = [a, b].filter((q) => q.length > 1 && lengthOf(q) > 0.15);
-  return { v: 1, drop: f.id ? e.drop : [...e.drop, f.key], add: [...e.add.filter((o) => o.id !== f.id), ...keepers.map((q): Feature => ({ id: newId(), t: "muro", k: f.k, ...(f.h ? { h: f.h } : {}), p: tidy(q) }))] };
+  return { ...e, drop: f.id ? e.drop : [...e.drop, f.key], add: [...e.add.filter((o) => o.id !== f.id), ...keepers.map((q): Feature => ({ id: newId(), t: "muro", k: f.k, ...(f.h ? { h: f.h } : {}), p: tidy(q) }))] };
 }
 /** Tramos seguidos de la misma calle, y si cada uno está dibujado al revés que el de partida. */
 export function sameStreet(m: StreetMap, e: Lane) {

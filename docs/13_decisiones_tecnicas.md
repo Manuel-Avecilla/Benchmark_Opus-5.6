@@ -187,3 +187,8 @@
 | D-183 | Alargar una calle crea un tramo nuevo; acortarla guarda los metros quitados en cada punta | El tramo original no se deforma y se puede volver atrás | Tomada |
 | D-184 | Una plaza quitada se guarda como un rectángulo, sin tocar la fila | Las demás no se redistribuyen ni cambian de coche | Tomada |
 | D-185 | Si se empieza a jugar o a editar antes de que acabe la intro, esta ya no abre el menú | Error visto en las pruebas | Tomada |
+| D-186 | Un tejado puesto a mano se guarda como forma, alto, dirección y alero, y se calcula en el navegador | Se adapta si luego se cambia la planta del edificio | Tomada |
+| D-187 | Un giro de calle se guarda como ángulo, punto y largo, y se suma al desplazamiento lateral | Quitarlo da exactamente el original, y las puntas siguen en sus cruces | Tomada |
+| D-188 | Los vados y pasos elevados cambian la altura del suelo; las pegatinas solo se dibujan encima | Un vado se nota al andar y conducir; una alcantarilla no | Tomada |
+| D-189 | Las figuras son listas de piezas simples en JSON, no modelos 3D importados | Se crean en el navegador, pesan poco y no traen problemas de licencia | Tomada |
+| D-190 | Las figuras de serie están en `public/figuras.json`, con el formato que exporta el editor | Una figura del usuario pasa a ser del juego copiando un fichero | Tomada, a petición del usuario |

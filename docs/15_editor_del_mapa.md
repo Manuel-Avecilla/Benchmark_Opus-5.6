@@ -18,16 +18,18 @@ Los cambios se guardan solos en tu navegador, pero **solo en ese navegador**. Pa
 |---|---|---|
 | 1 | Seleccionar | Mover, dar forma, cambiar de tipo, duplicar o borrar cualquier muro, árbol, mueble o zona. De un coche se puede quitar la plaza, solo el coche o la fila. Un edificio abre su ficha |
 | G | Borrar | Un clic quita lo que se marca en rojo: un muro entero o solo su tramo, una plaza o toda su fila con las rayas, un árbol, un mueble o una zona; si lo activas, también calles y edificios. Arrastrando se pasa una goma del ancho que elijas, que corta los muros por donde toca |
-| 2 | Calles | Mover la calle a un lado, anchura de la calzada, acera y aparcamiento de cada lado (A y B), sentido, cambiar dónde empieza y acaba, dividirla, unirla con otra, quitarla o trazar una nueva. «Aplicar a toda la calle» copia las medidas a los demás tramos |
+| 2 | Calles | Mover la calle a un lado, anchura de la calzada, acera y aparcamiento de cada lado (A y B), sentido, girarla entera o por partes, cambiar dónde empieza y acaba, dividirla, unirla con otra, quitarla o trazar una nueva. «Aplicar a toda la calle» copia las medidas a los demás tramos |
 | B | Pincel | Pinta el suelo a mano, en línea recta, en rectángulo o solo su perímetro, con punta redonda o cuadrada: acera, asfalto, césped, hierba, hierba seca y los demás, con el tono y el modelo de baldosa que elijas. «Original» devuelve el suelo del mapa |
 | 3 | Suelo | Pinta una zona, o una franja de ancho fijo, de acera, asfalto, césped, albero, plaza, carril bici… |
 | 4 | Muros | Diecisiete cerramientos, con puertas y portones, de 0,3 a 8 metros de alto |
 | 5 | Abrir hueco | Quita el trozo de muro entre dos clics |
 | 6 | Aparcar | Fila en línea, en batería o en ángulo sobre un bordillo, o explanada entera. «Quitar plazas» las quita de una en una |
 | 7 | Árboles | Quince especies, de una en una o en hilera |
-| 8 | Mobiliario | Contenedores, farolas, bancos, señales, juegos… |
+| 8 | Mobiliario | Contenedores, papeleras, farolas, bancos, señales, juegos… Con tamaño y altura a tu gusto |
+| M | Figuras | Tu propio catálogo de objetos, escaparates y decoraciones, y el taller para crearlos |
+| N | Pegatinas y vados | Alcantarillas, sumideros, baldosas y señales pintadas; bordillos rebajados y pasos de peatones elevados |
 | 9 | Marcas viales | Líneas y pasos de peatones |
-| T | Edificios | Pone a un edificio, o a una sola pared, otra fachada, ventanas, bajo, terrazas, colores o cubierta de las que ya hay en el juego. También lo mueve, le da otra altura o forma, lo recorta o lo quita |
+| T | Edificios | Pone a un edificio, o a una sola pared, otra fachada, ventanas, bajo, terrazas, colores o cubierta de las que ya hay en el juego. También cambia la forma del tejado, lo mueve, le da otra altura o forma, lo recorta o lo quita |
 | 0 | Limpiar zona | Vacía lo que elijas dentro de un contorno, o lo devuelve al original |
 
 ## Pincel
@@ -44,6 +46,15 @@ Los cambios se guardan solos en tu navegador, pero **solo en ese navegador**. Pa
 - **Las aceras se ajustan / Van con ella:** la acera de un lado gana lo que pierde la del otro, o las dos conservan su ancho y se desplazan.
 - Si la calle continúa tras el cruce, vuelve poco a poco a su sitio para enlazar. Si la continuación también se ha movido, se encuentran a medias.
 - El tráfico, las marcas viales, los coches aparcados y el mobiliario y los árboles de la acera van con la calle, salvo en los cruces.
+
+## Girar una calle
+![Parte de una calle girada](img/editor_giro.jpg)
+
+- Haz clic en el punto que quieras usar de eje y arrastra el círculo con la flecha, o usa el mando «Girar».
+- **Todo el tramo:** gira la calle entera entre dos cruces, hasta donde sus puntas se separan 20 metros de su sitio.
+- **Solo aquí:** gira un trozo del largo que elijas, hasta 40°. La calle hace una curva para enlazar con el resto. Una calle puede tener varios giros.
+- Las puntas siguen unidas a sus cruces. Una calle trazada por ti gira entera, sin límite.
+- Las aceras, las marcas, los coches aparcados y el tráfico siguen la nueva dirección. Los edificios no se apartan.
 
 ## Largo, división y unión de calles
 ![Calle con su principio y su final](img/editor_calles.jpg)
@@ -67,6 +78,15 @@ En «Aparcar», elige «Quitar plazas». Un clic quita la plaza con su coche y s
 - **Copiar a otros:** cada clic pone el mismo aspecto a otro edificio, hasta pulsar Esc.
 - **Aplicar a la promoción:** lo mismo, de una vez, a todas las casas que comparten estilo.
 
+### Tejado
+![Tejado a cuatro aguas](img/editor_tejado.jpg)
+
+- **Forma:** azotea, a un agua, a dos aguas, a cuatro aguas, mansarda, bóveda o en sierra.
+- **Alto:** con el mando o arrastrando el círculo de la cumbrera.
+- **Dirección y sitio de la cumbrera:** hacia dónde cae el agua y si la cumbrera va centrada o a un lado. «Girar 90°» cambia de fachada.
+- **Alero:** lo que sobresale del muro. En una azotea, en su lugar, el alto del pretil.
+- El material y el color se eligen en «Cubierta».
+
 ### Alto, sitio y forma
 ![Recorte de un edificio](img/editor_forma.jpg)
 
@@ -77,6 +97,31 @@ En «Aparcar», elige «Quitar plazas». Un clic quita la plaza con su coche y s
 - **Recortar con una línea:** márcala punto a punto sobre la cubierta, de una pared a otra. Se quita el trozo pequeño, marcado en rojo; «Quedarse con el otro trozo» lo cambia.
 - El tejado se rehace con la misma pendiente, los rótulos siguen a su fachada y, donde dos casas se separan, queda un muro ciego.
 - «Devolver a su sitio y forma» respeta el aspecto que le hayas puesto; «Volver al original» lo quita todo.
+
+## Pegatinas, vados y pasos elevados
+![Vado peatonal, paso elevado, banco y papelera](img/editor_vados.jpg)
+
+- **Pegatinas:** se pegan al suelo y siguen su relieve. En una calle se orientan solas con el sentido de la marcha; R las gira. Tienen ancho y largo.
+- **Vado:** haz clic junto a un bordillo. La acera baja hasta la calzada, con el bordillo pintado o no, baldosas de botones y, si quieres, una banda guía hacia dentro.
+- **Paso elevado:** haz clic en una calle. La calzada sube 10 cm con una rampa a cada lado. Puede ser rojo, de asfalto o de adoquín, con las franjas pintadas o sin ellas.
+- Se anda y se conduce por encima con esa altura.
+
+## Figuras propias
+![Taller de figuras](img/editor_taller.jpg)
+
+1. En «Figuras», pulsa «Crear una figura».
+2. Añade piezas: caja, cilindro, cono, esfera, cuña, prisma, tubo, aro, arco… En «Silueta» dibujas tú el contorno.
+3. Mueve, gira y estira cada pieza con las flechas o escribiendo sus medidas. La persona gris sirve de escala y la flecha amarilla marca el frente.
+4. Elige color, acabado (opaco, cristal o luz) y, si quieres, una de las texturas del juego.
+5. Ponle nombre, elige si es un objeto, un escaparate o una decoración, si se puede atravesar y si se pega a las fachadas. Pulsa «Guardar figura».
+
+Desde ese momento está en el catálogo. Al cambiar una figura cambian todas las que hayas colocado. Las que vienen con el juego también se pueden cambiar.
+
+### Exportar, importar y añadirlas al juego
+- **Exportar** guarda en un fichero la figura elegida; **Exportar todas**, el catálogo completo.
+- **Importar** añade las de un fichero. Si una ya estaba, se actualiza.
+- Las figuras creadas también van dentro de `edits.json`.
+- **Para que vengan de serie:** guarda el fichero de «Exportar todas» como `public/figuras.json` en el repositorio.
 
 ## Controles
 | Acción | Control |
@@ -95,6 +140,8 @@ En «Aparcar», elige «Quitar plazas». Un clic quita la plaza con su coche y s
 - Una calle no puede quedar en menos de 4 metros, ni dividirse a menos de esa distancia de una punta.
 - Las plazas del mapa se reconocen por sus rayas. En las filas en línea, sin rayas entre plazas, solo se reconoce la que tiene coche.
 - El editor no toca los interiores: si mueves o recortas un edificio que tiene uno, el interior se queda donde estaba y su entrada puede quedar tapada.
+- Una figura admite 150 piezas y 40 metros. No se pueden importar modelos de otros programas.
+- Un vado necesita un bordillo cerca, y un paso elevado, una calle.
 - Una línea de recorte no puede pasar por un patio.
 - Mover un edificio o una calle no aparta lo que haya en su sitio nuevo: muros, mobiliario u otros edificios. Para eso están las demás herramientas.
 - Pintar asfalto con el pincel no crea tráfico: para eso, traza una calle.
@@ -105,4 +152,4 @@ En «Aparcar», elige «Quitar plazas». Un clic quita la plaza con su coche y s
 - Si se vuelve a generar el mapa con otros datos, puede haber cambios que no encuentren su elemento: el editor dice cuántos.
 
 ## Formato de `edits.json`
-`v` es la versión, `drop` la lista de elementos quitados del mapa generado (por su clave, que contiene su posición) y `add` lo añadido. Coordenadas en metros locales, x al este y z al sur. Los tipos están en `src/map/edits.ts`.
+`v` es la versión, `drop` la lista de elementos quitados del mapa generado (por su clave, que contiene su posición) y `add` lo añadido. `figures` lleva las figuras propias, con el mismo formato que `public/figuras.json`. Coordenadas en metros locales, x al este y z al sur. Los tipos están en `src/map/edits.ts`.

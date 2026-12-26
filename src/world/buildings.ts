@@ -5,6 +5,8 @@ import { Tex } from "./textures";
 import type { Walls } from "./collision";
 import type { Solid } from "./layer";
 import { LOOKS, type Look } from "./looks";
+import type { Cap } from "../map/edits";
+import { fall, peakOf } from "./roofs";
 import { faceKey, faceOf, ROOFS, type Dress, type Skin } from "./skins";
 import { axis, frontOn, panes } from "./venues";
 
@@ -43,15 +45,15 @@ class Batch {
     this.vertex(bx, y0, bz, u, v0); this.vertex(bx, y1, bz, u, v); this.vertex(ax, y1, az, 0, v);
     this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
-  tri(a: number[], b: number[], c: number[], scale: number, axis: [number, number]) {
+  tri(a: number[], b: number[], c: number[], scale: number, axis: [number, number], below = false) {
     const base = this.pos.length / 3;
     for (const p of [a, b, c]) {
       const along = p[0] * axis[0] + p[2] * axis[1], across = -p[0] * axis[1] + p[2] * axis[0];
       this.vertex(p[0], p[1], p[2], along / scale, across / scale);
     }
-    // orientada hacia arriba
+    // orientada hacia arriba o, si se ve desde la calle, hacia abajo
     const up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
-    if (up > 0) this.idx.push(base, base + 1, base + 2); else this.idx.push(base, base + 2, base + 1);
+    if (up > 0 !== below) this.idx.push(base, base + 1, base + 2); else this.idx.push(base, base + 2, base + 1);
   }
   geometry() {
     const g = new THREE.BufferGeometry();
@@ -284,10 +286,26 @@ export function facade(b: Building, d: Dress, edge?: number): Required<Pick<Skin
 }
 const reddish = (b: Building) => b.c[0] > b.c[2] * 1.22;
 const roofColor = (b: Building) => (b.l || b.m ? tone(b.c, 1, 1.13) : tone(b.c, 1.6, b.k === Kind.House ? 1.26 : 1.2));
-const cover = (b: Building) => (b.q ? "tile" : b.k === Kind.Hall ? "metal" : reddish(b) && (b.k === Kind.School || b.k === Kind.House) ? "tile" : "flat");
+const cover = (b: Building) => (b.flat ? (b.k === Kind.Hall ? "metal" : "flat") : b.q ? "tile" : b.k === Kind.Hall ? "metal" : reddish(b) && (b.k === Kind.School || b.k === Kind.House) ? "tile" : "flat");
 
 /** Lo que ha crecido un edificio al que se le ha cambiado el alto. */
 const grown = ({ t, b = 0, from }: Building) => (from ? t - from.t - (b - (from.b ?? 0)) : 0);
+
+const parapetOf = (b: Building) => b.a ?? (b.k === Kind.Annex || b.k === Kind.Hall ? 0.2 : 0.8);
+/** Las casas de planta rectangular con la cubierta rojiza llevan tejado a dos aguas: dónde empieza su cumbrera, o nulo si no lo tienen. */
+function housetop(b: Building, rings: number[][][]) {
+  const four = b.k === Kind.House && reddish(b) && rings.length === 1 && !b.flat && !b.q ? corners(rings[0]) : null, eaves = four ? four.map((i) => rings[0][i]) : rings[0];
+  return { eaves, ridge: four ? ridgeOf(eaves, b.p && four.map((i) => b.p![i])) : null };
+}
+/** Tejado que tiene un edificio: su tipo, lo que sube y, a dos aguas, hacia dónde cae. */
+export function capOf(b: Building): Cap {
+  const turn = (x: number, z: number) => Math.round((((Math.atan2(z, x) * 180) / Math.PI + 360) % 360) * 10) / 10;
+  if (b.q) return { k: b.u ? "dos" : "cuatro", h: Math.round(peakOf(b.q) * 100) / 100, ...(b.u ? { a: turn(...fall(b.q)) } : {}) };
+  const { ridge, eaves: q } = housetop(b, b.r.map((r) => Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i] / 10, r[2 * i + 1] / 10])));
+  if (ridge === null) return { k: "plano", h: parapetOf(b) };
+  const [m, n] = [q[ridge % 4], q[(ridge + 1) % 4]], span = Math.hypot(n[0] - m[0], n[1] - m[1]);
+  return { k: "dos", h: Math.round(Math.min(2.2, span * 0.2) * 100) / 100, a: turn(n[0] - m[0], n[1] - m[1]) };
+}
 
 function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
   if (d?.look) b = { ...b, l: d.look, w: undefined };
@@ -299,9 +317,7 @@ function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
   const red = reddish(b);
   const rings = b.r.map((r) => Array.from({ length: r.length / 2 }, (_, i) => [r[2 * i] / 10, r[2 * i + 1] / 10]));
   const y0 = b.b ?? b.g;
-  const parapet = b.a ?? (b.k === Kind.Annex || b.k === Kind.Hall ? 0.2 : 0.8);
-  const four = b.k === Kind.House && red && rings.length === 1 ? corners(rings[0]) : null, eaves = four ? four.map((i) => rings[0][i]) : rings[0];
-  const ridge = four ? ridgeOf(eaves, b.p && four.map((i) => b.p![i])) : null;
+  const parapet = parapetOf(b), { ridge, eaves } = housetop(b, rings);
   // la planta baja llega hasta el suelo aunque haya desnivel
   const floors = storeys(b, y0, d ?? {});
   const pitched = ridge !== null || !!b.q, eave = b.t - (pitched ? 0.2 : parapet);
@@ -356,7 +372,9 @@ function addBuilding(batch: Batch, b: Building, walls: Solid, d?: Dress) {
   }
   if (b.o) for (let i = 0; i < b.o.length; i += 3) post(batch.paint(srgb(b.oc ?? "#e6e4de"), Tex.Plain), b.o[i], b.o[i + 1], b.o[i + 2], y0, b.oc ? 0.08 : 0.14);
   if (b.q) hipped(batch.paint(roof, ROOFS[roofed ?? "tile"]), b.q, b.t - 0.15);
-  else if (ridge !== null) gable(batch, eaves, ridge, b.t - 0.2, roof, wallColor, roofed ? ROOFS[roofed] : Tex.RoofTile);
+  if (b.q && b.open) hipped(batch.paint(wallColor, Tex.Plain), b.q, b.t - 0.17, true);
+  if (b.q) return;
+  if (ridge !== null) gable(batch, eaves, ridge, b.t - 0.2, roof, wallColor, roofed ? ROOFS[roofed] : Tex.RoofTile);
   else flatRoof(batch.paint(roof, roofed ? ROOFS[roofed] : b.k === Kind.Hall ? Tex.RoofMetal : red && b.k === Kind.School ? Tex.RoofTile : Tex.RoofFlat), rings, b.t - parapet, false);
 }
 
@@ -520,14 +538,14 @@ function gable(batch: Batch, q: number[][], start: number, y: number, roof: THRE
   }
 }
 
-function hipped(batch: Batch, [v, index]: [number[], number[]], y: number) {
+function hipped(batch: Batch, [v, index]: [number[], number[]], y: number, below = false) {
   const at = (i: number) => [v[3 * i] / 10, y + v[3 * i + 2] / 100, v[3 * i + 1] / 10];
   for (let i = 0; i < index.length; i += 3) {
     const a = at(index[i]), b = at(index[i + 1]), c = at(index[i + 2]);
     // las hileras de tejas corren a lo largo del alero, perpendiculares a la pendiente
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
     const nx = uy * wz - uz * wy, nz = ux * wy - uy * wx, l = Math.hypot(nx, nz);
-    batch.tri(a, b, c, 2.4, l > 1e-4 ? [-nz / l, nx / l] : [1, 0]);
+    batch.tri(a, b, c, 2.4, l > 1e-4 ? [-nz / l, nx / l] : [1, 0], below);
   }
 }
 

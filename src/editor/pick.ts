@@ -1,10 +1,13 @@
 import type { Intersection } from "three";
 import type { Barrier, Car, Plant, Thing } from "../map/compose";
 import { BAYS } from "../map/bays";
-import { isClosed, type Feature, type Joint, type Lot, type Road, type Row, type Split, type Stroke, type Wipe, type Zone } from "../map/edits";
+import { isClosed, type Feature, type Joint, type Lot, type Ramp, type Road, type Row, type Split, type Sticker, type Stroke, type Wipe, type Zone } from "../map/edits";
+import { outlineOf } from "../map/ramps";
 import { near } from "../map/section";
 import { areaOf, lengthOf, project, within, type Pt } from "../map/shapes";
 import { sizeOf } from "../world/fences";
+import { figureOf } from "../world/figures";
+import { sizeOf as spaceOf } from "../world/furniture";
 import { SIZES } from "../world/props";
 import { buildingKey } from "../world/buildings";
 import type { Building } from "../world/data";
@@ -16,7 +19,7 @@ import type { Orbit } from "./camera";
 /** Lo que se puede señalar: elementos sueltos, zonas añadidas y calles. */
 export type Pick =
   | { t: "muro"; o: Barrier } | { t: "arbol"; o: Plant } | { t: "objeto"; o: Thing } | { t: "coche"; o: Car }
-  | { t: "edificio"; o: Building; /** Pared señalada; −1, la cubierta. */ edge: number } | { t: "zona"; o: Zone | Row | Lot | Stroke | Wipe } | { t: "calle"; o: Lane; /** Calle nueva: su cambio. */ id?: string }
+  | { t: "edificio"; o: Building; /** Pared señalada; −1, la cubierta. */ edge: number } | { t: "zona"; o: Zone | Row | Lot | Stroke | Wipe | Sticker | Ramp } | { t: "calle"; o: Lane; /** Calle nueva: su cambio. */ id?: string }
   | { t: "nudo"; o: Split | Joint };
 export type Kind = Pick["t"];
 
@@ -35,7 +38,7 @@ export class Finder {
     const n = face!.normal, flat = Math.hypot(n.x, n.z) < 0.7;
     // las terrazas vuelan hasta un metro por delante de su pared
     for (const back of flat ? [0] : [0.08, 0.7, 1.2]) {
-      const x = p.x - n.x * back, z = p.z - n.z * back, list = this.world.footprints.at(x, z).filter((b) => p.y > (b.b ?? b.g - 3) - 0.3 && p.y < b.t + 6).sort((a, b) => a.t - b.t), b = list.find((o) => p.y <= o.t + 0.2) ?? list[list.length - 1];
+      const x = p.x - n.x * back, z = p.z - n.z * back, list = this.world.footprints.at(x, z).filter((b) => p.y > (b.b ?? b.g - 3) - 0.3 && p.y < b.t + 16).sort((a, b) => a.t - b.t), b = list.find((o) => p.y <= o.t + 0.2) ?? list[list.length - 1];
       if (!b) continue;
       const sides = edges(b).map((e, i) => ({ i, d: e.party ? Infinity : project(p.x, p.z, e.a, e.b).d })).sort((a, c) => a.d - c.d);
       return { t: "edificio", o: b, edge: flat ? -1 : sides[0].i };
@@ -52,7 +55,11 @@ export class Finder {
     const offer = (d: number, limit: number, p: Pick) => { if (d < limit && (!best || d < best.d)) best = { d, p }; };
     /** Distancia a lo que va del pie a la copa. */
     const post = (x: number, z: number, y: number) => { const a = up(x, z, 0), b = up(x, z, y); return a && b ? project(sx, sy, a, b).d : Infinity; };
-    if (kinds.has("objeto")) for (const o of scene.things) if (close(o.x, o.z)) offer(post(o.x, o.z, o.k === "farola" ? 6 : 1.6) - 3, 11, { t: "objeto", o });
+    if (kinds.has("objeto")) for (const o of scene.things) if (close(o.x, o.z)) {
+      offer(post(o.x, o.z, o.k === "farola" ? 6 : 1.6) - 3, 11, { t: "objeto", o });
+      // una figura, o algo agrandado o en alto, se señala en cualquier punto de su bulto
+      if (figureOf(o.k) || o.y || o.s) { const c = corners(o).map(([x, z, y]) => up(x, z, y)); if (c.every((q) => !!q) && SIDES.some((s) => within(s.map((i) => c[i]!), sx, sy))) offer(3, 11, { t: "objeto", o }); }
+    }
     if (kinds.has("arbol")) for (const o of scene.trees) if (close(o.x, o.z)) { const y = tall(o), a = up(o.x, o.z, y * 0.5), b = up(o.x, o.z, y); if (!a || !b) continue; const side = up(o.x + Math.cos(orbit.yaw) * o.r, o.z - Math.sin(orbit.yaw) * o.r, y * 0.5), wide = side ? Math.hypot(side[0] - a[0], side[1] - a[1]) * 0.7 : 8; offer(Math.max(0, project(sx, sy, a, b).d - wide) + 2, 9, { t: "arbol", o }); }
     if (kinds.has("muro")) for (const o of scene.fences) {
       const p = o.p, high = sizeOf(o).h;
@@ -76,7 +83,8 @@ export class Finder {
       let size = Infinity, hit: Pick | null = null;
       for (const f of features) {
         let a = Infinity;
-        if (isClosed(f)) { if (within((f as Zone).p, x, z)) a = Math.abs(areaOf((f as Zone).p)); }
+        if (f.t === "pegatina" || f.t === "rampa") { const p = outlineOf(f); if (within(p, x, z)) a = Math.abs(areaOf(p)); }
+        else if (isClosed(f)) { if (within((f as Zone).p, x, z)) a = Math.abs(areaOf((f as Zone).p)); }
         else if (f.t === "suelo" || f.t === "borrado") { const r = f.r!; if (f.p.some((q, i) => project(x, z, f.p[Math.max(0, i - 1)], q).d < r)) a = r * r * 3 + lengthOf(f.p) * r * 2; }
         else if (f.t === "fila" || f.t === "marca") { const wide = f.t === "fila" ? BAYS[f.k].deep : f.k === "cebra" ? 1.8 : 0.6; if (f.p.some((q, i) => i && project(x, z, f.p[i - 1], q).d < wide)) a = lengthOf(f.p) * wide; }
         if (a < size) { size = a; hit = { t: "zona", o: f as Zone }; }
@@ -92,6 +100,12 @@ export class Finder {
     return null;
   }
 }
+/** Las ocho esquinas de lo que ocupa un mueble: x, z y altura sobre el terreno; primero las de abajo. */
+export function corners({ k, x, z, a, y = 0, s = 1 }: { k: string; x: number; z: number; a: number; y?: number; s?: number }): [number, number, number][] {
+  const o = spaceOf(k), sn = Math.sin(a), c = Math.cos(a);
+  return [0, 1].flatMap((t) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]): [number, number, number] => { const u = (i * o.w * s) / 2, v = (j * o.d * s) / 2; return [x + c * u + sn * v, z - sn * u + c * v, y + (o.y + t * o.h) * s]; }));
+}
+const SIDES = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
 /** Paredes de un edificio, numeradas como las guarda el mapa: extremos en metros. */
 export function edges(b: Building) {
   return wallsOf(ringsOf(b)).map((e, i) => ({ ...e, party: b.p?.[i] === 1 }));

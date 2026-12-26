@@ -6,8 +6,8 @@
 #editor button svg { width: 18px; height: 18px; flex: none; fill: currentColor; stroke: none; }
 #editor button:hover:enabled { color: #fff; background: rgb(255 255 255 / .12); }
 #editor button:focus-visible, #editor input:focus-visible { outline: 2px solid var(--sun); outline-offset: -2px; text-decoration: none; color: inherit; }
-#editor #bars button.on, #editor #bars button.on:hover { background: var(--sun); color: #111; }
-#editor #bars button.on:focus-visible { outline-color: #fff; }
+#editor :is(#bars, #workshop) button.on, #editor :is(#bars, #workshop) button.on:hover { background: var(--sun); color: #111; }
+#editor :is(#bars, #workshop) button.on:focus-visible { outline-color: #fff; }
 #editor button:disabled { opacity: .35; cursor: default; }
 #editor button.loud { background: #fff; color: #111; }
 #editor button.loud:hover { background: var(--sun); color: #111; }
@@ -17,8 +17,8 @@
 #bars .find { display: flex; align-items: center; gap: 6px; margin: 0 auto 0 8px; padding: 0 8px; border-bottom: 1px solid var(--line); }
 #bars .find svg { width: 15px; height: 15px; fill: rgb(255 255 255 / .7); }
 #editor input { font: inherit; color: #fff; }
-#bars .find input, #bars .field > input { width: 210px; padding: 5px 0; border: 0; background: none; }
-#bars .field > input { width: 100%; border-bottom: 1px solid var(--line); }
+#bars .find input, :is(#bars, #workshop) .field > input { width: 210px; padding: 5px 0; border: 0; background: none; }
+:is(#bars, #workshop) .field > input { width: 100%; border-bottom: 1px solid var(--line); }
 #bars input::placeholder { color: rgb(255 255 255 / .7); }
 #bars .drop { position: relative; }
 #bars .pop { position: absolute; top: 44px; right: 0; width: 290px; padding: 14px 16px; background: var(--ink); display: grid; gap: 10px; }
@@ -32,42 +32,68 @@
 #bars p { margin: 0; opacity: .85; text-wrap: pretty; }
 #bars dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; }
 #bars dd { margin: 0; font-variant-numeric: tabular-nums; }
-#bars .slide { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; }
-#bars .slide input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--sun); order: 3; }
-#bars .slide label { display: flex; align-items: center; gap: 5px; }
-#bars .slide input[type="number"] { width: 62px; padding: 2px 6px; border: 0; background: rgb(255 255 255 / .1); text-align: right; font-variant-numeric: tabular-nums; appearance: textfield; }
-#bars .slide input::-webkit-inner-spin-button { display: none; }
-#bars .field { display: grid; gap: 4px; }
-#bars .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
-#bars .choice button { justify-content: center; background: rgb(255 255 255 / .07); }
-#bars .choice:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, 1fr); }
-#bars .choice:has(> :nth-child(3):last-child) button { gap: 5px; padding-inline: 4px; }
-#bars .check { display: flex; align-items: center; gap: 10px; padding: 2px 0; cursor: pointer; }
-#bars .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--sun); }
-#bars .shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
-#bars .shelf button { flex-direction: column; justify-content: flex-end; gap: 2px; padding: 6px 4px; font-size: 15px; line-height: 1.1; text-align: center; background: rgb(255 255 255 / .07); }
-#bars .shelf button { padding: 0 0 5px; justify-content: flex-start; }
-#bars .shelf img, #bars .shelf i { width: 100%; height: 52px; object-fit: contain; background: #9fb0b6; }
-#bars .shelf i { height: 30px; }
-#bars .shelf i.undo { display: grid; place-items: center; background: rgb(255 255 255 / .14); }
-#bars .shelf.faces img { height: 74px; object-fit: cover; }
-#bars .shelf.slabs { grid-template-columns: repeat(4, 1fr); }
-#bars .shelf.slabs img { height: 44px; object-fit: cover; }
-#bars .shelf.slabs button:not(:has(img)) { justify-content: center; }
-#bars .paints { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; }
-#editor #bars .paints button, #bars .paints .own { height: 28px; padding: 0; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .35); }
-#editor #bars .paints .on { outline: 3px solid var(--sun); outline-offset: -1px; }
-#bars .paints .own { position: relative; grid-column: span 3; }
-#bars .paints .own span { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
-#bars .paints input { width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
-#bars .paints input::-webkit-color-swatch-wrapper { padding: 0; }
-#bars .paints input::-webkit-color-swatch { border: 0; }
-#bars .acts { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 -10px; }
+:is(#bars, #workshop) .slide { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; }
+:is(#bars, #workshop) .slide input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--sun); order: 3; }
+:is(#bars, #workshop) .slide label { display: flex; align-items: center; gap: 5px; }
+:is(#bars, #workshop) .slide input[type="number"] { width: 62px; padding: 2px 6px; border: 0; background: rgb(255 255 255 / .1); text-align: right; font-variant-numeric: tabular-nums; appearance: textfield; }
+:is(#bars, #workshop) .slide input::-webkit-inner-spin-button { display: none; }
+:is(#bars, #workshop) .field { display: grid; gap: 4px; }
+:is(#bars, #workshop) .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+:is(#bars, #workshop) .choice button { justify-content: center; background: rgb(255 255 255 / .07); }
+:is(#bars, #workshop) .choice:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, 1fr); }
+:is(#bars, #workshop) .choice:has(> :nth-child(3):last-child) button { gap: 5px; padding-inline: 4px; }
+:is(#bars, #workshop) .check { display: flex; align-items: center; gap: 10px; padding: 2px 0; cursor: pointer; }
+:is(#bars, #workshop) .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--sun); }
+:is(#bars, #workshop) .shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+:is(#bars, #workshop) .shelf button { flex-direction: column; justify-content: flex-end; gap: 2px; padding: 6px 4px; font-size: 15px; line-height: 1.1; text-align: center; background: rgb(255 255 255 / .07); }
+:is(#bars, #workshop) .shelf button { padding: 0 0 5px; justify-content: flex-start; }
+:is(#bars, #workshop) .shelf img, :is(#bars, #workshop) .shelf i { width: 100%; height: 52px; object-fit: contain; background: #9fb0b6; }
+:is(#bars, #workshop) .shelf i { height: 30px; }
+:is(#bars, #workshop) .shelf i.undo { display: grid; place-items: center; background: rgb(255 255 255 / .14); }
+:is(#bars, #workshop) .shelf.faces img { height: 74px; object-fit: cover; }
+:is(#bars, #workshop) .shelf.slabs { grid-template-columns: repeat(4, 1fr); }
+:is(#bars, #workshop) .shelf.slabs img { height: 44px; object-fit: cover; }
+:is(#bars, #workshop) .shelf.slabs button:not(:has(img)) { justify-content: center; }
+:is(#bars, #workshop) .paints { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; }
+:is(#bars, #workshop) .paints button, :is(#bars, #workshop) .paints .own { height: 28px; padding: 0; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .35); }
+:is(#bars, #workshop) .paints .on { outline: 3px solid var(--sun); outline-offset: -1px; }
+:is(#bars, #workshop) .paints .own { position: relative; grid-column: span 3; }
+:is(#bars, #workshop) .paints .own span { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+:is(#bars, #workshop) .paints input { width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
+:is(#bars, #workshop) .paints input::-webkit-color-swatch-wrapper { padding: 0; }
+:is(#bars, #workshop) .paints input::-webkit-color-swatch { border: 0; }
+:is(#bars, #workshop) .acts { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 -10px; }
 #bars footer { margin-top: auto; padding-top: 12px; display: grid; gap: 4px; }
 #bars .warn { padding: 10px 12px; background: #6a2415; opacity: 1; display: grid; gap: 6px; justify-items: start; }
 #bars .warn button { background: rgb(0 0 0 / .3); }
 #bars > output { left: 148px; right: 312px; bottom: 0; padding: 8px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; }
 #bars > output b { font-weight: inherit; color: var(--sun); }
 #bars > output i { display: inline-block; width: 14px; }
+
+#workshop { position: absolute; inset: 0; z-index: 2; display: grid; grid: 48px 1fr auto / 148px 1fr 312px; background: #14101a; }
+#workshop > header { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 16px; }
+#workshop h1 { margin: 0 14px 0 0; font: 400 19px/1 var(--display); color: var(--sun); white-space: nowrap; }
+#workshop h2 { margin: 0; font: 400 20px/1.15 var(--display); color: #fff; text-shadow: none; }
+#workshop h3 { margin: 4px 0 -4px; font: inherit; color: var(--sun); }
+#workshop p { margin: 0; opacity: .85; text-wrap: pretty; }
+#workshop small { font-size: 14px; opacity: .8; }
+#workshop > header input { width: 220px; padding: 5px 0; border: 0; border-bottom: 1px solid var(--line); background: none; }
+#workshop .gap { flex: 1; }
+#workshop > nav { gap: 0; align-items: stretch; padding: 6px 0; overflow: auto; }
+#workshop > nav h3 { margin: 4px 12px; }
+#workshop > nav button { padding: 8px 12px; text-align: left; }
+#workshop .view { position: relative; overflow: hidden; min-width: 0; min-height: 0; }
+#workshop .view canvas { position: absolute; inset: 0; display: block; outline: 0; }
+#workshop > aside { grid-row: 2 / 4; grid-column: 3; padding: 16px; overflow: auto; display: flex; flex-direction: column; gap: 12px; scrollbar-color: rgb(255 255 255 / .3) transparent; }
+#workshop > output { grid-column: 1 / 3; padding: 8px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; }
+#workshop > output b { font-weight: inherit; color: var(--sun); }
+#workshop > output i { display: inline-block; width: 14px; }
+#workshop .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+#workshop .three label { display: grid; gap: 1px; }
+#workshop .three input { width: 100%; padding: 4px 6px; border: 0; background: rgb(255 255 255 / .1); font-variant-numeric: tabular-nums; }
+#workshop .list { display: grid; gap: 1px; }
+#workshop .list button { justify-content: flex-start; background: rgb(255 255 255 / .07); }
+#workshop .list i { width: 18px; height: 18px; margin-left: auto; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .4); }
+#workshop canvas[data-k] { width: 260px; height: 260px; cursor: crosshair; touch-action: none; }
 @media (max-width: 1180px) { #bars > header button:not(.bare) span, #bars > output > span { display: none; } }
 @media (max-height: 640px) { #bars > nav button { padding-block: 5px; } }

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { keyOf, type Car, type Thing } from "../map/compose";
 import { Surface, type Terrain, type WorldInfo } from "./data";
 import { Layer, type Solid } from "./layer";
+import { builtOf, coats, figureOf } from "./figures";
 import { LAMPS, lampSpots, merge } from "./props";
 import type { StreetMap } from "./streets";
 
@@ -38,8 +39,22 @@ const MODELS: Record<string, () => THREE.BufferGeometry[]> = {
   aparcabicis: () => [-1.2, -0.4, 0.4, 1.2].flatMap((x) => [box(0.05, 0.8, 0.05, x, 0.4, -0.35, 0x9aa0a2), box(0.05, 0.8, 0.05, x, 0.4, 0.35, 0x9aa0a2), box(0.05, 0.05, 0.75, x, 0.8, 0, 0x9aa0a2)]),
   contenedor: () => skip(0x4d9a3c, 0x3f8431),
   banco: () => [box(1.7, 0.06, 0.42, 0, 0.45, 0, 0x7a5236), box(1.7, 0.32, 0.05, 0, 0.72, 0.22, 0x7a5236), box(0.07, 0.45, 0.42, -0.7, 0.22, 0, 0x2b2b2b), box(0.07, 0.45, 0.42, 0.7, 0.22, 0, 0x2b2b2b)],
-  juegos: () => [
-    // columpio y tobogán
+  // de chapa pintada: respaldo de tres paños, con las lamas en diagonal hacia el centro, y asiento de tres tramos
+  banco_metal: () => {
+    const ink = 0x3a3d3b, lean = -0.2, back = (g: THREE.BufferGeometry) => paint(g.rotateX(-lean).translate(0, 0.46, 0.2), ink), bar = (w: number, h: number, d: number, x: number, y: number, tilt = 0) => back(new THREE.BoxGeometry(w, h, d).rotateZ(tilt).translate(x, y, 0));
+    // lamas de los paños de los lados: caen hacia fuera y se cortan donde acaba el paño
+    const slat = (side: number, k: number) => { const W = 0.52, H = 0.32, t = Math.atan2(H, W), c = (k - 2.5) * 0.115, lo = Math.max(-W / 2, (c - H / 2) / Math.tan(t)), hi = Math.min(W / 2, (c + H / 2) / Math.tan(t)), mid = (lo + hi) / 2; return hi - lo < 0.06 ? [] : [bar((hi - lo) / Math.cos(t), 0.034, 0.018, side * (0.59 + mid), 0.24 + c - mid * Math.tan(t), -side * t)]; };
+    return [bar(1.8, 0.05, 0.05, 0, 0.44), bar(1.8, 0.035, 0.03, 0, 0.06), ...[-0.88, -0.3, 0.3, 0.88].map((x) => bar(0.05, 0.44, 0.045, x, 0.23)), ...[0.13, 0.2, 0.27, 0.34].map((y) => bar(0.56, 0.034, 0.018, 0, y)), ...[-1, 1].flatMap((s) => [0, 1, 2, 3, 4, 5].flatMap((k) => slat(s, k))),
+      box(1.8, 0.045, 0.035, 0, 0.45, -0.24, ink), box(1.8, 0.045, 0.035, 0, 0.45, 0.2, ink), ...[-0.89, -0.3, 0.3, 0.89].map((x) => box(0.045, 0.045, 0.44, x, 0.45, -0.02, ink)), ...[-0.595, 0, 0.595].flatMap((x) => [0, 1, 2, 3, 4].map((k) => box(0.55, 0.02, 0.05, x, 0.46, -0.18 + k * 0.08, 0x454947))),
+      ...[-0.84, 0.84].flatMap((x) => [paint(new THREE.BoxGeometry(0.045, 0.47, 0.045).rotateX(0.13).translate(x, 0.22, -0.22), ink), paint(new THREE.BoxGeometry(0.045, 0.47, 0.045).rotateX(-0.13).translate(x, 0.22, 0.2), ink), box(0.09, 0.02, 0.1, x, 0.01, -0.25, ink), box(0.09, 0.02, 0.1, x, 0.01, 0.23, ink), paint(new THREE.BoxGeometry(0.025, 0.2, 0.025).rotateX(-0.8).translate(x, 0.36, -0.13), ink)])];
+  },
+  // colgada de un poste con cabeza redonda; las esquinas de abajo, romas
+  papelera_poste: () => {
+    const ink = 0x4a4f4a, dark = 0x23282a, s = new THREE.Shape([[-0.17, 0.23], [-0.17, -0.18], [-0.12, -0.24], [0.12, -0.24], [0.17, -0.18], [0.17, 0.23]].map(([x, y]) => new THREE.Vector2(x, y)));
+    return [cone(0.035, 0.035, 1.42, 0.71, 10, 0x6a6e69), cone(0.045, 0.045, 0.04, 1.4, 10, 0x6a6e69), paint(new THREE.SphereGeometry(0.043, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.42, 0), 0x6a6e69), cone(0.09, 0.09, 0.02, 0.01, 10, 0x6a6e69),
+      paint(new THREE.ExtrudeGeometry(s, { depth: 0.28, bevelEnabled: false }).translate(0.24, 0.92, -0.14), ink), box(0.38, 0.12, 0.31, 0.24, 1.16, 0, dark), box(0.3, 0.02, 0.23, 0.24, 1.225, 0, 0x0f1112), box(0.06, 0.05, 0.05, 0.05, 1.08, 0, 0x6a6e69), box(0.06, 0.05, 0.05, 0.05, 0.8, 0, 0x6a6e69), ...[-0.07, 0.07].map((z) => box(0.012, 0.035, 0.02, 0.412, 0.78, z, dark))];
+  },
+  juegos: () => [    // columpio y tobogán
     ...[-1.6, 1.6].flatMap((x) => [box(0.1, 2.3, 0.1, x - 1.4, 1.15, -0.5, 0xc8452f), box(0.1, 2.3, 0.1, x - 1.4, 1.15, 0.5, 0xc8452f)]), box(3.4, 0.1, 0.1, -1.4, 2.3, 0, 0xe0a92e), box(0.5, 0.05, 0.25, -2.2, 0.5, 0, 0x222222), box(0.5, 0.05, 0.25, -0.6, 0.5, 0, 0x222222),
     ...[-2.4, -2, -0.8, -0.4].map((x) => box(0.02, 1.8, 0.02, x, 1.4, 0, 0x777777)),
     box(0.9, 0.08, 0.9, 2.4, 1.4, -1, 0x3b7fb5), ...[[2, -1.4], [2.8, -1.4], [2, -0.6], [2.8, -0.6]].map(([x, z]) => box(0.08, 1.9, 0.08, x, 0.95, z, 0x3b7fb5)), paint(new THREE.BoxGeometry(0.6, 0.06, 2.4).rotateX(0.62).translate(2.4, 0.72, 0.45), 0xe0a92e)],
@@ -93,16 +108,23 @@ const MODELS: Record<string, () => THREE.BufferGeometry[]> = {
 };
 /** Mobiliario que se puede colocar a mano, con su nombre. */
 export const CATALOGUE: [string, [string, string][]][] = [
-  ["Contenedores", [["contenedor", "Orgánica"], ["papel", "Papel"], ["envases", "Envases"], ["vidrio", "Vidrio"], ["ropa", "Ropa"], ["papelera", "Papelera"]]],
+  ["Contenedores", [["contenedor", "Orgánica"], ["papel", "Papel"], ["envases", "Envases"], ["vidrio", "Vidrio"], ["ropa", "Ropa"], ["papelera", "Papelera"], ["papelera_poste", "Papelera de poste"]]],
   ["Alumbrado", [["farola", "Farola"], ["globo", "Farola de globo"]]],
-  ["Calle", [["banco", "Banco"], ["bolardo", "Bolardo"], ["hito", "Hito flexible"], ["macetero", "Macetero"], ["fuente", "Fuente"], ["hidrante", "Hidrante"], ["aparcabicis", "Aparcabicis"], ["buzon", "Buzón"], ["armario", "Armario eléctrico"], ["kiosco", "Quiosco"], ["terraza", "Mesa de bar"], ["seto", "Seto en bola"], ["corte", "Barrera"]]],
+  ["Calle", [["banco", "Banco"], ["banco_metal", "Banco de chapa"], ["bolardo", "Bolardo"], ["hito", "Hito flexible"], ["macetero", "Macetero"], ["fuente", "Fuente"], ["hidrante", "Hidrante"], ["aparcabicis", "Aparcabicis"], ["buzon", "Buzón"], ["armario", "Armario eléctrico"], ["kiosco", "Quiosco"], ["terraza", "Mesa de bar"], ["seto", "Seto en bola"], ["corte", "Barrera"]]],
   ["Señales", [["semaforo", "Semáforo"], ["stop", "Stop"], ["ceda", "Ceda el paso"], ["paso", "Paso de peatones"], ["limite", "Límite de velocidad"], ["aparcar", "Prohibido aparcar"], ["cortada", "Calle cortada"], ["bus", "Marquesina"], ["parada", "Parada de bus"], ["separador", "Separador de carril"], ["media_esfera", "Media esfera"]]],
   ["Juegos y deporte", [["juegos", "Columpio y tobogán"], ["porteria", "Portería"], ["porteria_sala", "Portería de sala"], ["canasta", "Canasta"], ["red", "Red de tenis"]]],
 ];
 const MODELS_CACHE = new Map<string, THREE.BufferGeometry>();
 /** Modelo de un mueble, ya fundido en una pieza. */
 export const model = (kind: string) => { let g = MODELS_CACHE.get(kind); if (!g) MODELS_CACHE.set(kind, (g = merge(MODELS[kind]()))); return g; };
-export const known = (kind: string) => kind in MODELS || LAMPS.has(kind);
+export const known = (kind: string) => kind in MODELS || LAMPS.has(kind) || !!figureOf(kind);
+/** Lo que ocupa un mueble: ancho, alto, fondo y a qué altura empieza. */
+export function sizeOf(kind: string): { w: number; h: number; d: number; y: number } {
+  if (LAMPS.has(kind)) return { w: 0.6, h: kind === "globo" ? 3.5 : 6, d: 0.6, y: 0 };
+  let box = builtOf(kind)?.box;
+  if (!box) { if (!(kind in MODELS)) return { w: 1, h: 1, d: 1, y: 0 }; const g = model(kind); if (!g.boundingBox) g.computeBoundingBox(); box = g.boundingBox!; }
+  return { w: 2 * Math.max(-box.min.x, box.max.x), h: box.max.y - box.min.y, d: 2 * Math.max(-box.min.z, box.max.z), y: box.min.y };
+}
 
 // lo que no se puede atravesar: tramos a lo largo del modelo [desde, hasta, hacia atrás]
 const SOLID: Record<string, [number, number, number?][]> = { bus: [[-1.75, 1.75, 0.62]], pilares: [[-8.2, -3.3], [3.3, 7.5]], seto: [[-1.9, 1.9]], portada: [[-7.4, -3], [-0.4, 0.4], [3, 7.4]], surtidor: [[-1.8, 1.8]], red: [[-6.3, 6.3]], corte: [[-1.05, 1.05]] };
@@ -111,21 +133,28 @@ const BINS = new Set(["contenedor", "papel", "envases", "vidrio", "ropa"]);
 const LIMIT: Record<string, number> = { bandera: 320, bolardo: 90 }, CHUNK = 300;
 
 /** Mobiliario en pie, con sus choques. */
-export function thingLayer(terrain: Terrain, walls: Solid) {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), m = new THREE.Matrix4();
+export function thingLayer(terrain: Terrain, walls: Solid, texture: THREE.DataArrayTexture) {
+  const skins = coats(texture);
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), m = new THREE.Matrix4(), grow = new THREE.Vector3();
   const layer = new Layer<Thing>(walls, (t) => `${t.k},${Math.floor(t.x / CHUNK)},${Math.floor(t.z / CHUNK)}`, (t) => [[t.x, t.z]], (part, wall) => {
-    const kind = part[0].k, mesh = new THREE.InstancedMesh(model(kind), mat, part.length);
-    part.forEach(({ x, z, a }, i) => {
-      mesh.setMatrixAt(i, m.makeRotationY(a).setPosition(x, terrain.height(x, z), z));
+    const kind = part[0].k, figure = figureOf(kind), built = builtOf(kind), meshes = built ? built.parts.map((p) => { const o = new THREE.InstancedMesh(p.geo, skins[p.coat], part.length); o.castShadow = p.coat === "solid"; return o; }) : [new THREE.InstancedMesh(model(kind), mat, part.length)];
+    if (!built) meshes[0].castShadow = true;
+    part.forEach(({ x, z, a, y = 0, s: big = 1 }, i) => {
+      const foot = terrain.height(x, z) + y;
+      m.makeRotationY(a).scale(grow.setScalar(big)).setPosition(x, foot, z);
+      for (const mesh of meshes) mesh.setMatrixAt(i, m);
       const c = Math.cos(a), s = Math.sin(a), to = (u: number, v: number): [number, number] => [x + c * u + s * v, z - s * u + c * v];
-      for (const [from, end, back = 0] of SOLID[kind] ?? []) wall(...to(from, back), ...to(end, back));
-      if (BINS.has(kind)) wall(...to(-1, 0), ...to(1, 0), -999, 999);
+      for (const [from, end, back = 0] of y > 2 ? [] : SOLID[kind] ?? []) wall(...to(from * big, back * big), ...to(end * big, back * big));
+      if (BINS.has(kind) && y < 2) wall(...to(-big, 0), ...to(big, 0), -999, 999);
+      // una figura maciza cierra el paso a la altura a la que está: por debajo de un toldo se pasa
+      if (figure?.solid && built) { const { min, max } = built.box, c = [[min.x, min.z], [max.x, min.z], [max.x, max.z], [min.x, max.z]].map(([u, v]) => to(u * big, v * big)); c.forEach((p, k) => wall(...p, ...c[(k + 1) % 4], foot + min.y * big - 1.7, foot + max.y * big - 0.25)); }
     });
-    mesh.computeBoundingSphere();
-    mesh.castShadow = true; mesh.name = kind; mesh.userData.limit = LIMIT[kind] ?? 170;
-    return [mesh];
+    // lo grande se ve de más lejos
+    const wide = built ? Math.max(170, Math.min(500, built.box.getSize(grow).length() * 40)) : LIMIT[kind] ?? 170;
+    for (const mesh of meshes) { mesh.computeBoundingSphere(); mesh.name = kind; mesh.userData.limit = wide; }
+    return meshes;
   });
-  return { group: layer.group, set: (list: Thing[], stale?: Parameters<typeof layer.set>[1]) => layer.set(list.filter((t) => !LAMPS.has(t.k)), stale) };
+  return { group: layer.group, set: (list: Thing[], stale?: Parameters<typeof layer.set>[1]) => layer.set(list.filter((t) => !LAMPS.has(t.k) && known(t.k)), stale) };
 }
 
 /**

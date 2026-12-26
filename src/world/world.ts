@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { Composer, keyOf, type Composed, type Scenery } from "../map/compose";
-import { formOf, loadEdits, type Edits, type Facade } from "../map/edits";
+import { formOf, loadEdits, type Edits, type Facade, type Ramp } from "../map/edits";
+import { loadFigures, type Figure } from "../map/figures";
+import { liftOf, reachOf } from "../map/ramps";
 import { rasterize, repave, type Paving } from "../map/repave";
-import { boxOf, crossing, meet, within, type Box, type Pt } from "../map/shapes";
+import { boxOf, crossing, meet, project, within, type Box, type Pt } from "../map/shapes";
 import { buildingKey, buildingsGeometry, decksGeometry, footbridgeGeometry, landmarksGeometry } from "./buildings";
 import { Walls } from "./collision";
 import { loadBuildings, loadGround, loadWorld, Surface, type Building, type GroundData, type Sign, type Terrain, type WorldInfo } from "./data";
@@ -16,6 +18,8 @@ import { Lamps, pylons, signs, treeLayer } from "./props";
 import { heirs, reshape, wallsOf, ringsOf } from "./reshape";
 import { Scrub } from "./scrub";
 import { buildingSite } from "./site";
+import { stickerLayer } from "./stickers";
+import { stock } from "./figures";
 import { StreetMap } from "./streets";
 import { buildTextureArray, worldMaterial } from "./textures";
 
@@ -32,6 +36,7 @@ export class World {
   readonly fences: ReturnType<typeof fenceLayer>;
   readonly forest: ReturnType<typeof treeLayer>;
   readonly furniture: ReturnType<typeof thingLayer>;
+  readonly stickers: ReturnType<typeof stickerLayer>;
   /** Suelo y edificios ya cargados. */
   readonly grounds = new THREE.Group(); readonly buildings = new THREE.Group();
   /** Lo que hay en el mapa, con los cambios hechos a mano. */
@@ -59,7 +64,7 @@ export class World {
   /** El mapa ha cambiado a mano. */
   onEdit: () => void = () => {};
 
-  private constructor({ info, terrain, trees }: Loaded, /** Cambios aplicados. */ public edits: Edits, readonly project: Edits, /** El borrador de este navegador partió de otra versión del mapa del proyecto. */ readonly stale: boolean) {
+  private constructor({ info, terrain, trees }: Loaded, /** Cambios aplicados. */ public edits: Edits, readonly project: Edits, /** El borrador de este navegador partió de otra versión del mapa del proyecto. */ readonly stale: boolean, /** Figuras registradas en el juego. */ readonly figures: Figure[]) {
     this.info = info; this.terrain = terrain;
     const tex = (this.textures = buildTextureArray());
     this.groundMat = worldMaterial(tex, true);
@@ -67,12 +72,12 @@ export class World {
     this.buildMat = worldMaterial(tex, false);
     this.streets = new StreetMap(info);
     this.lamps = new Lamps(terrain);
-    this.fences = fenceLayer(terrain, this.walls); this.forest = treeLayer(terrain, this.walls); this.furniture = thingLayer(terrain, this.walls);
+    this.fences = fenceLayer(terrain, this.walls); this.forest = treeLayer(terrain, this.walls); this.furniture = thingLayer(terrain, this.walls, tex); this.stickers = stickerLayer(terrain);
     this.composer = new Composer(info, this.generated(trees), new StreetMap(info), (x, z) => (this.plots.has(x, z) ? Surface.Yard : terrain.original(x, z)), (key) => { const b = this.original(key); return b && ringsOf(b); });
     this.edit(edits);
     this.signs = signs(info.signs, terrain);
     this.scrub = new Scrub(terrain); this.plant();
-    this.group.add(this.forest.group, this.lamps.group, this.signs.mesh, this.scrub.mesh, pylons(info.pylons, terrain), lettering(info, this.walls), this.furniture.group, this.fences.group, this.grounds, this.buildings, buildingSite(terrain, this.walls));
+    this.group.add(this.forest.group, this.lamps.group, this.signs.mesh, this.scrub.mesh, pylons(info.pylons, terrain), lettering(info, this.walls), this.furniture.group, this.stickers.group, this.fences.group, this.grounds, this.buildings, buildingSite(terrain, this.walls));
     for (const geometry of [decksGeometry(info.decks, terrain, this.walls), footbridgeGeometry(info, terrain, this.walls), landmarksGeometry(info.landmarks, this.walls)]) {
       const mesh = new THREE.Mesh(geometry, this.buildMat);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -88,8 +93,8 @@ export class World {
   readonly terrain: Terrain;
 
   static async load() {
-    const [data, { edits, project, stale }] = await Promise.all([loadWorld(), loadEdits()]);
-    return new World(data, edits, project, stale);
+    const [data, { edits, project, stale }, figures] = await Promise.all([loadWorld(), loadEdits(), loadFigures()]);
+    return new World(data, edits, project, stale, figures);
   }
 
   /** El mapa tal como sale de tools/build.py, en elementos sueltos. */
@@ -106,7 +111,7 @@ export class World {
   private steps = new Map<string, { how: string[]; data: GroundData }[]>();
   private texts = new WeakMap<Paving, string>();
   /** Descripción de un cambio de firme: dos iguales dejan el mismo suelo. */
-  private text(g: Paving) { let t = this.texts.get(g); if (!t) this.texts.set(g, (t = `${g.back ? "o" : g.cls},${g.variant},${g.color},${g.own ? 1 : 0}:${g.pieces.map((p) => p.map((q) => `${q[0].toFixed(2)},${q[1].toFixed(2)}`).join()).join()};`)); return t; }
+  private text(g: Paving) { let t = this.texts.get(g); if (!t) this.texts.set(g, (t = `${g.back ? "o" : g.cls},${g.variant},${g.color},${g.own ? 1 : 0},${g.tilt ? `${g.tilt.road},${g.tilt.kerb}` : ""}:${g.pieces.map((p) => p.map((q) => `${q[0].toFixed(2)},${q[1].toFixed(2)}`).join()).join()};`)); return t; }
   /** Edificios de cada sector, y en cuál está cada uno de los que han cambiado de aspecto. */
   private blocks = new Map<string, { list: Building[]; mesh: THREE.Mesh | null; walls: number[] }>();
   private homes = new Map<string, string>();
@@ -127,6 +132,9 @@ export class World {
     const boxes = changed.map((k): Box => { const [ix, iy] = k.split(",").map(Number), x0 = west + ix * sector, z0 = north + iy * sector; return { x0, z0, x1: x0 + sector, z1: z0 + sector }; });
     for (const b of boxes) terrain.restore(b);
     for (const b of boxes) rasterize(terrain.patch(b), b.x0, b.z0, sector, s.ground.filter((g) => meet(g.box, b)));
+    const ramps = s.decals.filter((d) => d.t === "rampa"), was = this.ramps;
+    if (ramps.length !== was.length || ramps.some((r, i) => r !== was[i])) { this.ramps = ramps; terrain.lean(ramps.map((r) => ({ road: r.k === "elevado", box: reachOf(r), at: liftOf(r) }))); }
+    this.shelve(edits); this.stickers.set(s.decals, boxes);
     this.fences.set(s.fences, boxes); this.forest.set(s.trees); this.furniture.set(s.things, boxes); this.lamps.set(s.things, boxes.length > 0);
     if (!old) return;
     const altered = [...new Set([...s.dresses.keys(), ...old.dresses.keys()])].filter((k) => s.dresses.get(k) !== old.dresses.get(k)), form = (f?: Facade) => JSON.stringify(formOf(f ?? {}));
@@ -137,6 +145,12 @@ export class World {
     this.laying = Promise.all([this.laying, ...changed.filter((k) => this.done.has(k)).map((k) => { const [ix, iy] = k.split(",").map(Number); return this.ground(ix, iy); })]);
     await this.laying;
   }
+
+  private ramps: Ramp[] = [];
+  /** Pone al día las figuras que se pueden colocar. */
+  private shelve(e: Edits) { const own = e.figures ?? [], list = [...this.figures.filter((f) => !own.some((o) => o.id === f.id)), ...own]; if (list.length !== this.shelf.length || list.some((f, i) => f !== this.shelf[i])) stock((this.shelf = list)); }
+  /** Todas las figuras: las del juego y las de los cambios. Una hecha a mano sustituye a la del juego con su mismo identificador. */
+  shelf: Figure[] = [];
 
   /** Vuelve a sembrar la hierba que rodea la cámara, con el tono que se le haya dado al suelo. */
   private plant() {
@@ -172,7 +186,7 @@ export class World {
       this.steps.set(k, [...steps.slice(-3), step]);
     }
     const marks = stripes.filter((s) => meet(boxOf(s.p), box));
-    return marks.length ? repave(step.data, x, z, size, bare, [], marks, []) : step.data;
+    return marks.length ? repave(step.data, x, z, size, (a, b) => this.terrain.bare(a, b) + this.terrain.rise(a, b, true), [], marks, []) : step.data;
   }
 
   /** Levanta los edificios de un sector como sean ahora. Los muros que cierran el paso solo se rehacen si cambia alguna planta. */
@@ -274,6 +288,22 @@ export class World {
     }
     return false;
   }
+  /** Bordillo más cercano a un punto: pie y dirección perpendicular a él. */
+  kerb(px: number, pz: number, r: number): { x: number; z: number; nx: number; nz: number } | null {
+    let best = r, hit = null;
+    for (const o of this.grounds.children as THREE.Mesh[]) {
+      const { x, z } = o.position, size = this.info.sector, { position: p, layer } = o.geometry.attributes, index = o.geometry.index!;
+      if (!meet({ x0: px - r, z0: pz - r, x1: px + r, z1: pz + r }, { x0: x, z0: z, x1: x + size, z1: z + size })) continue;
+      for (let i = o.userData.plain as number; i < index.count; i += 3) {
+        const v = index.getX(i);
+        if (layer.getX(v) !== (Surface.Kerb as number) || Math.abs(x + p.getX(v) / 100 - px) > r + 30 || Math.abs(z + p.getZ(v) / 100 - pz) > r + 30) continue;
+        // de sus tres lados, el que va a lo largo
+        const q = [0, 1, 2].map((k): Pt => { const n = index.getX(i + k); return [x + p.getX(n) / 100, z + p.getZ(n) / 100]; }), far = [0, 1, 2].map((k) => Math.hypot(q[(k + 1) % 3][0] - q[k][0], q[(k + 1) % 3][1] - q[k][1])), k = far.indexOf(Math.max(...far)), a = q[k], b = q[(k + 1) % 3], f = far[k] > 0.05 ? project(px, pz, a, b) : null;
+        if (f && f.d < best) { best = f.d; hit = { x: f.x, z: f.z, nx: -(b[1] - a[1]) / far[k], nz: (b[0] - a[0]) / far[k] }; }
+      }
+    }
+    return hit;
+  }
   /** Rayas pintadas de más de dos metros cerca de un punto: centro, rumbo y largo. */
   lines(px: number, pz: number, r: number): { x: number; z: number; a: number; l: number }[] {
     const found: { a: number; c: number; t0: number; t1: number }[] = [], near: Box = { x0: px - r, z0: pz - r, x1: px + r, z1: pz + r };
@@ -348,7 +378,7 @@ export class World {
     this.scrub.draw(cam);
     // los rótulos no reciben luz: de noche quedan algo más vivos que la fachada
     this.signs.mesh.material.color.setScalar(1 - 0.55 * NIGHT.value);
-    for (const g of [this.grounds, this.buildings, this.fences.group, this.forest.group, this.furniture.group, this.lamps.group]) if (g.visible) for (const o of g.children) {
+    for (const g of [this.grounds, this.buildings, this.fences.group, this.forest.group, this.furniture.group, this.stickers.group, this.lamps.group]) if (g.visible) for (const o of g.children) {
       if (o.userData.night && NIGHT.value < 0.02) { o.visible = false; continue; }
       const m = o as THREE.Mesh, many = (o as THREE.InstancedMesh).isInstancedMesh, sphere = many ? (o as THREE.InstancedMesh).boundingSphere! : m.geometry.boundingSphere!;
       this.tmp.copy(sphere.center);

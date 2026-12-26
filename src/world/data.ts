@@ -1,3 +1,4 @@
+import type { Box } from "../map/shapes";
 import { venueAt } from "./venues";
 
 /** Lectura de los ficheros generados por tools/build.py. Posiciones en metros locales: x = este, z = sur. */
@@ -16,6 +17,8 @@ export interface Building {
   l?: string; x?: number[];
   /** Tejado a cuatro aguas: vértices (x, z en dm; alto sobre el alero en cm) e índices. */
   q?: [number[], number[]];
+  /** De un tejado puesto a mano: es una azotea aunque el mapa le diera otra cosa; o vuela, y se le ve la cara de abajo. */
+  flat?: 1; open?: 1;
   /** Piezas de edificios singulares (tools/sites.json): remates de muro bajo la cubierta [x, z, alto]·2, material de cubierta, color de muro, pretil y pilares [x, z, suelo]. */
   u?: number[]; m?: string; w?: string; a?: number; o?: number[]; /** Color de los pilares, que entonces son de acero y más finos. */ oc?: string;
 }
@@ -69,7 +72,7 @@ export async function loadGround(ix: number, iy: number): Promise<GroundData> {
 }
 export const loadBuildings = (ix: number, iy: number) => json<Building[]>(`b_${ix}_${iy}.bin`);
 
-const RAISE = 0.12;
+export const RAISE = 0.12;
 export const enum Surface { Base, Asphalt, Sidewalk, Grass, Plaza, Pitch, Water, Track, Cycle, Rail, /** Marcas viales y canto del bordillo: solo en la malla. */ Paint, Kerb, /** Descampado con hierba seca. */ Wild = 12, /** Patio o terraza junto a una casa. */ Yard, /** Hierba alta, verde o seca: en la malla, césped. */ Meadow, Straw }
 
 /** Altura y tipo de suelo en cualquier punto. Interpola igual que la malla generada. */
@@ -136,6 +139,19 @@ export class Terrain {
     return best;
   }
 
+  private rises = new Map<number, { road: boolean; box: Box; at: (x: number, z: number) => number }[]>();
+  /** Vados y pasos elevados puestos a mano. */
+  lean(list: { road: boolean; box: Box; at: (x: number, z: number) => number }[]) {
+    this.rises.clear();
+    for (const r of list) for (let i = Math.floor(r.box.x0 / 16); i <= Math.floor(r.box.x1 / 16); i++) for (let j = Math.floor(r.box.z0 / 16); j <= Math.floor(r.box.z1 / 16); j++) { const k = i * 4099 + j, l = this.rises.get(k); if (l) l.push(r); else this.rises.set(k, [r]); }
+  }
+  /** Lo que sube o baja el suelo por un vado o un paso elevado. */
+  rise(x: number, z: number, road: boolean) {
+    let y = 0;
+    if (this.rises.size) for (const r of this.rises.get(Math.floor(x / 16) * 4099 + Math.floor(z / 16)) ?? []) if (r.road === road && x > r.box.x0 && x < r.box.x1 && z > r.box.z0 && z < r.box.z1) y += r.at(x, z);
+    return y;
+  }
+
   /** Tipo de suelo; `y` es la altura de quien pregunta, para distinguir puente y paso inferior. */
   surface(x: number, z: number, y = -Infinity): Surface {
     if (y > -Infinity && this.deck(x, z, y + 1.2) > -Infinity) return Surface.Asphalt;
@@ -149,7 +165,8 @@ export class Terrain {
     if (y > -Infinity) { const d = this.deck(x, z, y + 1.2); if (d > -Infinity) return d; }
     const s = this.surface(x, z), floor = this.indoors(x, z);
     if (floor !== undefined) return floor;
-    return this.bare(x, z) + (s === Surface.Asphalt || s === Surface.Rail ? 0 : RAISE);
+    const road = s === Surface.Asphalt || s === Surface.Rail;
+    return this.bare(x, z) + (road ? 0 : RAISE) + this.rise(x, z, road);
   }
 }
 

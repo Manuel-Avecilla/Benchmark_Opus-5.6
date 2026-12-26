@@ -1,5 +1,5 @@
 import { Surface, type GroundData } from "../world/data";
-import { boxOf, meet, type Box, type Pt } from "./shapes";
+import { boxOf, meet, within, type Box, type Pt } from "./shapes";
 
 /** Diferencia de cota entre la calzada y todo lo demás. */
 const RAISE = 0.12;
@@ -22,6 +22,8 @@ export interface Paving {
   over?: Set<Surface>;
   /** Deja las marcas viales que tenga encima. */
   marks?: boolean;
+  /** No cambia el suelo: lo sube o lo baja. Actúa sobre la calzada o sobre lo demás, y puede pintar el bordillo. */
+  tilt?: { road: boolean; at: (x: number, z: number) => number; kerb?: [number, number, number] };
 }
 /** Marca vial: cuadrilátero y color. */
 export interface Stripe { p: Pt[]; c: [number, number, number] }
@@ -80,15 +82,23 @@ export function repave(d: GroundData, ox: number, oz: number, size: number, bare
       const to = s.move(x, z);
       if (to === undefined) continue;
       if (!to) return [];
-      return [{ ...b, whole: undefined, v: b.v.map((p) => { const nx = p[0] + to[0] - x, nz = p[2] + to[1] - z; return [nx, p[1] - bare(p[0], p[2]) + bare(nx, nz), nz, p[3], p[4], p[5]]; }) }];
+      // en una calle girada las rayas giran con ella
+      const own = b.v.map((p) => s.move(p[0], p[2])), firm = own.every((q, i) => !!q && Math.hypot(q[0] - b.v[i][0] - to[0] + x, q[1] - b.v[i][2] - to[1] + z) < 1.5);
+      return [{ ...b, whole: undefined, v: b.v.map((p, i) => { const [nx, nz] = firm ? own[i]! : [p[0] + to[0] - x, p[2] + to[1] - z]; return [nx, p[1] - bare(p[0], p[2]) + bare(nx, nz), nz, p[3], p[4], p[5]]; }) }];
     }
     return [b];
   });
-  const touched: Pt[][] = [];
+  const touched: Pt[][] = [], tilts: Tilt[] = [];
   for (const op of ops) {
     const near = op.pieces.map((p) => ({ p, b: boxOf(p) })).filter((q) => meet(q.b, sector));
     if (!near.length) continue;
     const zone = boxOf(near.flatMap((q) => q.p));
+    if (op.tilt) {
+      const { road, at } = op.tilt, lean = (b: Bit) => { const inn = inner(b, near, zone); return inn.length ? [...strip(b, near, zone), ...inn.map((v): Bit => ({ v: v.map((p) => [p[0], p[1] + at(p[0], p[2]), ...p.slice(2)]), cls: b.cls, alpha: b.alpha, own: b.own }))] : [b]; };
+      bits = bits.flatMap((b) => (low(b.cls) === road ? lean(b) : [b]));
+      if (road) flats = flats.flatMap(lean); else { touched.push(...near.map((q) => q.p)); tilts.push({ ...op.tilt, near }); }
+      continue;
+    }
     // sobre asfalto nuevo siguen valiendo las marcas; bajo una acera o un jardín, no
     if (!op.marks) flats = flats.flatMap((b) => strip(b, near, zone));
     if (op.cls === undefined && !op.back) continue;
@@ -122,7 +132,7 @@ export function repave(d: GroundData, ox: number, oz: number, size: number, bare
     }
     bits = next;
   }
-  if (touched.length) { const edge = new Border(touched); kerbs = kerbs.flatMap((k) => edge.clip(k)); kerbs.push(...edge.build(bits, sector)); }
+  if (touched.length) { const edge = new Border(touched); kerbs = kerbs.flatMap((k) => edge.clip(k)); kerbs.push(...edge.build(bits, sector, tilts)); }
   const lines = stripes.filter((s) => inBox(centre(s.p), sector)), find = lines.length ? finder(bits) : null;
   for (const s of lines) { const on = find!(...centre(s.p)), up = (on ? lift(on.cls) : 0) + 0.05; flats.push({ v: s.p.map(([x, z]) => [x, bare(x, z) + up, z, ...s.c]), cls: Surface.Paint, alpha: 0 }); }
   return pack(d, [...bits, ...flats, ...kerbs], ox, oz);
@@ -181,6 +191,7 @@ function finder(bits: Bit[], cell = 5) {
   });
 }
 
+type Tilt = NonNullable<Paving["tilt"]> & { near: { p: Pt[]; b: Box }[] };
 /** Bordillos de la zona cambiada: fuera los que había, y uno nuevo donde el asfalto topa con otra cosa. */
 class Border {
   private box: Box;
@@ -208,7 +219,9 @@ class Border {
     return kept.length === 1 && kept[0] === k.v ? [k] : kept.map((v) => ({ v, cls: k.cls, alpha: k.alpha }));
   }
 
-  build(bits: Bit[], sector: Box): Bit[] {
+  build(bits: Bit[], sector: Box, tilts: Tilt[]): Bit[] {
+    /** El bordillo de un punto: lo que le falta para el alto de siempre, y su color. */
+    const over = (x: number, z: number) => tilts.find((t) => t.near.some(({ p, b }) => x > b.x0 - 0.02 && x < b.x1 + 0.02 && z > b.z0 - 0.02 && z < b.z1 + 0.02 && within(p, x, z))), top = (x: number, z: number) => RAISE + tilts.reduce((s, t) => s + t.at(x, z), 0);
     const near = bits.filter((b) => meet(boxAt(b.v), this.box)), find = finder(near), out: Bit[] = [];
     // vértices que caen en mitad de un lado: ahí puede cambiar lo que hay enfrente
     const spots = new Map<string, Vertex[]>(), seen = new Set<string>();
@@ -234,11 +247,16 @@ class Border {
         }
         cuts.sort((m, n) => m - n);
         let from = -1;
-        const at = (t: number, up: number): Vertex => [p[0] + dx * t, p[1] + (q[1] - p[1]) * t + up, p[2] + dz * t, 255, 255, 255];
-        const end = (t: number) => { if (from >= 0 && t - from > 1e-3) out.push({ v: [at(from, 0), at(t, 0), at(t, RAISE), at(from, RAISE)], cls: Surface.Kerb, alpha: 0 }); from = -1; };
+        let ink = [255, 255, 255];
+        const at = (t: number, up: boolean): Vertex => [p[0] + dx * t, p[1] + (q[1] - p[1]) * t + (up ? top(p[0] + dx * t, p[2] + dz * t) : 0), p[2] + dz * t, ...ink];
+        const end = (t: number) => { if (from >= 0 && t - from > 1e-3) out.push({ v: [at(from, false), at(t, false), at(t, true), at(from, true)], cls: Surface.Kerb, alpha: 0 }); from = -1; };
         for (let c = 1; c < cuts.length; c++) {
           const m = (cuts[c] + cuts[c - 1]) / 2, x = p[0] + dx * m, z = p[2] + dz * m, other = this.covers(x, z) ? find(x + nx * 0.04, z + nz * 0.04) : undefined;
+          const lean = tilts.length ? over(x, z) : undefined;
+          // en un vado cada trozo de bordillo tiene su pendiente
+          if (lean) end(cuts[c - 1]);
           if (other && !low(other.cls)) { if (from < 0) from = cuts[c - 1]; } else end(cuts[c - 1]);
+          if (lean) { ink = lean.kerb ?? ink; end(cuts[c]); ink = [255, 255, 255]; }
         }
         end(1);
       });

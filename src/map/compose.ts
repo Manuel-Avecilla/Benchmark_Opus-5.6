@@ -2,16 +2,17 @@ import type { Edge, Surface, WorldInfo } from "../world/data";
 import { StreetMap, type Street as Lane } from "../world/streets";
 import { inSpace, lotPlan, rowPlan, spotIn, type Parking, type Space } from "./bays";
 import { divide, pointsOf, roadKey, sever, Weaver, type Graph, type Part } from "./graph";
-import { GROUNDS, type Bare, type Edits, type Facade, type Feature, type Joint, type Mark, type Road, type Split, type Street, type Wipe, type Zone } from "./edits";
+import { GROUNDS, type Bare, type Edits, type Facade, type Feature, type Joint, type Mark, type Ramp, type Road, type Split, type Sticker, type Street, type Wipe, type Zone } from "./edits";
+import { relief } from "./ramps";
 import { paving, type Paving, type Shift, type Stripe } from "./repave";
 import { finish, layout, measure, slabOf, type Profile } from "./section";
-import { Shifts } from "./shift";
+import { adrift, Shifts } from "./shift";
 import { along, boxOf, crossing, meet, lengthOf, oriented, project, simplify, sweptBy, triangles, within, type Box, type Pt } from "./shapes";
 
 /** Elementos del mapa. Los generados llevan clave; los añadidos a mano, el identificador de su cambio. */
 export interface Barrier { k: number; p: number[]; key: string; id?: string; /** Alto, si no es el de su tipo. */ h?: number }
 export interface Plant { k: number; x: number; z: number; r: number; seed: number; key: string; id?: string }
-export interface Thing { k: string; x: number; z: number; a: number; key: string; id?: string }
+export interface Thing { k: string; x: number; z: number; a: number; key: string; id?: string; /** Metros sobre el suelo, y cuántas veces su tamaño. */ y?: number; s?: number }
 export interface Car { x: number; z: number; a: number; seed: number; key: string; id?: string }
 export interface Scenery { fences: Barrier[]; trees: Plant[]; things: Thing[]; cars: Car[] }
 /** El mapa ya con los cambios. */
@@ -19,6 +20,7 @@ export interface Composed extends Scenery {
   nodes: [number, number][]; edges: Edge[]; /** Las calles han cambiado respecto a la vez anterior. */ roads: string;
   ground: Paving[]; stripes: Stripe[]; shifts: { box: Box; move: Shift }[];
   /** Plazas de los aparcamientos hechos a mano, con el cambio del que salen. */ spaces: (Space & { id: string })[];
+  /** Pegatinas, vados y pasos elevados. */ decals: (Sticker | Ramp)[];
   /** Edificios con otro aspecto, por su clave. */ dresses: Map<string, Facade>;
   /** Elementos quitados que ya no existen en el mapa: señal de que se ha vuelto a generar con otros datos. */ lost: number;
 }
@@ -32,6 +34,12 @@ export const keyOf = {
 const INK: Record<Mark, [number, number, number]> = { continua: [255, 255, 255], discontinua: [255, 255, 255], cebra: [255, 255, 255], amarilla: [226, 176, 44] };
 const RAISED = 12;
 
+/** Rumbo de algo que va con una calle girada: el que tuviera, más lo que gira el suelo bajo él. */
+function veer(o: { x: number; z: number; a?: number }, to: Pt, how: Shift): { a?: number } {
+  if (o.a === undefined) return {};
+  const s = Math.sin(o.a), c = Math.cos(o.a), on = how(o.x + s, o.z + c), by = on ? Math.atan2(on[0] - to[0], on[1] - to[1]) - o.a : 0, turn = Math.atan2(Math.sin(by), Math.cos(by));
+  return Math.abs(turn) > 0.02 && Math.abs(turn) < 0.75 ? { a: o.a + turn } : {};
+}
 /** Rayas de una marca vial. */
 function strokes(k: Mark, p: Pt[]): Stripe[] {
   const c = INK[k], bar = (q: { x: number; z: number; dx: number; dz: number }, l: number, w: number): Stripe => ({ c, p: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]): Pt => [q.x + q.dx * i * l - q.dz * j * w, q.z + q.dz * i * l + q.dx * j * w]) });
@@ -89,7 +97,7 @@ export class Composer {
   profile(e: Lane) { let p = this.profiles.get(e); if (!p) this.profiles.set(e, (p = measure(this.streets, e, this.floor))); return p; }
 
   /** Metros que se aparta una calle, hacia su derecha, en cada punto de su perfil. */
-  offsets(r: Road, roads: Road[]) { const e = this.lanes.get(r.key), { cum, line } = e ? this.profile(e) : { cum: [], line: [] }; return r.shift && e ? this.shifts.along(r, roads, cum) : line.map(() => 0); }
+  offsets(r: Road, roads: Road[]) { const e = this.lanes.get(r.key), { cum, line } = e ? this.profile(e) : { cum: [], line: [] }; return adrift(r) && e ? this.shifts.along(r, roads, cum) : line.map(() => 0); }
   /** Eje de una calle del mapa donde esté ahora, punto por punto de su perfil. */
   spine(r: Road, roads: Road[]): Pt[] { const m = this.profile(this.lanes.get(r.key)!), off = this.offsets(r, roads); return m.line.map(([x, z], i) => [x + m.right[i][0] * off[i], z + m.right[i][1] * off[i]]); }
   /** Lo que se ve de ese eje: de donde empieza la calle a donde termina. */
@@ -105,14 +113,14 @@ export class Composer {
     this.part(of("corte"));
     const { base, info } = this, drop = new Set(edits.drop), found = new Set<string>();
     const left = <T extends { key: string }>(list: T[]) => (drop.size ? list.filter((o) => { if (!drop.has(o.key)) return true; found.add(o.key); return false; }) : [...list]);
-    const out: Composed = { fences: left(base.fences), trees: left(base.trees), things: left(base.things), cars: left(base.cars), nodes: info.nodes, edges: info.edges, roads: "", ground: [], stripes: [], shifts: [], spaces: [], dresses: new Map(), lost: 0 };
+    const out: Composed = { fences: left(base.fences), trees: left(base.trees), things: left(base.things), cars: left(base.cars), nodes: info.nodes, edges: info.edges, roads: "", ground: [], stripes: [], shifts: [], spaces: [], decals: [], dresses: new Map(), lost: 0 };
     out.lost = drop.size - found.size;
     const roads = of("calle"), lanes = of("via"), joints = of("union"), bare = of("plaza"), shut = bare.filter((f) => !f.car);
     /** ¿Puede haber una plaza ahí, o se ha quitado? */
     const open = shut.length ? (x: number, z: number) => !shut.some((s) => inSpace(s, x, z)) : undefined;
     if (roads.length || lanes.length || joints.length || this.parts.size) this.network(out, roads, lanes, joints);
 
-    const barred = out.fences.filter((f) => f.k === RAISED), plans = [...roads, ...lanes].flatMap((r) => { const p = this.road(r, barred, shut, r.t === "calle" && r.shift ? this.offsets(r, roads) : undefined); return p ? [{ ...p, id: r.id }] : []; });
+    const barred = out.fences.filter((f) => f.k === RAISED), plans = [...roads, ...lanes].flatMap((r) => { const p = this.road(r, barred, shut, r.t === "calle" && adrift(r) ? this.offsets(r, roads) : undefined); return p ? [{ ...p, id: r.id }] : []; });
     let cars: Car[] = [];
     const park = (id: string, { cars: list, spaces }: { cars: Parking[]; spaces: Space[] }) => { list.forEach((c, i) => cars.push({ ...c, key: `${id}#${i}`, id })); for (const s of spaces) out.spaces.push({ ...s, id }); };
     const clear: Pt[][] = [];
@@ -138,19 +146,22 @@ export class Composer {
       } else if (f.t === "marca") out.stripes.push(...strokes(f.k, f.p));
       else if (f.t === "muro") out.fences.push({ k: f.k, p: f.p.flatMap(([x, z]) => [Math.round(x * 100) / 10, Math.round(z * 100) / 10]), key: f.id, id: f.id, ...(f.h ? { h: f.h } : {}) });
       else if (f.t === "arbol") out.trees.push({ k: f.k, x: f.x, z: f.z, r: f.r, seed: Math.round(f.x * 7 + f.z * 13), key: f.id, id: f.id });
-      else if (f.t === "objeto") out.things.push({ k: f.k, x: f.x, z: f.z, a: f.a, key: f.id, id: f.id });
+      else if (f.t === "objeto") out.things.push({ k: f.k, x: f.x, z: f.z, a: f.a, key: f.id, id: f.id, ...(f.y ? { y: f.y } : {}), ...(f.s ? { s: f.s } : {}) });
+      else if (f.t === "pegatina" || f.t === "rampa") out.decals.push(f);
     }
+    // el relieve va el último: da igual con qué se pinte después
+    for (const f of out.decals) if (f.t === "rampa") out.ground.push(this.ease(f));
     for (const plan of plans) {
       out.shifts.push({ box: plan.box, move: plan.parked });
       const inside = (o: { x: number; z: number }) => o.x > plan.box.x0 && o.x < plan.box.x1 && o.z > plan.box.z0 && o.z < plan.box.z1;
-      const move = <T extends { x: number; z: number; id?: string }>(list: T[], how: Shift) => list.flatMap((o) => { if (o.id || !inside(o)) return [o]; const to = how(o.x, o.z); return to === undefined ? [o] : to ? [{ ...o, x: to[0], z: to[1] }] : []; });
+      const move = <T extends { x: number; z: number; id?: string }>(list: T[], how: Shift) => list.flatMap((o) => { if (o.id || !inside(o)) return [o]; const to = how(o.x, o.z); return to === undefined ? [o] : to ? [{ ...o, x: to[0], z: to[1], ...veer(o, to, how) }] : []; });
       out.things = move(out.things, plan.things); out.trees = move(out.trees, plan.things); out.cars = move(out.cars, plan.parked);
     }
     if (clear.length) { const zones = clear.map((p) => ({ p, b: boxOf(p) })); out.cars = out.cars.filter((c) => !zones.some(({ p, b }) => c.x > b.x0 && c.x < b.x1 && c.z > b.z0 && c.z < b.z1 && within(p, c.x, c.z))); }
     out.cars.push(...cars);
     if (bare.length) { const zones = bare.map((f) => ({ f, b: boxOf([[f.x, f.z]], Math.max(f.w, f.l)) })); out.cars = out.cars.filter((c) => !zones.some(({ f, b }) => c.x > b.x0 && c.x < b.x1 && c.z > b.z0 && c.z < b.z1 && inSpace(f, c.x, c.z))); }
     // un contenedor, un seto o un árbol puesto a mano sobre una fila de coches se queda con el hueco
-    const solid = [...out.things, ...out.trees].filter((t) => t.id && t.k !== "bolardo");
+    const solid = [...out.things, ...out.trees].filter((t) => t.id && t.k !== "bolardo" && !("y" in t && (t.y ?? 0) > 1.5));
     if (solid.length) out.cars = out.cars.filter((c) => !solid.some((t) => { const dx = t.x - c.x, dz = t.z - c.z; if (Math.abs(dx) > 4 || Math.abs(dz) > 4) return false; const s = Math.sin(c.a), k = Math.cos(c.a); return Math.abs(dx * s + dz * k) < 2.9 && Math.abs(dx * k - dz * s) < 1.7; }));
     return out;
   }
@@ -171,6 +182,8 @@ export class Composer {
     this.laid.set(f, g);
     return g;
   }
+  private eased = new WeakMap<Ramp, Paving>();
+  private ease(f: Ramp) { let g = this.eased.get(f); if (!g) this.eased.set(f, (g = relief(f))); return g; }
   private plots = new WeakMap<Feature, Paving>();
   /** Suelo que queda donde había un edificio. */
   private solar(f: Facade, [ring, ...courts]: Pt[][]): Paving {
@@ -196,7 +209,7 @@ export class Composer {
     const id = JSON.stringify([r, bare]) + (off ? off.map((v) => v.toFixed(2)).join() : ""), old = this.roadCache.get(id);
     if (old) return old;
     const doors = gates.flatMap((g) => { const m: Pt = [(g.p[0] + g.p[g.p.length - 2]) / 20, (g.p[1] + g.p[g.p.length - 1]) / 20]; return meet({ x0: m[0], z0: m[1], x1: m[0], z1: m[1] }, zone) ? [m] : []; });
-    const plan = layout(this.streets, e, { w: r.w ?? e.w, l: r.l, r: r.r, ...(r.t === "calle" ? { gone: r.gone, ends: r.ends, rest: r.rest, carry: r.carry, off } : {}) }, r.t === "calle" ? this.profile(e) : null, (x, z) => doors.some((g) => Math.hypot(g[0] - x, g[1] - z) < 5.5) || bare.some((s) => inSpace(s, x, z)));
+    const plan = layout(this.streets, e, { w: r.w ?? e.w, l: r.l, r: r.r, ...(r.t === "calle" ? { gone: r.gone, ends: r.ends, rest: r.rest, carry: r.carry, off, turned: !!r.turn } : {}) }, r.t === "calle" ? this.profile(e) : null, (x, z) => doors.some((g) => Math.hypot(g[0] - x, g[1] - z) < 5.5) || bare.some((s) => inSpace(s, x, z)));
     if (this.roadCache.size > 400) this.roadCache.clear();
     this.roadCache.set(id, plan);
     return plan;
@@ -220,7 +233,7 @@ export class Composer {
       const id = this.lanes.get(r.key)?.id;
       if (id === undefined) { out.lost++; continue; }
       let e = { ...edges[id] };
-      if (r.shift && !r.gone) e.p = [...e.p.slice(0, 2), ...simplify(this.spine(r, roads), 0.05).slice(1, -1).flat().map((v) => Math.round(v * 10)), ...e.p.slice(-2)];
+      if (adrift(r) && !r.gone) e.p = [...e.p.slice(0, 2), ...simplify(this.spine(r, roads), 0.05).slice(1, -1).flat().map((v) => Math.round(v * 10)), ...e.p.slice(-2)];
       if (r.ends && !r.gone) { edges[id] = e; web.trim(id, r.ends[0], lengthOf(pointsOf(e, 10)) - r.ends[1]); e = edges[id]; }
       if (r.w) e.w = r.w;
       if (r.r?.bay || r.l?.bay) e.k = 1;

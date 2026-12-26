@@ -1,7 +1,8 @@
 import { newId, type Edits, type Joint, type Road, type Split, type Street } from "../map/edits";
 import type { Composer } from "../map/compose";
 import { pointsOf, SHORTEST } from "../map/graph";
-import { crossing, lengthOf, slice, type Pt } from "../map/shapes";
+import { clamp } from "../core/math";
+import { crossing, lengthOf, project, slice, type Pt } from "../map/shapes";
 import type { Street as Lane, StreetMap } from "../world/streets";
 import { cm, tidy } from "./doc";
 
@@ -17,7 +18,7 @@ export function split(e: Edits, c: Composer, key: string, s: number, at: Pt): { 
   const { key: whole, from } = c.source(key), old = cutsOf(e, whole), cut = cm(from + s), parts = c.pieces(whole, [...old, cut]), i = parts.findIndex((p) => Math.abs(p.from - cut) < 0.02);
   if (i < 1 || parts.length !== c.pieces(whole, old).length + 1) return null;
   const f = roadOf(e, key), pair = [parts[i - 1], parts[i]], mark: Split = { id: newId(), t: "corte", key: whole, s: cut, x: cm(at[0]), z: cm(at[1]) };
-  const halves = f ? pair.map((p, k): Road => { const { shift, ends, ...rest } = f, half: Road = { ...rest, id: newId(), key: p.key, ...(shift ? { shift: shift.map(([q, v]) => [cm(q - (p.from - from)), v]) } : {}) }; return trimmed(half, k ? [0, ends?.[1] ?? 0] : [ends?.[0] ?? 0, 0]); }).filter((o) => !plain(o)) : [];
+  const halves = f ? pair.map((p, k): Road => { const { shift, turn, ends, ...rest } = f, half: Road = { ...rest, id: newId(), key: p.key, ...(shift ? { shift: shift.map(([q, v]) => [cm(q - (p.from - from)), v]) } : {}), ...(turn ? { turn: turn.map((o) => ({ ...o, s: cm(o.s - (p.from - from)) })) } : {}) }; return trimmed(half, k ? [0, ends?.[1] ?? 0] : [ends?.[0] ?? 0, 0]); }).filter((o) => !plain(o)) : [];
   return { edits: { ...e, add: [...e.add.filter((o) => o !== f), mark, ...halves] }, keys: [pair[0].key, pair[1].key] };
 }
 /** Vuelve a juntar las dos partes de una calle. Se queda como estuviera la primera, o la segunda si esa no se ha tocado. */
@@ -25,13 +26,27 @@ export function heal(e: Edits, c: Composer, mark: Split): Edits {
   const cuts = cutsOf(e, mark.key), parts = c.pieces(mark.key, cuts), i = parts.findIndex((p) => Math.abs(p.from - mark.s) < 0.02), left = e.add.filter((f) => f !== mark);
   if (i < 1) return { ...e, add: left };
   const [a, b] = [roadOf(e, parts[i - 1].key), roadOf(e, parts[i].key)], own = a ?? b, one = c.pieces(mark.key, cuts.filter((s) => s !== mark.s)).find((p) => p.from <= mark.s && p.to >= mark.s);
-  const next = own && one && !own.gone ? [trimmed({ ...own, key: one.key, ...(own === b && own.shift ? { shift: own.shift.map(([q, v]): Pt => [cm(q + mark.s - one.from), v]) } : {}) }, [a?.ends?.[0] ?? 0, b?.ends?.[1] ?? 0])].filter((f) => !plain(f)) : [];
+  const next = own && one && !own.gone ? [trimmed({ ...own, key: one.key, ...(own === b && own.shift ? { shift: own.shift.map(([q, v]): Pt => [cm(q + mark.s - one.from), v]) } : {}), ...(own === b && own.turn ? { turn: own.turn.map((o) => ({ ...o, s: cm(o.s + mark.s - one.from) })) } : {}) }, [a?.ends?.[0] ?? 0, b?.ends?.[1] ?? 0])].filter((f) => !plain(f)) : [];
   return { ...e, add: [...left.filter((f) => f !== a && f !== b), ...next] };
 }
 /** Las dos mitades de una calle nueva, partida a `s` metros. */
 export function halve(f: Street, s: number): [Street, Street] | null {
   if (s < SHORTEST || s > lengthOf(f.p) - SHORTEST) return null;
   return [{ ...f, p: tidy(slice(f.p, 0, s)) }, { ...f, id: newId(), p: tidy(slice(f.p, s, Infinity)) }];
+}
+
+/** Pie de un punto sobre una línea, y metros recorridos hasta él. */
+export function foot(p: Pt[], at: Pt) {
+  let best = { d: Infinity, x: 0, z: 0, s: 0 }, s = 0;
+  for (let i = 1; i < p.length; i++) { const q = project(at[0], at[1], p[i - 1], p[i]), l = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (q.d < best.d) best = { d: q.d, x: q.x, z: q.z, s: s + l * q.t }; s += l; }
+  return best;
+}
+/** Gira una calle nueva `a` grados alrededor del punto que está a `s` metros o, con `l`, solo ese largo. */
+export function twirl(f: Street, s: number, a: number, l?: number): Street {
+  const all = lengthOf(f.p), [x, z] = slice(f.p, clamp(s, 0.01, all - 0.01), Infinity)[0], sn = Math.sin((a * Math.PI) / 180), c = Math.cos((a * Math.PI) / 180), round = ([u, v]: Pt): Pt => [x + (u - x) * c - (v - z) * sn, z + (u - x) * sn + (v - z) * c];
+  if (l === undefined || l >= all) return { ...f, p: f.p.map(round) };
+  const from = Math.max(0, s - l / 2), to = Math.min(all, s + l / 2), head = from > 1 ? slice(f.p, 0, from).slice(0, -1) : [], tail = to < all - 1 ? slice(f.p, to, Infinity).slice(1) : [];
+  return { ...f, p: [...head, ...slice(f.p, from, to).map(round), ...tail] };
 }
 
 /** Sitio de una calle elegido para unirla con otra. */

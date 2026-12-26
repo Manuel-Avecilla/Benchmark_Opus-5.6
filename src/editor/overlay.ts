@@ -1,10 +1,13 @@
 import { BAYS, lotPlan, spotIn, type Space } from "../map/bays";
-import { GROUNDS, isClosed, type Facade, type Feature, type Road, type Street, type Zone } from "../map/edits";
+import { GROUNDS, isClosed, type Facade, type Feature, type Item, type Road, type Street, type Zone } from "../map/edits";
 import { along, areaOf, mitres, square, sweptBy, triangles, type Pt } from "../map/shapes";
 import type { Building } from "../world/data";
 import type { Editor, Section } from "./editor";
 import { ringsOf } from "../world/reshape";
-import { edges, tall } from "./pick";
+import { outlineOf, spotOf } from "../map/ramps";
+import { adrift } from "../map/shift";
+import { figureOf } from "../world/figures";
+import { corners, edges, tall } from "./pick";
 
 const SUN = "#f2b134", WHITE = "#fff", INK = "rgba(20,14,26,.9)", RED = "#ef5a3c", TEXT = '600 15px "Barlow Condensed", "Arial Narrow", sans-serif';
 const num = (v: number) => v.toLocaleString("es-ES", { maximumFractionDigits: 1 });
@@ -33,7 +36,7 @@ export class Overlay {
     else if (ed.hover && !ed.temp) { if (ed.hover.t === "coche") this.ring(ed.hover.o.x, ed.hover.o.z, 2.4, WHITE); else { const h = ed.viewOf(ed.hover); if (h && h.id + JSON.stringify(h) !== (f?.id ?? "") + JSON.stringify(f)) this.shape(h, WHITE, 2.5); } }
     if (ed.sel?.t === "coche") { const o = ed.world.scene.cars.find((k) => k.key === ed.sel!.key); if (o) this.ring(o.x, o.z, 2.4, SUN); }
     if (f?.t === "edificio" && f.gone) this.plot(ed.world.building(f.key)!, SUN);
-    else if (ed.building) { this.house(ed.building, SUN, 2.5, ed.molding ? null : ed.walls(ed.building)); if (ed.temp?.t === "edificio") { this.moved(ed.building); this.raised(ed.building); } }
+    else if (ed.building) { this.house(ed.building, SUN, 2.5, ed.molding ? null : ed.walls(ed.building)); if (ed.temp?.t === "edificio") { if (ed.roofing) this.roof(ed.building); this.moved(ed.building); this.raised(ed.building); } }
     else if (f) {
       this.shape(f, SUN, 3);
       if (f.t === "calle" || f.t === "via") this.section(ed.section(f, ed.sel!.at), f); else if ("p" in f && ed.temp) this.sizes(f.p, isClosed(f));
@@ -42,7 +45,7 @@ export class Overlay {
     for (const { g: k, at, up } of ed.grips()) this.grip(at, k.k, (k.k === "punto" && k.i === ed.vertex) || (k.k === "esquina" && k.i === ed.vertex && k.ring === ed.ring), up, k.k === "punta" ? k.end : 0);
     if (tool === "zona" || tool === "suelo" || tool === "muro" || tool === "aparcar" || tool === "marca" || tool === "calle" || ed.cutting) this.sketch();
     if (ed.tip) this.rubber();
-    if ((tool === "arbol" || tool === "objeto") && draft.length && cursor) this.path([draft[0], cursor], false, WHITE, 1.5, [5, 5]);
+    if (ed.planting && tool !== "pegatina" && draft.length && cursor) this.path([draft[0], cursor], false, WHITE, 1.5, [5, 5]);
     if (tool === "hueco") {
       const from = ed.breaching;
       if (from) { this.dot(from, SUN); if (cursor && ed.snapped) this.path([from, cursor], false, RED, 4); }
@@ -110,7 +113,7 @@ export class Overlay {
   /** Alto que va a tener un edificio mientras se cambia. */
   private raised(b: Building) {
     const { ed } = this, f = ed.temp, q = ringsOf(b)[0][0], at = ed.screen(...q, b.t - ed.world.terrain.bare(...q));
-    if (at && f?.t === "edificio" && !ed.press) this.tag(`${num(ed.tallness(b))} m, ${b.f === 1 ? "una planta" : `${b.f} plantas`}`, at[0], at[1] - 22);
+    if (at && f?.t === "edificio" && !ed.press && !ed.roofing) this.tag(`${num(ed.tallness(b))} m, ${b.f === 1 ? "una planta" : `${b.f} plantas`}`, at[0], at[1] - 22);
   }
   /** Lo que se llevaría un clic de la goma. */
   private doomed(h: NonNullable<Editor["hover"]>) {
@@ -178,7 +181,8 @@ export class Overlay {
     // las dos puntas de una calle, con su nombre
     if (kind === "punta") { g.beginPath(); g.arc(...q, 9, 0, 7); g.fillStyle = SUN; g.strokeStyle = "#000"; g.lineWidth = 2; g.fill(); g.stroke(); this.tag(end ? "Final" : "Principio", q[0], q[1] - 22); return; }
     g.beginPath(); g.fillStyle = on ? SUN : WHITE; g.strokeStyle = "#000"; g.lineWidth = 2;
-    if (kind === "punto" || kind === "esquina") g.rect(q[0] - 5, q[1] - 5, 10, 10); else if (kind === "eje") { g.moveTo(q[0], q[1] - 10); g.lineTo(q[0] + 10, q[1]); g.lineTo(q[0], q[1] + 10); g.lineTo(q[0] - 10, q[1]); g.closePath(); } else g.arc(...q, kind === "medio" ? 3.5 : kind === "pared" ? 5 : 7, 0, 7);
+    if (kind === "timon" || kind === "cumbre") { const q0 = q; g.arc(...q0, 11, 0, 7); g.fillStyle = SUN; g.fill(); g.stroke(); g.beginPath(); g.lineWidth = 2; if (kind === "cumbre") { g.moveTo(q0[0] - 4, q0[1] - 3); g.lineTo(q0[0], q0[1] - 7); g.lineTo(q0[0] + 4, q0[1] - 3); g.moveTo(q0[0] - 4, q0[1] + 3); g.lineTo(q0[0], q0[1] + 7); g.lineTo(q0[0] + 4, q0[1] + 3); } else { g.arc(...q0, 5.5, -2.6, 1.6); g.lineTo(q0[0] + 3.5, q0[1] + 7.5); } g.stroke(); return; }
+    if (kind === "punto" || kind === "esquina" || kind === "ancho" || kind === "largo") g.rect(q[0] - 5, q[1] - 5, 10, 10); else if (kind === "eje") { g.moveTo(q[0], q[1] - 10); g.lineTo(q[0] + 10, q[1]); g.lineTo(q[0], q[1] + 10); g.lineTo(q[0] - 10, q[1]); g.closePath(); } else g.arc(...q, kind === "medio" ? 3.5 : kind === "pared" ? 5 : 7, 0, 7);
     if (kind === "medio") g.globalAlpha = 0.8;
     g.fill(); g.stroke(); g.globalAlpha = 1;
   }
@@ -187,7 +191,7 @@ export class Overlay {
   private shape(f: Feature, color: string, width: number, full = false) {
     switch (f.t) {
       case "arbol": this.ring(f.x, f.z, f.r, color, width); { const { ed } = this, a = ed.screen(f.x, f.z), b = ed.screen(f.x, f.z, tall({ ...f, key: "", seed: 0 })); if (a && b) { const { g } = this; g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.strokeStyle = color; g.lineWidth = 1.5; g.setLineDash([3, 4]); g.stroke(); g.setLineDash([]); } } break;
-      case "objeto": this.ring(f.x, f.z, 1.1, color, width); this.path([[f.x, f.z], [f.x + Math.sin(f.a) * 1.1, f.z + Math.cos(f.a) * 1.1]], false, color, width); break;
+      case "objeto": if (figureOf(f.k) || f.y || f.s) { this.crate(f, color, width); break; } this.ring(f.x, f.z, 1.1, color, width); this.path([[f.x, f.z], [f.x + Math.sin(f.a) * 1.1, f.z + Math.cos(f.a) * 1.1]], false, color, width); break;
       case "suelo": if (f.r && f.a !== undefined) { this.blocks(f, color, width); break; } if (f.r) { this.stroke(f.p, f.r, color, width); break; } if (full && f.k !== "original") this.fill(f.p, `${GROUNDS[f.k].swatch}aa`); this.path(f.p, true, color, width); break;
       case "recinto": this.path(f.p, true, color, width); if (full && Math.abs(areaOf(f.p)) < 40000) for (const s of lotPlan(f).stripes) this.path([s.p[0], s.p[2]], false, "rgba(255,255,255,.8)", 1); break;
       case "borrado": if (f.r) { this.stroke(f.p, f.r, color, width); break; } this.path(f.p, true, color, width, [6, 6]); break;
@@ -198,6 +202,7 @@ export class Overlay {
         for (const q of along(f.p, step, 0)) this.path([[q.x, q.z], [q.x - q.dz * deep * f.side, q.z + q.dx * deep * f.side]], false, color, 1);
         break;
       }
+      case "pegatina": case "rampa": this.path(outlineOf(f), true, color, width); if (f.t === "rampa" && f.k === "elevado") for (const k of [-1, 1]) this.path([spotOf(f, -f.w / 2, (k * f.d) / 2), spotOf(f, f.w / 2, (k * f.d) / 2)], false, color, 1.5, [5, 5]); break;
       case "calle": case "via": this.road(f, color, width); break;
       case "edificio": break;
       case "corte": case "union": this.knot([f.x, f.z], color); break;
@@ -206,6 +211,25 @@ export class Overlay {
     }
   }
 
+  /** Caja que ocupa una figura, con una flecha en su frente. */
+  private crate(f: Item, color: string, width: number) {
+    const { g, ed } = this, c = corners(f).map(([x, z, y]) => ed.screen(x, z, y));
+    g.beginPath();
+    for (const [a, b] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) if (c[a] && c[b]) { g.moveTo(...c[a]!); g.lineTo(...c[b]!); }
+    g.strokeStyle = "rgba(0,0,0,.5)"; g.lineWidth = width + 1; g.stroke(); g.strokeStyle = color; g.lineWidth = width - 1; g.stroke();
+  }
+  /** Tejado que va a tener un edificio, con sus faldones sombreados. */
+  private roof(b: Building) {
+    if (!b.q) return;
+    const { g, ed } = this, { terrain } = ed.world, eye = ed.orbit.camera.position, [v, index] = b.q, faces: { d: number; p: Pt[]; k: number }[] = [];
+    for (let i = 0; i < index.length; i += 3) {
+      const t = [0, 1, 2].map((k) => { const n = index[i + k] * 3; return [v[n] / 10, b.t + v[n + 2] / 100, v[n + 1] / 10]; }), p = t.map(([x, y, z]) => ed.screen(x, z, y - terrain.bare(x, z)));
+      if (p.some((q) => !q)) continue;
+      const [ux, uy, uz] = [0, 1, 2].map((k) => t[1][k] - t[0][k]), [wx, wy, wz] = [0, 1, 2].map((k) => t[2][k] - t[0][k]), nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, l = (Math.hypot(nx, ny, nz) || 1) * Math.sign(ny || 1);
+      faces.push({ d: t.reduce((s, q) => s + Math.hypot(q[0] - eye.x, q[1] - eye.y, q[2] - eye.z), 0), p: p as Pt[], k: 62 + ((nx * -0.5 + ny * 0.6 + nz * 0.35) / l) * 26 });
+    }
+    for (const f of faces.sort((m, n) => n.d - m.d)) { g.beginPath(); f.p.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.closePath(); g.fillStyle = g.strokeStyle = `hsl(38 85% ${f.k}%)`; g.lineWidth = 1; g.fill(); g.stroke(); }
+  }
   /** Pincelada cuadrada: su mancha y, si es de un solo trazo, el borde. */
   private blocks(f: Zone, color: string, width: number) {
     const { g } = this, parts = this.pieces(f);
@@ -229,11 +253,11 @@ export class Overlay {
       this.path(line((s.w / 2) * side), false, color, width);
       if (deep) this.path(line((s.w / 2 + deep) * side), false, "#8fc7ff", 1.5, [6, 5]);
       // el borde de una acera que no se ha tocado es el que tiene en el mapa
-      const own = f.t === "calle" ? f[side > 0 ? "r" : "l"]?.walk ?? (f.carry && f.shift ? h.walk : undefined) : h.walk;
+      const own = f.t === "calle" ? f[side > 0 ? "r" : "l"]?.walk ?? (f.carry && adrift(f) ? h.walk : undefined) : h.walk;
       if (own) this.path(line((s.w / 2 + deep + own) * side), false, color, 1.5, [2, 5]);
       else if (own === undefined && f.t === "calle") {
         const m = ed.world.composer.profile(ed.world.composer.lane(f.key)!);
-        const off = f.shift ? ed.world.composer.offsets(f, ed.doc.now.add.filter((o): o is Road => o.t === "calle")) : null;
+        const off = adrift(f) ? ed.world.composer.offsets(f, ed.doc.now.add.filter((o): o is Road => o.t === "calle")) : null;
         let run: Pt[] = [];
         const [head, tail] = f.ends ?? [0, 0], last = m.cum.length - 1;
         m.cuts[side > 0 ? 0 : 1].forEach((c, i, all) => { if (!c.cross && m.cum[i] >= head && m.cum[i] <= m.cum[last] - tail && c.out > s.w / 2 + 0.3 + (off ? off[i] * side : 0)) run.push([m.line[i][0] + m.right[i][0] * c.out * side, m.line[i][1] + m.right[i][1] * c.out * side]); if ((c.cross || i === all.length - 1) && run.length) { if (run.length > 1) this.path(run, false, color, 1.5, [2, 5]); run = []; } });

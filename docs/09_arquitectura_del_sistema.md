@@ -23,7 +23,7 @@ La única conexión es el formato de `public/world/`: el juego no conoce las fue
 
 **Correcciones manuales:** en ficheros aparte por identificador de edificio, para que regenerar no las borre.
 
-**Cambios hechos con el editor:** `public/edits.json` se aplica en el navegador sobre el mapa generado. `Composer` devuelve la lista de elementos resultante y las operaciones de suelo; `World.edit` rehace solo las zonas en las que algo es distinto. Uso en [15_editor_del_mapa](15_editor_del_mapa.md).
+**Cambios hechos con el editor:** `public/edits.json` se aplica en el navegador sobre el mapa generado. `Composer` devuelve la lista de elementos resultante y las operaciones de suelo; `World.edit` rehace solo las zonas en las que algo es distinto. Las figuras propias se leen de `public/figuras.json` y de `edits.json`; `src/world/figures.ts` las convierte en mallas. Uso en [15_editor_del_mapa](15_editor_del_mapa.md).
 
 **Módulos del juego (`src/`):**
 | Carpeta | Contenido |

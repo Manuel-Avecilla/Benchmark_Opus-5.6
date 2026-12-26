@@ -1,13 +1,16 @@
-import { forget, formOf, isClosed, newId, type Bare, type Facade, type Feature, type Ground, type Mark, type Bay, type Road, type Shape, type Side, type Street, type Tree, type Zone } from "../map/edits";
+import { forget, formOf, HIGHEST, isClosed, newId, type Bare, type Cap, type Facade, type Feature, type Ground, type Mark, type Bay, type Road, type Shape, type Side, type Street, type Tree, type Zone } from "../map/edits";
 import type { Barrier, Car, Plant, Thing } from "../map/compose";
 import { keyOf } from "../map/compose";
 import { BAYS } from "../map/bays";
 import { points } from "../map/section";
-import { FARTHEST, moveTo, offsetAt } from "../map/shift";
-import { along, areaOf, lengthOf, mitres, project, rectangle, simplify, slash, slice, within, type Pt } from "../map/shapes";
+import { adrift, FARTHEST, moveTo, offsetAt, steepest, turnAt, type Turn } from "../map/shift";
+import { inside, spotOf } from "../map/ramps";
+import { along, areaOf, boxOf, lengthOf, mitres, project, rectangle, simplify, slash, slice, within, type Pt } from "../map/shapes";
 import { clamp } from "../core/math";
 import type { Game } from "../game";
-import { buildingKey, facade } from "../world/buildings";
+import { figureKind, type Figure } from "../map/figures";
+import { figureOf } from "../world/figures";
+import { buildingKey, capOf, facade } from "../world/buildings";
 import type { Building } from "../world/data";
 import { KINDS } from "../world/fences";
 import { heirs, LOWEST, planOf, ringsOf, sound, wallsOf } from "../world/reshape";
@@ -17,7 +20,9 @@ import { Orbit } from "./camera";
 import { carRow, clearRow, cm, Doc, gap, restore, sameStreet, sweep, tidy, type Broom } from "./doc";
 import { Models } from "./models";
 import { slotAt, under, vacancy, vacate, type Slot } from "./parking";
-import { halve, heal, hook, link, split, trimmed, type Hook } from "./roads";
+import { mount, resit, stamp, stamps } from "./stamps";
+import { Workshop } from "./workshop";
+import { foot, halve, heal, hook, link, split, trimmed, twirl, type Hook } from "./roads";
 import { SHORTEST } from "../map/graph";
 import { SIGNS, TOOLS, TREES, type Tool } from "./names";
 import { Overlay } from "./overlay";
@@ -28,7 +33,7 @@ import { facing, Finder, linePoints, type Kind, type Pick } from "./pick";
 /** Lo seleccionado: un cambio, por su identificador, o un elemento del mapa, por su clave. */
 export interface Sel { t: Feature["t"] | "coche"; id?: string; key?: string; /** Dónde se ha hecho clic. */ at: Pt; /** Pared de un edificio. */ edge?: number }
 /** Asa que se puede arrastrar: vértice, punto nuevo entre dos, radio, giro o borde de una calle. */
-export type Grip = { k: "punto" | "medio"; i: number } | { k: "radio" | "giro" } | { k: "calzada" | "acera"; side: 1 | -1 } | { k: "eje" } | /** Principio o final de una calle. */ { k: "punta"; end: 0 | 1 } | /** De un edificio: contorno y número de esquina o de pared. */ { k: "esquina" | "pared"; ring: number; i: number };
+export type Grip = { k: "punto" | "medio"; i: number } | { k: "radio" | "giro" } | { k: "calzada" | "acera"; side: 1 | -1 } | { k: "eje" } | /** Giro de una calle, y alto de un tejado. */ { k: "timon" | "cumbre" } | /** Medidas de una pegatina o de un vado. */ { k: "ancho" | "largo" } | /** Principio o final de una calle. */ { k: "punta"; end: 0 | 1 } | /** De un edificio: contorno y número de esquina o de pared. */ { k: "esquina" | "pared"; ring: number; i: number };
 /** Un lado de la calle con sus medidas a la vista. */
 export interface Half { bay: Bay; walk: number }
 export interface Section { x: number; z: number; nx: number; nz: number; w: number; r: Half; l: Half; deep: (h: Half) => number; /** Metros recorridos, y lo que está apartada ahí. */ s: number; off: number }
@@ -36,11 +41,11 @@ export interface Section { x: number; z: number; nx: number; nz: number; w: numb
 /** Con qué dibuja cada herramienta. */
 const options = {
   muro: 4, /** Alto de los muros nuevos; 0, el de su tipo. */ alto: 0, suelo: "acera" as Ground, forma: "zona" as "zona" | "franja", ancho: 2, lado: 0, pista: "#5d744a", /** Tono de cada suelo, si no es el de serie. */ tonos: {} as Partial<Record<Ground, string>>, aparcar: "bateria" as Exclude<Bay, "no"> | "recinto" | "quitar", llenas: 0.8, vuelta: false,
-  arbol: 1, copa: TREES[1][1], paso: 8, objeto: "contenedor", giro: 0, hueco: 2.2, marca: "discontinua" as Mark, accion: "vaciar" as "vaciar" | "original",
+  arbol: 1, copa: TREES[1][1], paso: 8, objeto: "contenedor", figura: "", pegar: stamps, giro: 0, hueco: 2.2, marca: "discontinua" as Mark, accion: "vaciar" as "vaciar" | "original",
   limpiar: { muros: true, arboles: true, objetos: true, coches: true, marcas: true, suelo: false } as Broom,
   goma: { r: 1.5, fila: true, tramo: false, calles: false, edificios: false, que: { muros: true, arboles: true, objetos: true, coches: true, marcas: true, suelo: false } as Broom },
   pincel: { k: "acera" as Ground | "original", r: 1.5, m: {} as Partial<Record<Ground, number>>, punta: "redonda" as "redonda" | "cuadrada", figura: "libre" as "libre" | "linea" | "relleno" | "borde", eje: "calle" as "calle" | "vista" },
-  edificio: { parte: "modelo" as "modelo" | "win" | "low" | "bay" | "color" | "cubierta" | "forma", pared: false, punto: "pared" as "pared" | "esquina" }, trazar: false, /** Se están eligiendo dos calles para unirlas. */ unir: false, tramo: "todo" as "todo" | "aqui", via: { w: 6, bay: "no" as Bay, walk: 2 },
+  edificio: { parte: "modelo" as "modelo" | "win" | "low" | "bay" | "color" | "tejado" | "cubierta" | "forma", pared: false, punto: "pared" as "pared" | "esquina" }, trazar: false, /** Se están eligiendo dos calles para unirlas. */ unir: false, tramo: "todo" as "todo" | "aqui", /** Metros que gira una parte de una calle. */ trozo: 40, via: { w: 6, bay: "no" as Bay, walk: 2 },
 };
 export type Options = typeof options;
 const VIEWED = "quinto-editor", SNAP = 10;
@@ -52,7 +57,7 @@ const PICKS: Partial<Record<Tool, Kind[]>> = { elegir: ["nudo", "muro", "arbol",
 
 /** Un edificio con la planta y el sitio dados. */
 const place = (f: Facade, s: Shape): Facade => {
-  const { plan: _, move: __, high: ___, lift: ____, gone: _____, ...rest } = f, tiny = (v = 0) => (Math.abs(v) < 0.01 ? undefined : cm(v)), { move } = s;
+  const { plan: _, move: __, high: ___, lift: ____, cap: _____, gone: ______, ...rest } = f, tiny = (v = 0) => (Math.abs(v) < 0.01 ? undefined : cm(v)), { move } = s;
   return { ...rest, id: f.id || newId(), ...formOf({ ...s, move: move && Math.hypot(...move) > 0.01 ? [cm(move[0]), cm(move[1])] : undefined, high: tiny(s.high), lift: tiny(s.lift) }) };
 };
 export class Editor {
@@ -73,7 +78,7 @@ export class Editor {
 
   constructor(readonly game: Game, readonly root: HTMLElement) {
     const { world } = game;
-    this.orbit = new Orbit(game.camera, world.terrain); this.finder = new Finder(world, this.orbit); this.photo = new Photo(world.info, world.terrain); this.models = new Models(world.terrain);
+    this.orbit = new Orbit(game.camera, world.terrain); this.finder = new Finder(world, this.orbit); this.photo = new Photo(world.info, world.terrain); this.models = new Models(world.terrain, world.textures);
     this.doc = new Doc(world.edits, world.project);
     this.overlay = new Overlay(this); this.panel = new Panel(this);
     root.append(this.overlay.canvas, this.panel.root);
@@ -102,7 +107,7 @@ export class Editor {
 
   close() {
     const { game, world } = this, { fog } = game.light;
-    this.listening.abort(); this.keys.clear(); this.press = null; this.cancel();
+    this.workshop?.close(); this.listening.abort(); this.keys.clear(); this.press = null; this.cancel();
     game.editor = null; game.light.set(this.before.hour); fog.near = this.before.near; fog.far = this.before.far;
     world.reach = 1; game.traffic.parked.far = 170; this.panel.layers(true); this.photo.on = false;
     world.group.remove(this.models.group, this.photo.group);
@@ -174,6 +179,7 @@ export class Editor {
     if (f?.t === "muro") this.models.show({ fences: [barrier(f.k, f.p, f.h)] });
     else if (f?.t === "arbol") this.models.show({ trees: [{ ...f, key: "", seed: 1 }] });
     else if (f?.t === "objeto") this.models.show({ things: [{ ...f, key: "" }] });
+    else if (f?.t === "pegatina" || f?.t === "rampa") this.models.show({ decals: [f] });
     else this.models.show();
   }
 
@@ -219,14 +225,14 @@ export class Editor {
   style: Dress | null = null;
   /** Aspecto completo de un edificio, para ponérselo a otro. */
   look(b: Building, f: Facade): Dress {
-    const { id: _, t: __, key: ___, sides: ____, plan: _____, move: ______, high: _______, lift: ________, gone: _________, ...own } = f, look = own.look ?? b.l, now = facade(b, own);
+    const { id: _, t: __, key: ___, sides: ____, plan: _____, move: ______, high: _______, lift: ________, cap: _________, gone: __________, ...own } = f, look = own.look ?? b.l, now = facade(b, own);
     if (look) return { ...own, look, wall: now.wall };
     return { ...own, win: now.win, ...(now.low ? { low: now.low } : {}), bay: now.bay, wall: now.wall, base: now.base };
   }
   /** Pone el mismo aspecto a varios edificios de una vez. */
   wear(list: Building[], d: Dress) {
     const keys = new Set(list.map(buildingKey)), old = new Map(this.doc.now.add.flatMap((f) => (f.t === "edificio" && keys.has(f.key) ? [[f.key, { id: f.id, ...formOf(f) }] as const] : [])));
-    this.doc.set({ v: 1, drop: this.doc.now.drop, add: [...this.doc.now.add.filter((f) => !(f.t === "edificio" && keys.has(f.key))), ...[...keys].map((key): Feature => ({ ...d, id: newId(), ...old.get(key), t: "edificio", key }))] });
+    this.doc.set({ ...this.doc.now, add: [...this.doc.now.add.filter((f) => !(f.t === "edificio" && keys.has(f.key))), ...[...keys].map((key): Feature => ({ ...d, id: newId(), ...old.get(key), t: "edificio", key }))] });
   }
 
   /** Se está dando forma al edificio seleccionado: sus asas están a la vista. */
@@ -269,6 +275,16 @@ export class Editor {
     this.temp = null;
     this.doc.merge([place(f, { ...formOf(f), high }), ...this.resting(b).map((o) => { const g = this.facadeOf(o); return place(g, { ...formOf(g), lift: (g.lift ?? 0) + by }); })]);
   }
+  /** Tejado de un edificio: el que se le ha puesto o, si no, el que trae. */
+  capOf(f: Facade): Cap { return f.cap ?? capOf(this.world.mould(this.world.building(f.key)!, f)); }
+  /** Le pone a un edificio otro tejado o, sin él, le devuelve el suyo. Sin `done`, solo lo enseña. */
+  roof(f: Facade, cap: Cap | undefined, done: boolean) {
+    if (!done) { this.preview({ ...f, cap }); return; }
+    this.temp = null;
+    this.doc.merge([place(f, { ...formOf(f), cap })]);
+  }
+  /** Se le está dando forma a un tejado: su asa está a la vista. */
+  get roofing() { return this.sel?.t === "edificio" && this.opt.edificio.parte === "tejado" && (this.tool === "elegir" || this.tool === "edificio"); }
   /** Quita un edificio con lo que tenga encima. Los que tienen interior no se pueden quitar: se quedaría en la calle. */
   raze(f: Facade) {
     const b = this.world.building(f.key)!, [ring] = ringsOf(b);
@@ -304,6 +320,19 @@ export class Editor {
     if (!two) { this.say("La línea tiene que entrar por una pared y salir por otra, sin pasar por un patio"); return; }
     if (this.settle(f, { plan: two[0] })) { this.cutting = false; this.other = { key: f.key, plan: two[1] }; this.panel.draw(); }
   }
+
+  // ——— figuras ———
+
+  /** Taller abierto, si lo está. */
+  workshop: Workshop | null = null;
+  /** Abre el taller con una figura nueva o con una que ya exista. */
+  craft(figure?: Figure) {
+    this.cancel(); this.keys.clear();
+    this.workshop = new Workshop(this.world.textures, figure, (made) => { if (made) this.keep([made]); this.workshop?.close(); this.workshop = null; });
+    this.root.append(this.workshop.root);
+  }
+  /** Guarda figuras entre los cambios y deja la primera lista para colocar. */
+  keep(list: Figure[]) { if (!list.length) return; this.doc.shape(list); this.opt.figura = figureKind(list[0].id); this.sel = null; this.use("figura"); }
 
   // ——— goma y pincel ———
 
@@ -419,9 +448,9 @@ export class Editor {
     const e = this.world.composer.lane(f.key)!, [r, l] = this.world.composer.profile(e).now, mix = (s: Side | undefined, now: Half): Half => ({ bay: s?.bay ?? now.bay, walk: s?.walk ?? now.walk });
     return { w: f.w ?? e.w, r: mix(f.r, r), l: mix(f.l, l) };
   }
-  axis(f: Road | Street): Pt[] { return f.t === "via" ? f.p : f.shift || f.ends ? this.world.composer.axis(f, this.roads) : points(this.world.composer.lane(f.key)!); }
+  axis(f: Road | Street): Pt[] { return f.t === "via" ? f.p : adrift(f) || f.ends ? this.world.composer.axis(f, this.roads) : points(this.world.composer.lane(f.key)!); }
   /** El mismo eje, con los trozos que se le hayan quitado. */
-  private spine(f: Road | Street): Pt[] { return f.t === "calle" && (f.shift || f.ends) ? this.world.composer.spine(f, this.roads) : this.axis(f); }
+  private spine(f: Road | Street): Pt[] { return f.t === "calle" && (adrift(f) || f.ends) ? this.world.composer.spine(f, this.roads) : this.axis(f); }
   /** Largo de una calle sin recortar. */
   span(f: Road) { return this.world.composer.lane(f.key)!.len; }
   private get roads() { return this.doc.now.add.filter((f): f is Road => f.t === "calle"); }
@@ -429,6 +458,20 @@ export class Editor {
   shift(f: Road, s: number, v: number): Road {
     const shift = moveTo(f.shift, s, clamp(Math.round(v * 20) / 20, -FARTHEST, FARTHEST), this.opt.tramo === "todo").map(([q, o]): Pt => [cm(q), cm(clamp(o, -FARTHEST, FARTHEST))]), { shift: _, ...rest } = f;
     return shift.some((q) => q[1]) ? { ...rest, shift } : rest;
+  }
+  /** Giro que se está cambiando: el de toda la calle o el de la parte que se ha señalado. */
+  turnOf(f: Road, s: number): Turn { const part = this.opt.tramo === "aqui"; return turnAt(f, s, part) ?? { s: cm(s), a: 0, ...(part ? { l: Math.min(this.opt.trozo, this.span(f)) } : {}) }; }
+  /** Gira una calle, entera o por partes, alrededor del punto en que se ha hecho clic. */
+  twist(f: Road, s: number, change: Partial<Turn>): Road {
+    const old = this.turnOf(f, s), next = { ...old, ...change }, most = steepest(next, this.span(f)), a = clamp(Math.round(next.a * 2) / 2, -most, most), turn = [...(f.turn ?? []).filter((t) => t !== old), ...(a ? [{ ...next, a }] : [])], { turn: _, ...rest } = f;
+    return turn.length ? { ...rest, turn } : rest;
+  }
+  /** Eje de giro de una calle, hacia dónde iba sin girar y lo que está girada. */
+  private helm(f: Road | Street): { at: Pt; dir: Pt; right: Pt; a: number } {
+    const s = this.section(f, this.sel!.at);
+    if (f.t === "via") return { at: [s.x, s.z], dir: [s.nz, -s.nx], right: [s.nx, s.nz], a: 0 };
+    const t = this.turnOf(f, s.s), { cum, right } = this.world.composer.profile(this.world.composer.lane(f.key)!), i = cum.reduce((m, c, k) => (Math.abs(c - t.s) < Math.abs(cum[m] - t.s) ? k : m), 0), [nx, nz] = right[i];
+    return { at: this.world.composer.spine(f, this.roads)[i], dir: [nz, -nx], right: [nx, nz], a: t.a };
   }
   /** Corte de la calle en el punto en que se ha hecho clic. */
   section(f: Road | Street, at: Pt): Section {
@@ -442,7 +485,7 @@ export class Editor {
     // la acera sin tocar no es igual de ancha en toda la calle: aquí se enseña lo que mide en este punto
     let far = 0, off = 0;
     if (f.t === "calle") {
-      const e = this.world.composer.lane(f.key)!, { line, cuts, cum } = this.world.composer.profile(e), i = f.shift || f.ends ? (best.t > 0.5 ? best.i : best.i - 1) : line.reduce((m, q, k) => (Math.hypot(q[0] - best.x, q[1] - best.z) < Math.hypot(line[m][0] - best.x, line[m][1] - best.z) ? k : m), 0);
+      const e = this.world.composer.lane(f.key)!, { line, cuts, cum } = this.world.composer.profile(e), i = adrift(f) || f.ends ? (best.t > 0.5 ? best.i : best.i - 1) : line.reduce((m, q, k) => (Math.hypot(q[0] - best.x, q[1] - best.z) < Math.hypot(line[m][0] - best.x, line[m][1] - best.z) ? k : m), 0);
       far = cum[i]; off = this.world.composer.offsets(f, this.roads)[i];
       for (const [k, side] of [["r", 0], ["l", 1]] as const) if (f[k]?.walk === undefined && !cuts[side][i].cross) s[k] = { ...s[k], walk: Math.max(0, Math.round((cuts[side][i].out - (f.carry ? 0 : off * (side ? -1 : 1)) - e.w / 2 - Math.max(cuts[side][i].bay, deep(s[k]))) * 10) / 10) };
     }
@@ -450,10 +493,10 @@ export class Editor {
   }
   /** Copia las medidas de un tramo a toda la calle. En los tramos dibujados al revés, los lados se cruzan. */
   spread(f: Road) {
-    const e = this.world.composer.lane(f.key)!, all = sameStreet(this.world.composer.streets, e), { add, drop } = this.doc.now, keys = new Set([...all.keys()].map((o) => keyOf.road(o, 10)));
-    const { id: _, key: __, l, r, one, shift, ends: ___, rest: ____, ...rest } = f, by = shift ? offsetAt(shift, this.section(f, this.sel!.at).s) : 0;
+    const e = this.world.composer.lane(f.key)!, all = sameStreet(this.world.composer.streets, e), { add } = this.doc.now, keys = new Set([...all.keys()].map((o) => keyOf.road(o, 10)));
+    const { id: _, key: __, l, r, one, shift, ends: ___, rest: ____, turn: _____, ...rest } = f, by = shift ? offsetAt(shift, this.section(f, this.sel!.at).s) : 0;
     const fresh = [...all].map(([o, flip]): Road => ({ ...rest, id: o === e && f.id ? f.id : newId(), key: keyOf.road(o, 10), ...(l || r ? (flip ? { l: r, r: l } : { l, r }) : {}), ...(one !== undefined ? { one: (flip ? -one || 0 : one) as Road["one"] } : {}), ...(by ? { shift: [[cm(o.len / 2), flip ? -by : by]] as Pt[] } : {}) }));
-    this.doc.set({ v: 1, drop, add: [...add.filter((o) => !(o.t === "calle" && keys.has(o.key))), ...fresh] });
+    this.doc.set({ ...this.doc.now, add: [...add.filter((o) => !(o.t === "calle" && keys.has(o.key))), ...fresh] });
   }
 
   /** Punta que se está alargando, y hasta dónde: al soltar sale un tramo nuevo. */
@@ -508,6 +551,10 @@ export class Editor {
   /** Asas de lo seleccionado, con su sitio. */
   grips(): { g: Grip; at: Pt; /** Altura sobre el terreno. */ up?: number }[] {
     const f = this.view(), b = this.building;
+    if (f?.t === "edificio" && b && !f.gone && this.roofing) {
+      const c = this.capOf(f), [r] = ringsOf(b), q = boxOf(r), x = (q.x0 + q.x1) / 2, z = (q.z0 + q.z1) / 2;
+      return c.k === "plano" ? [] : [{ g: { k: "cumbre" }, at: [x, z], up: b.t + c.h - this.world.terrain.bare(x, z) }];
+    }
     if (f?.t === "edificio" && b && !f.gone && this.molding && !this.cutting) return ringsOf(b).flatMap((r, ring) => {
       const spot = (k: "esquina" | "pared", i: number, [x, z]: Pt) => ({ g: { k, ring, i } as Grip, at: [x, z] as Pt, up: b.t - this.world.terrain.bare(x, z) });
       return [...r.map((q, i) => spot("esquina", i, q)), ...r.flatMap((q, i) => { const o = r[(i + 1) % r.length]; return Math.hypot(q[0] - o[0], q[1] - o[1]) > this.scale * 34 ? [spot("pared", i, [(q[0] + o[0]) / 2, (q[1] + o[1]) / 2])] : []; })];
@@ -517,11 +564,16 @@ export class Editor {
     if ((f.t === "suelo" || f.t === "borrado") && f.r) return [];
     if (f.t === "arbol") return [{ g: { k: "radio" }, at: [f.x + Math.cos(this.orbit.yaw) * f.r, f.z - Math.sin(this.orbit.yaw) * f.r] }];
     if (f.t === "objeto") { const d = Math.max(2, this.scale * 42); return [{ g: { k: "giro" }, at: [f.x + Math.sin(f.a) * d, f.z + Math.cos(f.a) * d] }]; }
+    if (f.t === "pegatina" || f.t === "rampa") {
+      const long = f.t === "pegatina" ? f.l / 2 : f.k === "vado" ? f.d : f.d / 2 + f.r;
+      return [...(f.t === "pegatina" ? [{ g: { k: "giro" } as Grip, at: spotOf(f, 0, long + Math.max(0.5, this.scale * 30)) }] : []), { g: { k: "ancho" }, at: spotOf(f, f.w / 2, f.t === "rampa" && f.k === "vado" ? f.d / 2 : 0) }, { g: { k: "largo" }, at: spotOf(f, 0, f.t === "rampa" && f.k === "elevado" ? f.d / 2 : long) }];
+    }
     const out: { g: Grip; at: Pt }[] = [];
     if (f.t === "calle" || f.t === "via") {
       if (f.t === "calle" && f.gone) return [];
       const s = this.section(f, this.sel!.at);
       for (const side of [1, -1] as const) { const h = side > 0 ? s.r : s.l, at = (d: number): Pt => [s.x + s.nx * d * side, s.z + s.nz * d * side]; out.push({ g: { k: "calzada", side }, at: at(s.w / 2) }, { g: { k: "acera", side }, at: at(s.w / 2 + s.deep(h) + h.walk) }); }
+      { const { at, dir, right, a } = this.helm(f), d = Math.max(7, this.scale * 80), t = (a * Math.PI) / 180; out.push({ g: { k: "timon" }, at: [at[0] + (dir[0] * Math.cos(t) + right[0] * Math.sin(t)) * d, at[1] + (dir[1] * Math.cos(t) + right[1] * Math.sin(t)) * d] }); }
       out.push({ g: { k: "eje" }, at: [s.x, s.z] });
       if (f.t === "calle") { const line = this.axis(f); out.push({ g: { k: "punta", end: 0 }, at: line[0] }, { g: { k: "punta", end: 1 }, at: line[line.length - 1] }); return out; }
     }
@@ -551,6 +603,21 @@ export class Editor {
   }
   private pull(f: Feature, g: Grip, to: Pt): Feature {
     if ("ring" in g) return f.t === "edificio" ? { ...f, plan: this.bend(f, g, to) } : f;
+    if (g.k === "cumbre") {
+      if (f.t !== "edificio") return f;
+      // se mide en vertical: cuántos píxeles ocupa un metro a esa altura
+      const [{ at, up = 0 }] = this.grips(), a = this.screen(...at, up), b = this.screen(...at, up + 1), c = this.capOf(f), by = a && b ? (this.press!.y - this.mouse.y) / Math.max(3, a[1] - b[1]) : 0;
+      return { ...f, cap: { ...c, h: cm(clamp(Math.round((c.h + by) * 20) / 20, 0.2, HIGHEST)) } };
+    }
+    if (g.k === "timon" && (f.t === "calle" || f.t === "via")) {
+      const { at, dir, right } = this.helm(f), dx = to[0] - at[0], dz = to[1] - at[1], a = (Math.atan2(dx * right[0] + dz * right[1], dx * dir[0] + dz * dir[1]) * 180) / Math.PI;
+      return f.t === "calle" ? this.twist(f, this.section(f, this.sel!.at).s, { a }) : twirl(f, foot(f.p, this.sel!.at).s, this.mouse.alt ? a : Math.round(a), this.opt.tramo === "aqui" ? this.opt.trozo : undefined);
+    }
+    if ((g.k === "ancho" || g.k === "largo") && (f.t === "pegatina" || f.t === "rampa")) {
+      const [u, v] = inside(f, ...to), size = (n: number, lo: number, hi: number) => clamp(Math.round(n * 20) / 20, lo, hi);
+      if (g.k === "ancho") return { ...f, w: size(Math.abs(u) * 2, f.t === "pegatina" ? 0.1 : 0.6, 30) };
+      return f.t === "pegatina" ? { ...f, l: size(Math.abs(v) * 2, 0.1, 30) } : { ...f, d: f.k === "vado" ? size(v, 0.4, 6) : size(Math.abs(v) * 2, 1, 20) };
+    }
     if (g.k === "punta") return f.t === "calle" ? this.tug(f, g.end, to) : f;
     if (g.k === "eje" && (f.t === "calle" || f.t === "via")) {
       const s = this.section(f, this.sel!.at), by = (to[0] - s.x) * s.nx + (to[1] - s.z) * s.nz;
@@ -562,7 +629,7 @@ export class Editor {
       return { ...f, [key]: { ...f[key], walk: clamp(Math.round((d - s.w / 2 - s.deep(h)) * 10) / 10, 0, 15) } };
     }
     if (f.t === "arbol") return { ...f, r: clamp(Math.round(Math.hypot(to[0] - f.x, to[1] - f.z) * 10) / 10, 0.4, 9) };
-    if (f.t === "objeto") { const a = Math.atan2(to[0] - f.x, to[1] - f.z), step = Math.PI / 12; return { ...f, a: this.mouse.alt ? a : Math.round(a / step) * step }; }
+    if (f.t === "objeto" || f.t === "pegatina") { const a = Math.atan2(to[0] - f.x, to[1] - f.z), step = Math.PI / 12; return { ...f, a: this.mouse.alt ? a : Math.round(a / step) * step }; }
     if (!("p" in f) || !("i" in g)) return f;
     return { ...f, p: g.k === "medio" ? [...f.p.slice(0, g.i), to, ...f.p.slice(g.i)] : f.p.map((q, i) => (i === g.i ? to : q)) } as Feature;
   }
@@ -600,7 +667,7 @@ export class Editor {
     else if (e.button === 1 || this.keys.has("Space")) this.press.act = "pasear";
     else if (grip && !(this.drawing && this.tool === "calle")) { this.press.act = "asa"; this.grip = grip; this.vertex = grip.k === "punto" || grip.k === "esquina" ? grip.i : -1; if ("ring" in grip) { this.ring = grip.ring; this.lift(); } }
     else if (this.striking && at) { this.press.act = "tachar"; this.struck = []; }
-    else if (this.tool === "arbol" || this.tool === "objeto") this.press.act = "hilera";
+    else if (this.planting) this.press.act = "hilera";
     else if (this.tip && at) { this.press.act = "frotar"; this.hover = null; this.draft = [this.figure ? this.snap(at) : at]; }
     else if (this.molding && !this.cutting && at && this.over(at)) { this.press.act = "mover"; this.lift(); }
     else if (this.tool === "elegir" && at && f && !still(f) && this.over(at)) this.press.act = "mover";
@@ -618,6 +685,16 @@ export class Editor {
     return this.tool === "borrar" && h?.t === "edificio" && this.facadeOf(h.o).gone ? null : h;
   }
 
+  /** Se colocan piezas de una en una con cada clic. */
+  get planting() { return this.tool === "arbol" || this.tool === "objeto" || this.tool === "figura" || this.tool === "pegatina"; }
+  /** Mueble o figura que se está colocando. */
+  get goods() { return this.tool === "figura" ? this.opt.figura : this.opt.objeto; }
+  /** Sitio de una figura de pared en la fachada que se señala. Con Alt queda suelta. */
+  private hang(kind: string, at: Pt, scale = 1) {
+    if (!figureOf(kind)?.wall || this.mouse.alt) return null;
+    const front = this.orbit.blocked(this.mouse.x, this.mouse.y, innerWidth, innerHeight, this.world.buildings);
+    return mount(this.game.map.rings, kind, scale, front ? [front.point.x, front.point.z] : at);
+  }
   /** Lo que la goma puede señalar. */
   private get erasable(): Kind[] { const { que, calles, edificios } = this.opt.goma; return ([["muro", que.muros], ["arbol", que.arboles], ["objeto", que.objetos], ["coche", que.coches], ["zona", true], ["edificio", edificios], ["calle", calles]] as [Kind, boolean][]).flatMap(([k, on]) => (on ? [k] : [])); }
 
@@ -639,11 +716,13 @@ export class Editor {
     if (p.act === "tachar") { this.strike(at); return; }
     if (p.act === "hilera") { this.cursor = at; this.draft = [p.at]; this.placing(); return; }
     if (!p.from) return;
-    if (p.act === "asa") { const g = this.grip!, line = g.k === "punto" || g.k === "medio" || g.k === "esquina" || g.k === "pared"; this.preview(this.pull(p.from, g, line ? this.snap(at, "ring" in g ? undefined : neighbour(p.from, g)) : at)); if (g.k === "eje" || g.k === "punta") this.panel.draw(); return; }
+    if (p.act === "asa") { const g = this.grip!, line = g.k === "punto" || g.k === "medio" || g.k === "esquina" || g.k === "pared"; this.preview(this.pull(p.from, g, line ? this.snap(at, "ring" in g ? undefined : neighbour(p.from, g)) : at)); if (g.k === "eje" || g.k === "punta" || g.k === "timon" || g.k === "cumbre" || g.k === "ancho" || g.k === "largo") this.panel.draw(); return; }
     if (p.act === "mover") {
       const f = p.from, dx = at[0] - p.at[0], dz = at[1] - p.at[1];
       if (f.t === "edificio") this.preview({ ...f, move: this.along(f, dx, dz) });
       else if ("p" in f) this.preview({ ...f, p: f.p.map(([x, z]): Pt => [x + dx, z + dz]) } as Feature);
+      else if (f.t === "rampa") this.preview(resit(this.world, f, at));
+      else if (f.t === "objeto" && figureOf(f.k)?.wall) this.preview({ ...f, ...(this.hang(f.k, at, f.s) ?? { x: f.x + dx, z: f.z + dz }) });
       else if (f.t !== "calle" && f.t !== "corte") this.preview({ ...f, x: f.x + dx, z: f.z + dz });
     }
   }
@@ -663,7 +742,7 @@ export class Editor {
     if (p.moved) {
       const f = this.temp, { reach } = this;
       this.reach = null;
-      if (f?.t === "edificio" && p.from?.t === "edificio") { if (p.act === "mover") this.settle(p.from, { move: f.move }); else this.settle(p.from, { plan: f.plan }); }
+      if (f?.t === "edificio" && p.from?.t === "edificio") { if (this.grip?.k === "cumbre") this.roof(p.from, f.cap, true); else if (p.act === "mover") this.settle(p.from, { move: f.move }); else this.settle(p.from, { plan: f.plan }); }
       else if (reach && f?.t === "calle") { const via = this.extend(f, reach); this.temp = null; this.sel = { t: "via", id: via.id, at: [(via.p[0][0] + via.p[1][0]) / 2, (via.p[0][1] + via.p[1][1]) / 2] }; const { now } = this.doc; this.doc.set({ ...now, add: [...now.add.map((o) => (o.id === f.id ? f : o)), via] }); }
       else if (p.act === "tachar") { const { struck } = this; this.struck = []; this.doc.add(struck); }
       else if ((p.act === "asa" || p.act === "mover") && f) { if (this.grip?.k === "medio") this.vertex = this.grip.i; this.commit("p" in f ? ({ ...f, p: tidy(f.p) } as Feature) : still(f) ? f : ({ ...f, x: cm((f as Tree).x), z: cm((f as Tree).z) } as Feature)); }
@@ -684,7 +763,7 @@ export class Editor {
   private click() {
     const at = this.ground();
     if (!at) return;
-    if (this.tool === "arbol" || this.tool === "objeto") { this.draft = []; this.cursor = at; this.doc.add(this.row()); return; }
+    if (this.planting) { this.draft = []; this.cursor = at; const list = this.row(); if (!list.length && this.tool === "pegatina") this.say(this.opt.pegar.que === "vado" ? "Acércate a un bordillo" : "Haz clic en la calzada de una calle"); this.doc.add(list); return; }
     if (this.tool === "hueco") { this.breach(at); return; }
     if (this.tool === "calle" && this.opt.unir) { this.tie(at); return; }
     if (this.striking) { this.toggle(at); return; }
@@ -756,29 +835,32 @@ export class Editor {
   /** Árboles o muebles que se están colocando: uno, o una fila desde donde empezó el arrastre. */
   private row(): Feature[] {
     const { tool, opt, cursor, draft } = this;
-    if (!cursor) return [];
+    if (!cursor || (tool === "figura" && !figureOf(opt.figura))) return [];
+    if (tool === "pegatina") { const f = stamp(this.world, cursor); return f ? [f] : []; }
+    const wall = tool === "arbol" || draft.length ? null : this.hang(this.goods, cursor);
+    if (wall) return [{ id: newId(), t: "objeto", k: this.goods, x: cm(wall.x), z: cm(wall.z), a: wall.a }];
     const line: Pt[] | null = draft.length ? [draft[0], this.mouse.shift ? this.snap(cursor, draft[0]) : cursor] : null, step = tool === "arbol" ? opt.paso : opt.hueco;
     const spots = line && lengthOf(line) >= step ? along(line, step, 0) : [{ x: cursor[0], z: cursor[1], dx: 0, dz: 0 }];
-    const a = tool === "objeto" ? this.facing(spots[0]) + opt.giro : 0;
+    const a = tool === "arbol" ? 0 : this.facing(spots[0]) + opt.giro;
     return spots.map((s): Feature => tool === "arbol"
       ? { id: newId(), t: "arbol", k: opt.arbol, x: cm(s.x), z: cm(s.z), r: opt.copa }
-      : { id: newId(), t: "objeto", k: opt.objeto, x: cm(s.x), z: cm(s.z), a });
+      : { id: newId(), t: "objeto", k: this.goods, x: cm(s.x), z: cm(s.z), a });
   }
   /** Rumbo de un mueble: paralelo a su fila o a la calle que tenga al lado, de cara a la calzada; las señales, de cara al tráfico. */
   private facing(s: { x: number; z: number; dx: number; dz: number }) {
     const { streets } = this.world, n = streets.nearest(s.x, s.z, 40), side = !n || n.side >= 0 ? 0 : Math.PI, head = s.dx || s.dz ? Math.atan2(-s.dx, -s.dz) : n ? streets.at(n.e, n.s).a : 0;
-    let a = head + (SIGNS.has(this.opt.objeto) ? 0 : Math.PI / 2) + side;
+    let a = head + (SIGNS.has(this.goods) ? 0 : Math.PI / 2) + side;
     // una fila trazada en sentido contrario a la calle no se vuelve de espaldas
     if (n && (s.dx || s.dz) && Math.cos(head - streets.at(n.e, n.s).a) < 0) a += Math.PI;
     return Math.atan2(Math.sin(a), Math.cos(a));
   }
   private placing() {
     const list = this.row();
-    this.models.show({ trees: list.flatMap((f): Plant[] => (f.t === "arbol" ? [{ ...f, key: "", seed: 1 }] : [])), things: list.flatMap((f): Thing[] => (f.t === "objeto" ? [{ ...f, key: "" }] : [])) });
+    this.models.show({ trees: list.flatMap((f): Plant[] => (f.t === "arbol" ? [{ ...f, key: "", seed: 1 }] : [])), things: list.flatMap((f): Thing[] => (f.t === "objeto" ? [{ ...f, key: "" }] : [])), decals: list.filter((f) => f.t === "pegatina" || f.t === "rampa") });
   }
   spin(steps: number) {
     const f = this.view(), a = (steps * Math.PI) / 12;
-    if (f?.t === "objeto") this.commit({ ...f, a: Math.atan2(Math.sin(f.a + a), Math.cos(f.a + a)) }); else if (this.tool === "objeto") { this.opt.giro += a; this.point(); }
+    if (f?.t === "objeto" || f?.t === "pegatina") this.commit({ ...f, a: Math.atan2(Math.sin(f.a + a), Math.cos(f.a + a)) }); else if (this.tool === "pegatina") { stamps.giro += a; this.point(); } else if (this.planting) { this.opt.giro += a; this.point(); }
   }
 
   /** El cursor se ha movido sin nada pulsado. */
@@ -789,7 +871,7 @@ export class Editor {
     if (at && this.figure) { this.cursor = this.snap(at); return; }
     this.slot = at && this.striking ? vacancy(this.doc.now, ...at) ?? slotAt(this.world, ...at) : null;
     if (!at) { this.hover = null; return; }
-    if (this.tool === "arbol" || this.tool === "objeto") { this.placing(); return; }
+    if (this.planting) { this.placing(); return; }
     this.hover = this.find(at);
     if (this.tool === "hueco") { if (this.hover?.t === "muro") { const s = foot(linePoints(this.hover.o.p), at); this.cursor = [s.x, s.z]; this.snapped = true; } return; }
     if (this.drawing) {
@@ -831,6 +913,7 @@ export class Editor {
   }
 
   private key(e: KeyboardEvent) {
+    if (this.workshop) return;
     if ((e.target as Element).matches?.("input:not([type=range]):not([type=checkbox]), select")) { if (e.code === "Escape" || (e.code === "Enter" && (e.target as Element).matches("[type=number]"))) (e.target as HTMLElement).blur(); return; }
     const mod = e.ctrlKey || e.metaKey, { code } = e;
     if (e.key === "Shift") { this.mouse.shift = true; this.point(); }
@@ -873,9 +956,3 @@ export class Editor {
 const barrier = (k: number, p: Pt[], h?: number): Barrier => ({ k, ...(h ? { h } : {}), p: p.flatMap(([x, z]) => [x * 10, z * 10]), key: "" });
 /** Punto que precede a un asa, para enderezar respecto a él. */
 function neighbour(f: Feature, g: Grip): Pt | undefined { if (!("p" in f) || !("i" in g)) return undefined; return f.p[g.i - 1] ?? f.p[g.k === "punto" ? g.i + 1 : f.p.length - 1]; }
-/** Pie de un punto sobre una línea, y metros recorridos hasta él. */
-function foot(p: Pt[], at: Pt) {
-  let best = { d: Infinity, x: 0, z: 0, s: 0 }, s = 0;
-  for (let i = 1; i < p.length; i++) { const q = project(at[0], at[1], p[i - 1], p[i]), l = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (q.d < best.d) best = { d: q.d, x: q.x, z: q.z, s: s + l * q.t }; s += l; }
-  return best;
-}
