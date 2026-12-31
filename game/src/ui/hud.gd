@@ -530,6 +530,7 @@ func close_modal() -> void:
 		modal.queue_free()
 		modal = null
 		Sfx.ui("cerrar", -10.0)
+		Game.save_settings()
 	get_tree().paused = false
 
 

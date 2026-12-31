@@ -15,7 +15,7 @@ var gates := {}
 var parcels := {}
 var packs := {"basico": true}
 var stats := {}
-var settings := {"quality": 1, "sensitivity": 1.0, "volume": 0.8, "music": true, "debug": false}
+var settings := {"quality": 1, "sensitivity": 1.0, "volume": 0.8, "vibration": true, "debug": false}
 var tutorial := 0
 var seen := {}
 
@@ -69,6 +69,11 @@ func spend(v: int) -> bool:
 
 func notify(text: String, icon := "info", color := Color.WHITE) -> void:
 	toast.emit(text, icon, color)
+
+
+func buzz(ms: int) -> void:
+	if settings["vibration"]:
+		Input.vibrate_handheld(ms)
 
 
 func add_stat(key: String, v: float) -> void:

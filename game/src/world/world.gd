@@ -61,6 +61,8 @@ func _sky() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 1.6
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		env.tonemap_exposure = 0.66     # móviles sin Vulkan: este renderizador sale más claro
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Color("cfe6ea")

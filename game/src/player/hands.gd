@@ -291,6 +291,7 @@ func _work(dt: float) -> void:
 			_chips(9)
 			Sfx.at("hacha", target_point(), 0.0, 1.05)
 			Game.camera.shake(0.22)
+			Game.buzz(18)
 			_apply(float(td["power"]))
 		if _swing >= 1.0:
 			_swing = 0.0
@@ -317,6 +318,7 @@ func _apply(work: float) -> void:
 			_manual = null
 			var p := t.fell(cut_pos, player.global_position)
 			Game.camera.shake(0.7)
+			Game.buzz(60)
 			_set_target(p)
 	else:
 		var p: WoodPiece = target

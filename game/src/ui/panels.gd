@@ -208,6 +208,11 @@ static func pause(hud: HUD) -> Control:
 			Game.save_settings()
 			hud._open(pause(hud), true)))
 	var left := UI.vbox(16, [_slider("sonido", "volume", 0.0, 1.0), _slider("camara", "sensitivity", 0.3, 2.5), q,
+		UI.button("mano", "Vibración", UI.GREEN if Game.settings["vibration"] else UI.GREY, func() -> void:
+			Game.settings["vibration"] = not Game.settings["vibration"]
+			Game.save_settings()
+			Game.buzz(40)
+			hud._open(pause(hud), true), 26),
 		UI.button("info", "Datos de rendimiento", UI.GREEN if Game.settings["debug"] else UI.GREY, func() -> void:
 			Game.settings["debug"] = not Game.settings["debug"]
 			hud._open(pause(hud), true), 26)])

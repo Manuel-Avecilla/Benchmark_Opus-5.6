@@ -437,6 +437,36 @@ func test_rutas_en_camion() -> void:
 		await secs(0.1)
 
 
+func test_agua() -> void:
+	# ni a pie ni en vehículo se puede quedar atrapado en el lago o el mar
+	for q: Array in [[Vector2(20, 30), Vector2(20, -5)], [Vector2(0, 125), Vector2(0, 175)]]:
+		var a := GeoMap.ground(Vector3(q[0].x, 0, q[0].y))
+		var d: Vector2 = (q[1] - q[0]).normalized()
+		put(a.x, a.z)
+		Game.camera.yaw = atan2(-d.x, -d.y)
+		Input.action_press("arriba")
+		await secs(8.0)
+		Input.action_release("arriba")
+		check(Game.player.global_position.y > GeoMap.WATER_Y - 1.0, "a pie hacia %s no se hunde (y=%.2f)" % [q[1], Game.player.global_position.y])
+		var v := Vehicle.create("camioneta")
+		Game.world.add_child(v)
+		v.global_transform = Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.y)), a + Vector3(0, 0.6, 0))
+		await secs(1.0)
+		v.enter(Game.player)
+		Input.action_press("arriba")
+		await secs(8.0)
+		Input.action_release("arriba")
+		check(v.global_position.y > GeoMap.WATER_Y - 1.0, "la camioneta hacia %s no se hunde (y=%.2f)" % [q[1], v.global_position.y])
+		Input.action_press("abajo")
+		var p0 := v.global_position
+		await secs(4.0)
+		Input.action_release("abajo")
+		check(p0.distance_to(v.global_position) > 3.0, "y puede volver marcha atrás (%.1f m)" % p0.distance_to(v.global_position))
+		v.exit()
+		v.queue_free()
+		await secs(0.1)
+
+
 func test_grua() -> void:
 	var v := Vehicle.create("camion_grua")
 	Game.world.add_child(v)

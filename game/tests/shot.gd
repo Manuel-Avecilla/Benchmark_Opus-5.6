@@ -29,8 +29,10 @@ func _ready() -> void:
 ## --fixed-fps). El juego usa CPUParticles3D, así que no afecta a los efectos.
 func wait(s: float) -> void:
 	RenderingServer.render_loop_enabled = false
+	get_viewport().disable_3d = true        # con Vulkan se sigue dibujando pese a lo anterior
 	for i in ceili(s * 60.0):
 		await get_tree().physics_frame
+	get_viewport().disable_3d = false
 	RenderingServer.render_loop_enabled = true
 
 
