@@ -1,0 +1,742 @@
+extends Node
+## Batería de pruebas del juego real, sin ventana.
+## Uso: godot --headless --path game --fixed-fps 60 res://tests/run_tests.tscn -- [filtro]
+
+var main: Main
+var ok := 0
+var bad := 0
+var _cur := ""
+
+
+func _ready() -> void:
+	var filter := Array(OS.get_cmdline_user_args())
+	Save.path = "user://pruebas_%d.json" % OS.get_process_id()
+	for m in get_method_list():
+		var n: String = m["name"]
+		if not n.begins_with("test_") or (not filter.is_empty() and not filter.any(func(f: String) -> bool: return f in n)):
+			continue
+		_cur = n.trim_prefix("test_")
+		var t0 := Time.get_ticks_msec()
+		var b0 := bad
+		await fresh()
+		await call(n)
+		print("%s %-26s %d ms" % ["ok  " if bad == b0 else "MAL ", _cur, Time.get_ticks_msec() - t0])
+	Save.erase()
+	print("RESULTADO: %d comprobaciones correctas, %d fallidas" % [ok, bad])
+	get_tree().quit(1 if bad else 0)
+
+
+func check(c: bool, msg: String) -> void:
+	if c:
+		ok += 1
+	else:
+		bad += 1
+		print("     ✗ %s: %s" % [_cur, msg])
+
+
+func near(a: float, b: float, tol: float, msg: String) -> void:
+	check(absf(a - b) <= tol, "%s (%.4f ≠ %.4f)" % [msg, a, b])
+
+
+func secs(s: float) -> void:
+	for i in ceili(s * 60.0):
+		await get_tree().physics_frame
+
+
+func fresh(keep_save := false) -> void:
+	if main:
+		main.queue_free()
+		await get_tree().process_frame
+		await get_tree().process_frame
+	Main.skip_title = true
+	Main.new_game = not keep_save
+	main = load("res://src/main.tscn").instantiate()
+	add_child(main)
+	await secs(0.4)
+
+
+func put(x: float, z: float, look := Vector3.INF) -> void:
+	var p: Player = Game.player
+	p.global_position = GeoMap.ground(Vector3(x, 0, z)) + Vector3(0, 0.15, 0)
+	p.velocity = Vector3.ZERO
+	if look.is_finite():
+		p.face(look)
+
+
+func log_at(pos: Vector3, len_ := 2.0, r := 0.12, sp := "pino", kind := "log") -> WoodPiece:
+	return Game.wood.spawn(WoodData.make_log(sp, len_, r, r * 0.9, 1.0, kind), Transform3D(Basis(Vector3.RIGHT, PI * 0.5), pos))
+
+
+func board_at(pos: Vector3, kind := "plank", len_ := 2.0, sp := "pino") -> WoodPiece:
+	return Game.wood.spawn(WoodData.make_board(kind, sp, len_, 0.24, 0.07), Transform3D(Basis(Vector3.RIGHT, PI * 0.5), pos))
+
+
+func give_parcel(id := "p_pinar") -> Parcel:
+	Game.money = maxi(Game.money, 100000)
+	for p: Parcel in Game.world.parcels:
+		if p.id == id:
+			p.buy()
+			return p
+	return null
+
+
+func cell_pos(p: Parcel, x: int, y: int, h := 0.0) -> Vector3:
+	return p.to_global(Vector3((x + 0.5) * 2.0, h, (y + 0.5) * 2.0))
+
+
+## ------------------------------------------------------------- madera
+
+func test_volumen_al_cortar() -> void:
+	seed(7)
+	for i in 300:
+		var d := WoodData.make_log("roble", randf_range(0.6, 20), randf_range(0.1, 0.9), 0.1, 1.1)
+		for k in randi() % 5:
+			d.branches.append({"t": randf_range(0.2, d.length), "yaw": randf() * TAU, "pitch": 1.0, "len": 1.5, "r0": 0.06, "r1": 0.03})
+		var s := d.split(randf_range(0.2, d.length - 0.2))
+		if absf(s[0].volume() + s[1].volume() - d.volume()) > 1e-6 or s[0].branches.size() + s[1].branches.size() != d.branches.size():
+			check(false, "no conserva volumen/ramas en el caso %d" % i)
+			return
+	check(true, "")
+	var a := WoodData.make_log("nogal", 3.0, 0.3, 0.2, 1.07)
+	a.branches.append({"t": 1.0, "yaw": 1.0, "pitch": 0.9, "len": 1.2, "r0": 0.05, "r1": 0.03})
+	var b := WoodData.from_dict(JSON.parse_string(JSON.stringify(a.to_dict())))
+	near(a.volume(), b.volume(), 1e-6, "el JSON conserva el volumen")
+	check(a.value() == b.value() and b.branches.size() == 1, "el JSON conserva valor y ramas")
+
+
+func test_troceado_no_regala() -> void:
+	# trocear en rodajas nunca puede aumentar el valor total de forma apreciable
+	var d := WoodData.make_log("pino", 6.0, 0.16, 0.10)
+	var v := 0
+	var rest := d
+	for i in 12:
+		var s := rest.split(0.48)
+		v += s[0].value()
+		rest = s[1]
+	check(v + rest.value() <= d.value() + 6, "rodajas %d > tronco %d" % [v + rest.value(), d.value()])
+
+
+func test_ciclo_talar_vender() -> void:
+	var p: Player = Game.player
+	check(p.tool_id() == "", "se empieza sin herramienta en la mano")
+	var axe: ToolItem = get_tree().get_first_node_in_group("tool_item")
+	check(axe != null, "hay un hacha en la cabaña")
+	put(axe.global_position.x + 0.8, axe.global_position.z)
+	await secs(0.3)
+	axe.interact()
+	await secs(0.3)
+	check(p.tool_id() == "hacha_vieja", "recoge el hacha")
+	var tree: ForestTree = null
+	for t: ForestTree in Game.world.trees:
+		if t.species == "pino" and t.data.r0 < 0.17:
+			tree = t
+			break
+	var vol := tree.data.volume()
+	put(tree.global_position.x + 1.1, tree.global_position.z, tree.global_position)
+	await secs(0.5)
+	check(p.hands.target == tree, "enfoca el árbol de delante")
+	var t := 0.0
+	while tree.state == ForestTree.State.STANDING and t < 30.0:
+		p.hands.set_working(true)
+		await secs(0.1)
+		t += 0.1
+	check(tree.state == ForestTree.State.STUMP, "el árbol cae")
+	check(t > 1.5 and t < 15.0, "talar un pino tarda %.1f s" % t)
+	p.hands.set_working(false)
+	var trunk: WoodPiece = null
+	for w in Game.wood.pieces:
+		trunk = w
+	check(trunk != null, "aparece el tronco físico")
+	if trunk == null:
+		return
+	near(trunk.data.volume() + PI * tree.stump_h * pow(tree.data.radius_at(tree.stump_h * 0.5), 2), vol, vol * 0.03, "tronco + tocón = árbol")
+	await secs(4.0)
+	check(trunk.linear_velocity.length() < 0.6, "el tronco se asienta (v=%.2f)" % trunk.linear_velocity.length())
+	check(trunk.global_position.y > GeoMap.height(trunk.global_position.x, trunk.global_position.z) - 0.1, "no se hunde en el terreno")
+	# trocear por donde está el jugador
+	var n0: int = Game.wood.pieces.size()
+	var at := trunk.axis_point(2.0)
+	put(at.x + 0.9, at.z + 0.2, at)
+	await secs(0.4)
+	t = 0.0
+	while Game.wood.pieces.size() == n0 and t < 20.0:
+		p.hands.set_working(true)
+		await secs(0.1)
+		t += 0.1
+	check(Game.wood.pieces.size() == n0 + 1, "un corte crea una pieza más (%.1f s)" % t)
+	p.hands.set_working(false)
+	# coger y llevar a la báscula
+	await secs(0.5)
+	check(p.hands.can_grab(), "hay algo que coger")
+	p.hands.grab()
+	check(p.hands.is_holding(), "coge la pieza")
+	await secs(0.8)
+	var sp: Vector3 = Game.world.sale.global_position
+	var held: WoodPiece = p.hands.held
+	if held:
+		check(p.global_position.distance_to(held.global_position) < 5.0, "la pieza acompaña")
+		p.hands.release()
+		held.global_position = sp + Vector3(0, 1, 0)
+	await secs(1.5)
+	var m := Game.money
+	var expect := held.data.value()
+	Game.world.sale.sell()
+	check(Game.money == m + expect, "cobra exactamente el valor mostrado")
+	await secs(1.0)
+	check(Game.tutorial >= 5, "el tutorial avanza (paso %d)" % Game.tutorial)
+
+
+func test_corte_en_union() -> void:
+	var g := GeoMap.ground(Vector3(0, 0, 60))
+	var d := WoodData.make_log("roble", 4.0, 0.2, 0.15)
+	d.branches.append({"t": 2.0, "yaw": 0.5, "pitch": 1.0, "len": 1.6, "r0": 0.07, "r1": 0.04})
+	var v := d.volume()
+	var p: WoodPiece = Game.wood.spawn(d, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), g + Vector3(0, 1, 0)))
+	var out := p.cut_at(2.05)
+	check(out.size() == 2 and out[0].data.length == 4.0 and out[0].data.branches.is_empty(), "cortar en la unión separa la rama y deja entero el tronco")
+	check(out[1].data.kind == "branch", "la rama es una rama")
+	near(out[0].data.volume() + out[1].data.volume(), v, 1e-6, "volumen")
+	await secs(1.0)
+
+
+func test_herramienta_insuficiente() -> void:
+	Game.player.take_tool("hacha_vieja")
+	var tree: ForestTree = null
+	for t: ForestTree in Game.world.trees:
+		if t.species == "secuoya":
+			tree = t
+			break
+	put(tree.global_position.x + tree.data.r0 + 1.0, tree.global_position.z, tree.global_position)
+	await secs(0.5)
+	Game.player.hands.set_working(true)
+	await secs(2.0)
+	check(tree.state == ForestTree.State.STANDING and tree.cut_done == 0.0, "el hacha vieja no corta una secuoya")
+
+
+func test_motosierra() -> void:
+	Game.player.take_tool("motosierra_pro")
+	var tree: ForestTree = null
+	for t: ForestTree in Game.world.trees:
+		if t.species == "secuoya":
+			tree = t
+			break
+	put(tree.global_position.x + tree.data.r0 + 0.9, tree.global_position.z, tree.global_position)
+	await secs(0.5)
+	Game.player.hands.set_working(true)
+	var t := 0.0
+	while tree.state == ForestTree.State.STANDING and t < 40:
+		await secs(0.2)
+		t += 0.2
+	check(tree.state == ForestTree.State.STUMP, "la motosierra pro tala una secuoya")
+	check(t > 1.0 and t < 14.0, "tarda %.1f s" % t)
+	Game.player.hands.set_working(false)
+	await secs(3.0)
+	Game.player.hands.grab()
+	check(not Game.player.hands.is_holding(), "un tronco gigante no se coge a mano")
+
+
+func test_agarre_y_peso() -> void:
+	var g := GeoMap.ground(Vector3(0, 0, 60))
+	put(0, 62, g)
+	Game.camera.yaw = 0.0
+	var a := log_at(g + Vector3(0, 0.3, 0.4), 1.8, 0.10)
+	await secs(0.6)
+	Game.player.hands.grab()
+	await secs(1.0)
+	check(a.held, "coge un tronco pequeño")
+	check(a.global_position.y - GeoMap.height(a.global_position.x, a.global_position.z) > 0.25, "queda suspendido")
+	var z0 := Game.player.global_position.z
+	for i in 180:
+		Game.player.move_input = Vector2(0, -1)
+		Input.action_press("arriba")
+		await get_tree().physics_frame
+	Input.action_release("arriba")
+	check(z0 - Game.player.global_position.z > 6.0, "camina con él %.1f m en 3 s" % (z0 - Game.player.global_position.z))
+	check(a.held and a.global_position.distance_to(Game.player.global_position) < 4.0, "el tronco le sigue")
+	Game.player.hands.release()
+	await secs(1.5)
+	check(a.linear_velocity.length() < 0.4 and a.global_position.y < g.y + 3.0, "al soltarlo cae y se para")
+	# pesado: se arrastra
+	put(20, 62, Vector3(20, 0, 60))
+	var b := log_at(GeoMap.ground(Vector3(20, 0, 60)) + Vector3(0, 0.5, 0), 4.0, 0.33, "roble")
+	await secs(0.6)
+	Game.player.hands.grab()
+	await secs(0.5)
+	check(b.held, "un tronco de %d kg se puede agarrar" % b.mass)
+	check(b.global_position.y - GeoMap.height(b.global_position.x, b.global_position.z) < 1.1, "pero no se levanta entero")
+	Game.player.hands.release()
+
+
+func test_contenido_del_mundo() -> void:
+	var n := {}
+	for t: ForestTree in Game.world.trees:
+		var z: String = GeoMap.zone_at(Vector2(t.position.x, t.position.z))
+		if not n.has(z):
+			n[z] = {}
+		n[z][t.species] = n[z].get(t.species, 0) + 1
+	for z: String in DB.zones:
+		var total := 0
+		for s: String in n[z]:
+			total += n[z][s]
+		check(total >= DB.zones[z]["count"] * 0.95, "%s: %d árboles" % [z, total])
+		for s: String in DB.zones[z]["mix"]:
+			var share := float(n[z].get(s, 0)) / total
+			check(absf(share - DB.zones[z]["mix"][s]) < 0.15, "%s: %d %% de %s" % [z, roundi(share * 100), s])
+	# cada zona tiene madera que la herramienta exigida para entrar puede cortar
+	for z: String in DB.zones:
+		var cap: float = DB.zones[z].get("cap", DB.tools["hacha_vieja"]["cap"])
+		var can := 0
+		for t: ForestTree in Game.world.trees:
+			if GeoMap.zone_at(Vector2(t.position.x, t.position.z)) == z and t.data.radius_at(1.5) * 2.0 <= cap:
+				can += 1
+		check(can >= 12, "%s: %d árboles al alcance de la herramienta exigida" % [z, can])
+
+
+## ------------------------------------------------------------- economía
+
+func test_tienda() -> void:
+	Game.money = 100
+	check(not Game.world.shop.buy_tool("hacha_acero"), "sin dinero no se compra")
+	Game.money = 50000
+	check(Game.world.shop.buy_tool("hacha_acero"), "compra herramienta")
+	check(Game.money == 50000 - DB.tools["hacha_acero"]["price"], "cobra el precio")
+	check(Game.world.shop.buy_vehicle("camioneta"), "compra vehículo")
+	await secs(2.0)
+	var v: Vehicle = get_tree().get_first_node_in_group("vehicle")
+	check(v != null and v.global_basis.y.y > 0.95, "el vehículo aparece derecho")
+	var found := false
+	for t: ToolItem in get_tree().get_nodes_in_group("tool_item"):
+		if t.id == "hacha_acero":
+			found = true
+			check(t.global_position.distance_to(Game.world.shop.global_position) < 8.0, "la herramienta está en la tienda")
+			check(t.global_position.y > GeoMap.height(t.global_position.x, t.global_position.z) + 0.1, "sobre el mostrador")
+	check(found, "la herramienta comprada es un objeto físico")
+	check(Game.world.shop.buy_pack("taller") and Game.packs.has("taller"), "compra planos")
+	check(not Game.world.shop.buy_pack("taller"), "no se compran dos veces")
+
+
+func test_accesos() -> void:
+	var g: ZoneGate = null
+	for q: ZoneGate in get_tree().get_nodes_in_group("gate"):
+		if q.id == "g_abedular":
+			g = q
+	Game.money = 100000
+	check(not g.unlock(), "exige volumen y herramienta además de dinero")
+	Game.add_stat("sold_volume", 5.0)
+	Game.player.take_tool("hacha_acero")
+	await secs(0.2)
+	check(g.unlock(), "se abre al cumplir los requisitos")
+	check(Game.zones.has("abedular") and g.opened, "zona abierta")
+
+
+func test_barreras_cierran() -> void:
+	# caminar contra cada acceso cerrado no permite pasar
+	for g: ZoneGate in get_tree().get_nodes_in_group("gate"):
+		var f := -g.global_basis.z
+		for side: float in [1.0, -1.0]:
+			var p: Vector3 = g.global_position + f * side * 4.0
+			put(p.x, p.z)
+			await secs(0.2)
+			var d := -f * side
+			Game.camera.yaw = atan2(-d.x, -d.z)
+			Input.action_press("arriba")
+			await secs(2.5)
+			Input.action_release("arriba")
+			var rel: float = (Game.player.global_position - g.global_position).dot(f) * side
+			check(rel > -0.6, "%s se cruza cerrado (lado %d, %.1f)" % [g.id, side, rel])
+
+
+## ------------------------------------------------------------- vehículos
+
+func test_conducir_y_carga() -> void:
+	var g := GeoMap.ground(Vector3(0, 0, 100))
+	for vid: String in DB.vehicles:
+		var v := Vehicle.create(vid)
+		Game.world.add_child(v)
+		v.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), GeoMap.ground(Vector3(20, 0, 82)) + Vector3(0, 1.0, 0))
+		await secs(2.0)
+		check(v.global_basis.y.y > 0.97, "%s: estable parado" % vid)
+		var bed: Vector3 = v.def["bed"][0]
+		var logs: Array[WoodPiece] = []
+		var ll: float = v.def["bed"][1].z * 0.72
+		for i in 6:
+			var w: WoodPiece = Game.wood.spawn(WoodData.make_log("pino", ll, 0.14, 0.13), v.global_transform * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), bed + Vector3(-0.45 + 0.45 * (i % 3), 0.1 + 0.34 * (i / 3), 0)))
+			logs.append(w)
+			await secs(0.2)
+		await secs(1.5)
+		check(v.cargo().size() == 6, "%s: lleva %d/6 troncos" % [vid, v.cargo().size()])
+		put(v.global_position.x, v.global_position.z + 4)
+		v.enter(Game.player)
+		var p0 := v.global_position
+		var top := 0.0
+		for i in 300:
+			Input.action_press("arriba")
+			await get_tree().physics_frame
+			top = maxf(top, v.speed_forward())
+		Input.action_release("arriba")
+		check(top > 5.0 and top < 17.0, "%s: alcanza %.1f m/s" % [vid, top])
+		check(p0.distance_to(v.global_position) > 14.0, "%s: recorre %.1f m" % [vid, p0.distance_to(v.global_position)])
+		Input.action_press("abajo")
+		var tb := 0.0
+		while v.speed_forward() > 0.5 and tb < 6.0:
+			await secs(0.1)
+			tb += 0.1
+		Input.action_release("abajo")
+		check(tb < 4.0, "%s: frena en %.1f s" % [vid, tb])
+		await secs(1.0)
+		check(v.global_basis.y.y > 0.9, "%s: no vuelca" % vid)
+		check(v.cargo().size() >= 5, "%s: conserva la carga (%d/6)" % [vid, v.cargo().size()])
+		v.exit()
+		await secs(0.3)
+		check(Game.player.vehicle == null and Game.player.global_position.distance_to(v.global_position) < 8.0, "%s: sale al lado" % vid)
+		for w in logs:
+			Game.wood.remove(w)
+		v.queue_free()
+		await secs(0.1)
+
+
+func test_grua() -> void:
+	var v := Vehicle.create("camion_grua")
+	Game.world.add_child(v)
+	v.global_transform = Transform3D(Basis.IDENTITY, GeoMap.ground(Vector3(20, 0, 82)) + Vector3(0, 1.0, 0))
+	await secs(1.5)
+	var pos := GeoMap.ground(Vector3(25, 0, 82))
+	var w := log_at(pos + Vector3(0, 0.8, 0), 4.5, 0.5, "secuoya")
+	put(26.6, 82, pos)
+	await secs(0.8)
+	Game.player.hands.grab()
+	check(w.held and Game.player.hands.crane == v, "la grúa coge un tronco de %d kg" % w.mass)
+	await secs(1.5)
+	check(w.global_position.y > pos.y + 0.75, "y lo levanta (%.2f m)" % (w.global_position.y - pos.y))
+	Game.player.hands.release()
+
+
+## ------------------------------------------------------------- fábrica
+
+func test_cadena_de_produccion() -> void:
+	var p := give_parcel()
+	# cinta → cortadora → cinta → refinadora → cinta → almacén, en línea hacia -Z
+	var y := 9
+	p.place("cinta", Vector2i(3, y), 0, 0)
+	p.place("cortadora", Vector2i(3, y - 1), 0, 0)
+	p.place("cinta", Vector2i(3, y - 3), 0, 0)
+	p.place("refinadora", Vector2i(3, y - 4), 0, 0)
+	p.place("cinta", Vector2i(3, y - 6), 0, 0)
+	var st: Storage = p.place("almacen", Vector2i(3, y - 7), 0, 0)
+	var c := cell_pos(p, 3, y)
+	put(c.x + 4, c.z)
+	await secs(0.6)
+	var v := 0.0
+	for i in 2:
+		var w := log_at(c + Vector3(0, 1.3, 0), 1.9, 0.12)
+		v += w.data.volume()
+		await secs(3.0)
+	var t := 0.0
+	while t < 60.0:
+		await secs(1.0)
+		t += 1.0
+		if not st.items.is_empty() and Game.wood.pieces.is_empty() and p.objects.all(func(b: Buildable) -> bool: return b is Storage or b.contents().is_empty()):
+			break
+	var out := 0.0
+	for d in st.items:
+		out += d.volume()
+		if d.kind != "refined":
+			check(false, "llega %s al almacén" % d.kind)
+	near(out, v * 0.80 * 0.90, v * 0.01, "rendimiento 0,80 × 0,90 sin pérdidas (%.0f s)" % t)
+	check(t < 45.0, "la cadena termina en %.0f s" % t)
+	# sacar del almacén
+	var n := st.items.size()
+	check(st.withdraw("refined:pino", 1) == 1, "retira una pieza")
+	await secs(2.0)
+	check(st.items.size() == n - 1 and Game.wood.pieces.size() == 1, "vuelve a ser un objeto físico")
+
+
+func test_briquetas() -> void:
+	var p := give_parcel()
+	p.place("trituradora", Vector2i(5, 8), 0, 0)
+	p.place("cinta", Vector2i(5, 7), 0, 0)
+	p.place("prensa", Vector2i(5, 6), 0, 0)
+	var c := cell_pos(p, 5, 8)
+	put(c.x + 3, c.z)
+	await secs(0.5)
+	var v := 0.0
+	for i in 5:
+		var w := log_at(c + Vector3(0, 2.4, 0.2), 1.4, 0.07, "roble", "branch")
+		v += w.data.volume()
+		await secs(1.5)
+	await secs(25.0)
+	var out := 0.0
+	for w in Game.wood.pieces:
+		if w.data.kind == "briquette":
+			out += w.data.volume()
+	var rest := 0.0
+	for b in p.objects:
+		for d in b.contents():
+			rest += d.volume()
+	near(out + rest, v * 0.92, v * 0.02, "ramas → astillas → briquetas conserva el volumen útil")
+	check(out > 0.0, "salen briquetas")
+
+
+func test_clasificadora() -> void:
+	var p := give_parcel()
+	p.place("cinta", Vector2i(5, 6), 0, 0)
+	var s: Sorter = p.place("clasificadora", Vector2i(5, 5), 0, 0)
+	s.filters = ["any", "plank", "log"]
+	p.place("cinta", Vector2i(5, 4), 0, 0)
+	p.place("cinta", Vector2i(4, 5), 0, 3)
+	p.place("cinta", Vector2i(6, 5), 0, 1)
+	var c := cell_pos(p, 5, 6)
+	put(c.x, c.z + 4)
+	await secs(0.5)
+	var a := board_at(c + Vector3(0, 1.0, 0))
+	var ad := a.data
+	await secs(2.5)
+	var b := log_at(c + Vector3(0, 1.1, 0), 1.6)
+	var bd := b.data
+	await secs(2.5)
+	var d := board_at(c + Vector3(0, 1.0, 0), "refined")
+	var dd := d.data
+	await secs(5.0)
+	var pos := {}
+	for w in Game.wood.pieces:
+		pos[w.data] = p.to_local(w.global_position) / 2.0
+	check(pos.has(ad) and Buildable.forward_of(3).x * (pos[ad].x - 5.5) > 0.9, "tablón por la izquierda %s" % str(pos.get(ad)))
+	check(pos.has(bd) and Buildable.forward_of(1).x * (pos[bd].x - 5.5) > 0.9, "tronco por la derecha %s" % str(pos.get(bd)))
+	check(pos.has(dd) and pos[dd].z < 4.9, "refinada de frente %s" % str(pos.get(dd)))
+
+
+func test_cintas_en_curva() -> void:
+	var p := give_parcel()
+	# circuito cerrado 3×3: nada se cae ni se pierde
+	var path := [[2, 2, 1], [3, 2, 1], [4, 2, 2], [4, 3, 2], [4, 4, 3], [3, 4, 3], [2, 4, 0], [2, 3, 0]]
+	for q: Array in path:
+		var r: int = q[2]
+		var want: Vector2i = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)][r]
+		for k in 4:
+			if Buildable.forward_of(k) == want:
+				r = k
+		p.place("cinta", Vector2i(q[0], q[1]), 0, r)
+	put(cell_pos(p, 6, 3).x, cell_pos(p, 6, 3).z)
+	await secs(0.5)
+	for i in 4:
+		log_at(cell_pos(p, path[i * 2][0], path[i * 2][1], 1.1), 1.2, 0.1)
+	await secs(20.0)
+	var on := 0
+	for w in Game.wood.pieces:
+		if w.carrier:
+			on += 1
+	check(on == 4, "siguen %d/4 troncos en el circuito" % on)
+
+
+func test_sin_produccion_lejos() -> void:
+	var p := give_parcel()
+	var m: Machine = p.place("cortadora", Vector2i(3, 5), 0, 0)
+	m.queue.append(WoodData.make_log("pino", 2.0, 0.15, 0.14))
+	put(-100, 0)
+	await secs(8.0)
+	check(m.pending.is_empty() and Game.wood.pieces.is_empty(), "lejos de la parcela las máquinas se paran")
+
+
+func test_construccion() -> void:
+	var p := give_parcel()
+	for k in DB.packs:
+		Game.packs[k] = true
+	var c := cell_pos(p, 5, 5)
+	put(c.x, c.z)
+	await secs(0.4)
+	for i in 14:
+		board_at(cell_pos(p, 1, 1, 0.5 + 0.1 * i), "refined", 3.0)
+	await secs(1.5)
+	var bd: Builder = Game.world.builder
+	bd.start(p)
+	bd.focus = cell_pos(p, 6, 6)
+	bd._move(Vector2.ZERO, 0.0)
+	var r0 := p.refined_available()
+	bd.select("suelo")
+	check(bd.confirm(), "coloca un suelo: %s" % bd.why_not())
+	near(r0 - p.refined_available(), DB.pieces["suelo"]["wood"], 0.0045, "gasta la madera justa")
+	check(not bd.confirm(), "no se solapa")
+	bd.select("pared")
+	check(bd.confirm(), "pared: %s" % bd.why_not())
+	bd.set_level(1)
+	bd.select("suelo")
+	check(bd.confirm(), "suelo en la planta 1: %s" % bd.why_not())
+	bd.focus = cell_pos(p, 10, 2)
+	bd._move(Vector2.ZERO, 0.0)
+	check(not bd.confirm(), "no flota sin apoyo")
+	bd.set_level(0)
+	for id: String in DB.prefabs:
+		bd.focus = cell_pos(p, 3 if id == "cobertizo" else 8, 6 if id == "cobertizo" else 5)
+		bd._move(Vector2.ZERO, 0.0)
+		bd.select(id)
+		var n := p.objects.size()
+		if p.refined_available() < Prefabs.wood_cost(id):
+			for i in 30:
+				p.objects[0].set_meta("x", 1)
+				var w := board_at(cell_pos(p, 0, 9, 0.4 + 0.1 * i), "refined", 3.0)
+				w.freeze = true
+		var why := bd.why_not()
+		check(bd.confirm(), "%s: %s" % [id, why])
+		check(p.objects.size() > n + 8, "%s crea sus piezas" % id)
+	# demoler
+	bd.select("cinta")
+	bd.focus = cell_pos(p, 1, 8)
+	bd._move(Vector2.ZERO, 0.0)
+	var m := Game.money
+	check(bd.confirm(), "cinta: %s" % bd.why_not())
+	bd.focus = cell_pos(p, 1, 8)
+	bd._move(Vector2.ZERO, 0.0)
+	bd.set_deleting(true)
+	check(bd.confirm(), "demuele")
+	check(Game.money == m, "devuelve el dinero de la máquina")
+	bd.stop()
+
+
+## ------------------------------------------------------------- persistencia
+
+func test_guardar_y_cargar() -> void:
+	var p := give_parcel()
+	Game.zones["abedular"] = true
+	Game.add_stat("sold_volume", 3.25)
+	Game.player.take_tool("hacha_acero")
+	p.place("cinta", Vector2i(2, 5), 0, 0)
+	var m: Machine = p.place("cortadora", Vector2i(3, 5), 0, 0)
+	m.queue.append(WoodData.make_log("roble", 2.0, 0.15, 0.14))
+	var st: Storage = p.place("almacen", Vector2i(8, 5), 0, 0)
+	for i in 40:
+		st.items.append(WoodData.make_board("refined", "nogal", 2.0 + i * 0.01, 0.2, 0.06, 1.05))
+	var srt: Sorter = p.place("clasificadora", Vector2i(1, 1), 0, 2)
+	srt.filters = ["none", "hq", "log"]
+	var g := GeoMap.ground(Vector3(0, 0, 60))
+	log_at(g + Vector3(0, 0.4, 0), 3.0, 0.2)
+	Game.world.shop.buy_vehicle("camioneta")
+	Game.world.trees[3].fell(0.5, Vector3.ZERO)
+	await secs(3.0)
+	var money := Game.money
+	var np: int = Game.wood.pieces.size()
+	var val := 0
+	for w in Game.wood.pieces:
+		val += w.data.value()
+	var sv := 0.0
+	for d in st.items:
+		sv += d.volume()
+	var pos: Vector3 = Game.player.global_position
+	check(Save.save_game(), "guarda")
+	await fresh(true)
+	check(Game.money == money, "dinero")
+	check(Game.zones.has("abedular") and Game.parcels.has("p_pinar"), "zonas y parcelas")
+	near(Game.stat("sold_volume"), 3.25, 1e-4, "estadísticas")
+	check("hacha_acero" in Game.player.tools, "herramientas")
+	check(Game.wood.pieces.size() == np, "piezas %d = %d" % [Game.wood.pieces.size(), np])
+	var val2 := 0
+	for w in Game.wood.pieces:
+		val2 += w.data.value()
+	check(val == val2, "valor de las piezas")
+	check(Game.world.trees[3].state == ForestTree.State.STUMP, "tocón")
+	check(get_tree().get_nodes_in_group("vehicle").size() == 1, "vehículo")
+	var st2: Storage = get_tree().get_first_node_in_group("storage")
+	var sv2 := 0.0
+	for d in st2.items:
+		sv2 += d.volume()
+	check(st2.items.size() == 40 and absf(sv - sv2) < 1e-4, "almacén íntegro")
+	for b in Game.world.parcels[0].objects:
+		if b is Sorter:
+			check(b.filters == ["none", "hq", "log"], "filtros de la clasificadora")
+	check(pos.distance_to(Game.player.global_position) < 1.0, "posición")
+	# copia de seguridad
+	Save.save_game()
+	var f := FileAccess.open(Save.path, FileAccess.WRITE)
+	f.store_string("{roto")
+	f.close()
+	check(not Save.load_file().is_empty(), "una partida corrupta recurre a la copia .bak")
+
+
+func test_regeneracion_lenta() -> void:
+	var t: ForestTree = Game.world.trees[0]
+	t.fell(0.5, Vector3.ZERO)
+	Game.playtime += ForestTree.STUMP_TIME * 0.9
+	t.tick_growth()
+	check(t.state == ForestTree.State.STUMP, "sigue siendo tocón")
+	Game.playtime += ForestTree.STUMP_TIME * 0.2
+	t.tick_growth()
+	check(t.state == ForestTree.State.GROWING and not t.can_cut(), "brota")
+	Game.playtime += ForestTree.GROW_TIME * 1.1
+	t.tick_growth()
+	check(t.state == ForestTree.State.STANDING, "vuelve a estar talable")
+
+
+func test_abandono() -> void:
+	var a := log_at(GeoMap.ground(Vector3(0, 0, -60)) + Vector3(0, 0.4, 0))
+	var b := log_at(Game.world.sale.global_position + Vector3(0, 0.6, 0))
+	put(-24, 115)
+	await secs(1.0)
+	Game.playtime += WoodManager.ABANDON_TIME + 60.0
+	Game.wood._cleanup(Game.player.global_position)
+	await secs(0.2)
+	check(not is_instance_valid(a) or a.is_queued_for_deletion(), "la madera abandonada se retira")
+	check(is_instance_valid(b), "la de la base se conserva")
+
+
+## ------------------------------------------------------------- interfaz
+
+func test_paneles() -> void:
+	var h: HUD = Game.hud
+	var p := give_parcel("p_abedular")
+	var st: Storage = p.place("almacen", Vector2i(5, 5), 0, 0)
+	st.items.append(WoodData.make_board("refined", "nogal", 2.0, 0.2, 0.06))
+	var so: Sorter = p.place("clasificadora", Vector2i(1, 5), 0, 0)
+	for cb: Callable in [h.open_shop.bind(Game.world.shop), h.open_gate.bind(get_tree().get_first_node_in_group("gate")), h.open_parcel.bind(Game.world.parcels[0]), h.open_storage.bind(st), h.open_sorter.bind(so), h.open_pause]:
+		cb.call()
+		await get_tree().process_frame
+		check(h.modal != null and h.blocks_player(), "panel abierto")
+		h.close_modal()
+		await get_tree().process_frame
+	check(not get_tree().paused, "al cerrar no queda en pausa")
+	for i in 3:
+		h._open(Panels.shop(Game.world.shop, h, i))
+		await get_tree().process_frame
+	h.close_modal()
+	put(cell_pos(p, 3, 3).x, cell_pos(p, 3, 3).z)
+	await secs(0.3)
+	h.start_build()
+	check(h.mode == "build", "modo construcción")
+	for i in 3:
+		h._palette.cat = i
+		h._palette.refresh()
+		await get_tree().process_frame
+	h.stop_build()
+	check(h.mode == "walk" and not h.blocks_player(), "vuelve a caminar")
+
+
+func test_multitactil() -> void:
+	var h: HUD = Game.hud
+	put(0, 60)
+	await secs(0.3)
+	var send := func(i: int, pos: Vector2, down: bool) -> void:
+		var e := InputEventScreenTouch.new()
+		e.index = i
+		e.position = pos
+		e.pressed = down
+		h._input(e)
+	var drag := func(i: int, pos: Vector2, rel: Vector2) -> void:
+		var e := InputEventScreenDrag.new()
+		e.index = i
+		e.position = pos
+		e.relative = rel
+		h._input(e)
+	var z0 := Game.player.global_position
+	var yaw := Game.camera.yaw as float
+	send.call(0, Vector2(170, 550), true)
+	drag.call(0, Vector2(170, 470), Vector2(0, -80))
+	send.call(1, Vector2(800, 300), true)
+	for i in 30:
+		drag.call(1, Vector2(800 + i * 5, 300), Vector2(5, 0))
+		await secs(0.05)
+	check(Game.player.global_position.distance_to(z0) > 2.0, "joystick mueve al jugador")
+	check(absf(Game.camera.yaw - yaw) > 0.3, "a la vez que otro dedo gira la cámara")
+	send.call(0, Vector2(170, 470), false)
+	send.call(1, Vector2(950, 300), false)
+	await secs(1.0)
+	var z1 := Game.player.global_position
+	await secs(0.5)
+	check(Game.player.global_position.distance_to(z1) < 0.1, "al soltar se para")

@@ -1,0 +1,584 @@
+class_name HUD
+extends CanvasLayer
+## Interfaz de juego: joystick, cámara táctil, botones contextuales y paneles.
+
+var root: Control
+var mode := "walk"             ## walk | drive | build
+var modal: Control = null
+var b := {}                    ## botones táctiles por nombre
+var goals: Goals
+var _joy_finger := -1
+var _joy_origin := Vector2.ZERO
+var _joy_vec := Vector2.ZERO
+var _joy: Control
+var _cam_finger := -1
+var _cam_moved := 0.0
+var _cam_time := 0.0
+var _money: Label
+var _money_shown := 0.0
+var _tag: PanelContainer
+var _tag_icon: TextureRect
+var _tag_text: Label
+var _tag_sub: Label
+var _toasts: VBoxContainer
+var _banner: Label
+var _top: Control
+var _palette: BuildPalette
+var _ctx: Node = null
+var _debug: Label
+var _title: Control
+var _ctl := {"gas": false, "brake": false}
+
+
+func _ready() -> void:
+	layer = 5
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UI.theme()
+	add_child(root)
+	_joy = JoyView.new()
+	_joy.hud = self
+	_joy.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_joy.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_joy)
+	_build_top()
+	_build_buttons()
+	_palette = BuildPalette.new()
+	_palette.hud = self
+	root.add_child(_palette)
+	_palette.visible = false
+	Game.money_changed.connect(_on_money)
+	Game.toast.connect(_on_toast)
+	_money_shown = Game.money
+	set_mode("walk")
+	root.visible = true
+
+
+func begin() -> void:
+	_money_shown = Game.money
+	set_mode(mode)
+	zone_banner(DB.zones["pinar"]["name"])
+
+
+func _build_top() -> void:
+	_top = Control.new()
+	_top.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_top)
+	_money = UI.label("0", 32, Color.WHITE, true)
+	var mc := UI.card(UI.DARK, 26, 0)
+	mc.add_theme_stylebox_override("panel", _pad(UI.DARK, 26, 18, 6))
+	mc.add_child(UI.hbox(10, [UI.icon("monedas", 38, UI.GOLD), _money]))
+	mc.position = Vector2(28, 22)
+	mc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top.add_child(mc)
+	goals = Goals.new()
+	goals.position = Vector2(28, 84)
+	_top.add_child(goals)
+	var pb := UI.button("pausa", "", UI.DARK, open_pause, 34)
+	pb.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	pb.offset_left = -92
+	pb.offset_right = -28
+	pb.offset_top = 22
+	pb.offset_bottom = 80
+	pb.add_to_group("gui_block")
+	_top.add_child(pb)
+	_toasts = UI.vbox(8)
+	_toasts.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toasts.offset_left = -300
+	_toasts.offset_right = 300
+	_toasts.offset_top = 96
+	_top.add_child(_toasts)
+	_banner = UI.label("", 44, Color.WHITE, true)
+	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_banner.offset_left = -400
+	_banner.offset_right = 400
+	_banner.offset_top = 26
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.add_theme_color_override("font_outline_color", Color(0.15, 0.12, 0.1, 0.8))
+	_banner.add_theme_constant_override("outline_size", 12)
+	_banner.modulate.a = 0.0
+	_top.add_child(_banner)
+	_tag_icon = UI.icon("tronco", 34, UI.GOLD)
+	_tag_text = UI.label("", 21, Color.WHITE, true)
+	_tag_sub = UI.label("", 18, Color("ffe2a8"))
+	_tag = UI.card(UI.DARK, 20, 0)
+	_tag.add_theme_stylebox_override("panel", _pad(UI.DARK, 20, 16, 7))
+	_tag.add_child(UI.hbox(10, [_tag_icon, UI.vbox(-4, [_tag_text, _tag_sub])]))
+	_tag.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_tag.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_tag.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_tag.offset_bottom = -22
+	_tag.offset_top = -22
+	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top.add_child(_tag)
+	_debug = UI.label("", 16, Color.WHITE)
+	_debug.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_debug.offset_top = -112
+	_debug.offset_left = 20
+	_top.add_child(_debug)
+
+
+func _pad(c: Color, r: int, h: int, v: int) -> StyleBoxFlat:
+	var s := UI.box(c, r, 0)
+	s.content_margin_left = h
+	s.content_margin_right = h
+	s.content_margin_top = v
+	s.content_margin_bottom = v
+	return s
+
+
+func _btn(id: String, ic: String, r: float, c: Color, off: Vector2, cb: Callable) -> TouchButton:
+	var t := TouchButton.make(ic, r, c, off)
+	root.add_child(t)
+	b[id] = t
+	if cb.is_valid():
+		t.pressed.connect(cb)
+	return t
+
+
+func _build_buttons() -> void:
+	var h := func() -> Hands: return Game.player.hands
+	# a pie
+	_btn("use", "hacha", 66, UI.ORANGE, Vector2(-112, -120), func() -> void: h.call().set_working(true)).released.connect(func() -> void: h.call().set_working(false))
+	_btn("grab", "agarrar", 52, UI.GREEN, Vector2(-262, -92), toggle_grab)
+	_btn("ctx", "mano", 50, UI.BLUE, Vector2(-250, -232), context_action)
+	_btn("rot", "girar", 38, UI.DARK, Vector2(-112, -262), func() -> void: h.call().rotate_held())
+	_btn("slot0", "hacha", 34, UI.DARK, Vector2(-470, -56), func() -> void: _slot(0))
+	_btn("slot1", "hacha", 34, UI.DARK, Vector2(-384, -56), func() -> void: _slot(1))
+	_btn("drop", "soltar", 24, UI.DARK, Vector2(-427, -126), func() -> void: Game.player.drop_tool())
+	_btn("build", "martillo", 42, UI.GOLD, Vector2(-70, -400), start_build)
+	# conducción
+	_btn("gas", "gas", 66, UI.GREEN, Vector2(-112, -130), func() -> void: _ctl["gas"] = true).released.connect(func() -> void: _ctl["gas"] = false)
+	_btn("brake", "freno", 54, UI.RED, Vector2(-262, -92), func() -> void: _ctl["brake"] = true).released.connect(func() -> void: _ctl["brake"] = false)
+	_btn("exit", "salir", 42, UI.DARK, Vector2(-104, -285), func() -> void:
+		if Game.player.vehicle:
+			Game.player.vehicle.exit())
+	_btn("horn", "claxon", 34, UI.DARK, Vector2(-384, -60), func() -> void: Sfx.at("claxon", Game.player.global_position, 0.0, 1.0 if Game.player.vehicle.id == "camioneta" else 0.72))
+	# construcción
+	var bd := func() -> Builder: return Game.world.builder
+	_btn("ok", "ok", 62, UI.GREEN, Vector2(-100, -222), func() -> void: bd.call().confirm())
+	_btn("turn", "girar", 44, UI.BLUE, Vector2(-222, -188), func() -> void:
+		bd.call().rotate_item()
+		Sfx.ui("clic", -10.0))
+	_btn("del", "borrar", 38, UI.RED, Vector2(-214, -292), func() -> void:
+		bd.call().set_deleting(not bd.call().deleting)
+		_palette.refresh())
+	_btn("lvl", "capas", 36, UI.DARK, Vector2(-100, -350), func() -> void:
+		bd.call().set_level((bd.call().level + 1) % 4)
+		Sfx.ui("clic", -10.0))
+	_btn("done", "cancelar", 36, UI.DARK, Vector2(-190, -386), stop_build)
+
+
+func set_mode(m: String) -> void:
+	mode = m
+	var groups := {"walk": ["use", "grab", "ctx", "rot", "slot0", "slot1", "drop", "build"], "drive": ["gas", "brake", "exit", "horn", "ctx"], "build": ["ok", "turn", "del", "lvl", "done"]}
+	for k: String in b:
+		b[k].visible = Game.running and k in groups[m]
+	_top.visible = Game.running
+	_palette.visible = m == "build"
+	_ctl = {"gas": false, "brake": false}
+	_joy_finger = -1
+	_joy_vec = Vector2.ZERO
+	if Game.player:
+		Game.player.move_input = Vector2.ZERO
+		refresh_tools()
+
+
+## Con un panel abierto o en construcción el personaje no se mueve.
+func blocks_player() -> bool:
+	return modal != null or mode == "build" or not Game.running
+
+
+func _slot(i: int) -> void:
+	if Game.player.active != i:
+		Game.player.switch_tool(i)
+
+
+func toggle_grab() -> void:
+	var h := Game.player.hands as Hands
+	if h.is_holding():
+		h.release()
+	else:
+		h.grab()
+
+
+func refresh_tools() -> void:
+	if not b.has("slot0") or Game.player == null:
+		return
+	for i in 2:
+		var id: String = Game.player.tools[i]
+		var t: TouchButton = b["slot%d" % i]
+		t.update({"icon": DB.tools[id]["icon"] if id != "" else "mano", "tint": Color(DB.tools[id]["color"]).lightened(0.25) if id != "" else Color(1, 1, 1, 0.15),
+			"color": Color(0.35, 0.28, 0.22, 0.9) if Game.player.active == i else UI.DARK, "progress": 1.0 if Game.player.active == i and id != "" else 0.0})
+
+
+## ------------------------------------------------------------------ entrada
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		_key(e.keycode)
+	elif e is InputEventKey and not e.pressed and e.keycode == KEY_SPACE and mode == "walk":
+		Game.player.hands.set_working(false)
+	if modal or not Game.running:
+		return
+	if e is InputEventMouseButton and e.pressed and mode != "build":
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			Game.camera.distance = maxf(4.5, Game.camera.distance - 0.7)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			Game.camera.distance = minf(16.0, Game.camera.distance + 0.7)
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			_touch_down(e.index, e.position)
+		else:
+			_touch_up(e.index, e.position)
+	elif e is InputEventScreenDrag:
+		if e.index == _joy_finger:
+			_joy_vec = ((e.position - _joy_origin) / 88.0).limit_length(1.0)
+			if (e.position - _joy_origin).length() > 118.0:
+				_joy_origin = _joy_origin.lerp(e.position, 0.12)
+		elif e.index == _cam_finger:
+			_cam_moved += e.relative.length()
+			if _cam_moved > 10.0:
+				Game.camera.rotate_by(e.relative)
+
+
+func _touch_down(i: int, p: Vector2) -> void:
+	for k: String in b:
+		if b[k].hit(p):
+			if b[k].enabled or k == "ok":
+				b[k].press(i)
+			return
+	for c: Control in get_tree().get_nodes_in_group("gui_block"):
+		if c.is_visible_in_tree() and c.get_global_rect().has_point(p):
+			return
+	if p.x < root.size.x * 0.42 and p.y > root.size.y * 0.25 and _joy_finger < 0:
+		_joy_finger = i
+		_joy_origin = p
+		_joy_vec = Vector2.ZERO
+	elif _cam_finger < 0:
+		_cam_finger = i
+		_cam_moved = 0.0
+		_cam_time = Time.get_ticks_msec() / 1000.0
+
+
+func _touch_up(i: int, p: Vector2) -> void:
+	for k: String in b:
+		if b[k].finger == i:
+			b[k].release()
+	if i == _joy_finger:
+		_joy_finger = -1
+		_joy_vec = Vector2.ZERO
+	if i == _cam_finger:
+		_cam_finger = -1
+		if _cam_moved < 10.0 and Time.get_ticks_msec() / 1000.0 - _cam_time < 0.35:
+			if mode == "build":
+				Game.world.builder.tap(p)
+			elif mode == "walk":
+				Game.player.hands.tap(p)
+
+
+func _key(k: int) -> void:
+	if k == KEY_ESCAPE or k == KEY_BACK:
+		go_back()
+	if modal or not Game.running:
+		return
+	match [mode, k]:
+		["walk", KEY_SPACE]: Game.player.hands.set_working(true)
+		["walk", KEY_F]: toggle_grab()
+		["walk", KEY_R]: Game.player.hands.rotate_held()
+		["walk", KEY_Q]: Game.player.switch_tool()
+		["walk", KEY_G]: Game.player.drop_tool()
+		["walk", KEY_B]:
+			if Game.world.parcel_at(Game.player.global_position):
+				start_build()
+		["walk", KEY_E]: context_action()
+		["drive", KEY_E]: Game.player.vehicle.exit()
+		["drive", KEY_F]: context_action()
+		["build", KEY_SPACE]: Game.world.builder.confirm()
+		["build", KEY_R]: Game.world.builder.rotate_item()
+		["build", KEY_X]: Game.world.builder.set_deleting(not Game.world.builder.deleting)
+		["build", KEY_B]: stop_build()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		go_back()
+
+
+func go_back() -> void:
+	if _title:
+		return
+	if modal:
+		close_modal()
+	elif mode == "build":
+		stop_build()
+	elif Game.running:
+		open_pause()
+
+
+## El vehículo consulta aquí el volante y los pedales en cada tic.
+func feed_vehicle(v: Vehicle) -> void:
+	var kb := Input.get_vector("izquierda", "derecha", "abajo", "arriba")
+	v.steer = clampf(_joy_vec.x + kb.x, -1, 1)
+	v.throttle = clampf((1.0 if _ctl["gas"] else 0.0) - (1.0 if _ctl["brake"] else 0.0) + kb.y, -1, 1)
+
+
+## ------------------------------------------------------------------ contexto
+
+func _nearest_context() -> Node:
+	var pp := Game.player.global_position
+	var best: Node = null
+	var bd := INF
+	for n in get_tree().get_nodes_in_group("interact"):
+		var p: Vector3 = n.interact_pos() if n.has_method("interact_pos") else n.global_position
+		var d := Vector2(p.x - pp.x, p.z - pp.z).length()
+		var r: float = n.interact_range() if n.has_method("interact_range") else 3.0
+		if d > r or absf(p.y - pp.y) > 4.5:
+			continue
+		if n is WoodPiece or n.is_queued_for_deletion() or (mode == "drive" and not n is SalePoint):
+			continue
+		if n is SalePoint:
+			d += 3.0       # si hay algo más concreto al lado, tiene prioridad
+		elif n is Vehicle:
+			d = maxf(0.0, d - n.def["len"] * 0.4) + 0.4
+		if d < bd and not n.interact_info().is_empty():
+			bd = d
+			best = n
+	return best
+
+
+func context_action() -> void:
+	if _ctx and is_instance_valid(_ctx):
+		_ctx.interact()
+
+
+func start_build() -> void:
+	var p: Parcel = Game.world.parcel_at(Game.player.global_position)
+	if p:
+		Game.player.hands.release()
+		Game.world.builder.start(p)
+		set_mode("build")
+		_palette.refresh()
+
+
+func stop_build() -> void:
+	Game.world.builder.stop()
+	set_mode("walk")
+
+
+func _process(dt: float) -> void:
+	if not Game.running or Game.player == null:
+		return
+	if absf(_money_shown - Game.money) > 0.5:
+		_money_shown = lerpf(_money_shown, Game.money, 1.0 - exp(-dt * 9.0))
+		_money.text = Game.fmt(roundi(_money_shown))
+	else:
+		_money.text = Game.fmt(Game.money)
+	Game.player.move_input = _joy_vec if mode != "drive" and modal == null else Vector2.ZERO
+	_joy.queue_redraw()
+	var h: Hands = Game.player.hands
+	if mode != "build":
+		_ctx = _nearest_context()
+		var info: Dictionary = _ctx.interact_info() if _ctx else {}
+		b["ctx"].visible = not info.is_empty()
+		if not info.is_empty():
+			var t: String = info["text"]
+			if info.has("price"):
+				t = ("+" if info.get("gain", false) else "") + Game.fmt(info["price"])
+			b["ctx"].update({"icon": info["icon"], "text": t, "tint": info.get("tint", Color.WHITE).lightened(0.2), "color": UI.GOLD.darkened(0.12) if info.get("gain", false) else UI.BLUE})
+	if mode == "walk":
+		var td: Dictionary = Game.player.tool_def()
+		b["use"].visible = h.can_cut()
+		if h.can_cut():
+			b["use"].update({"icon": td["icon"], "progress": h.progress(), "color": UI.ORANGE if h.tool_fits() else UI.GREY})
+		b["grab"].visible = h.can_grab() or h.is_holding()
+		b["grab"].update({"icon": "soltar" if h.is_holding() else "agarrar", "color": UI.RED if h.is_holding() else UI.GREEN})
+		b["rot"].visible = h.is_holding()
+		b["drop"].visible = Game.player.tool_id() != "" and not h.is_holding()
+		b["build"].visible = Game.world.parcel_at(Game.player.global_position) != null
+	elif mode == "build":
+		var bd: Builder = Game.world.builder
+		b["lvl"].update({"badge": str(bd.level)})
+		b["del"].update({"progress": 1.0 if bd.deleting else 0.0})
+		b["ok"].update({"icon": "borrar" if bd.deleting else "ok", "color": UI.RED if bd.deleting else (UI.GREEN if bd.why_not() == "" else UI.GREY)})
+	_update_tag(h)
+	_debug.visible = Game.settings["debug"]
+	if _debug.visible and Engine.get_process_frames() % 15 == 0:
+		_debug.text = "%d FPS · %.1f ms física · %d cuerpos activos / %d piezas\n%d dibujos · %d k triángulos" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+			Game.wood.active, Game.wood.pieces.size(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000]
+
+
+func _update_tag(h: Hands) -> void:
+	var d: WoodData = null
+	var tree := false
+	if h.is_holding():
+		d = h.held.data
+	elif h.has_target() and mode == "walk":
+		tree = h.target is ForestTree
+		d = h.target.data
+	_tag.visible = d != null and mode == "walk"
+	if d == null or Engine.get_process_frames() % 6 != 0:
+		return
+	var sp: Dictionary = DB.species[d.species]
+	_tag_icon.texture = Props.icon(sp["icon"] if tree else DB.kinds[d.kind]["icon"])
+	_tag_text.text = sp["name"] if d.is_round() else "%s · %s" % [DB.kinds[d.kind]["name"], sp["name"]]
+	var parts := []
+	if d.is_round():
+		parts.append("Ø %d cm" % roundi(d.max_diameter() * 100))
+	if tree:
+		parts.append("%.1f m" % h.target.data.length)
+	elif h.can_cut() and not h.is_holding() and d.is_round():
+		if d.joint_near(h.cut_pos) >= 0:
+			parts.append("rama")
+		else:
+			parts.append("%.1f + %.1f m" % [h.cut_pos, d.length - h.cut_pos])
+	elif d.is_round() or d.kind == "plank" or d.kind == "refined":
+		parts.append("%.1f m" % d.length)
+	if not tree:
+		parts.append("%d kg" % roundi(d.mass()))
+	parts.append("%s monedas" % Game.fmt(d.value()))
+	_tag_sub.text = "  ·  ".join(parts)
+
+
+## ------------------------------------------------------------------ avisos
+
+func _on_money(_v: int, delta: int) -> void:
+	if delta == 0 or not Game.running:
+		return
+	var l := UI.label(("+" if delta > 0 else "−") + Game.fmt(absi(delta)), 30, Color("b8f0a0") if delta > 0 else Color("ffb09c"), true)
+	l.add_theme_color_override("font_outline_color", Color(0.15, 0.12, 0.1, 0.8))
+	l.add_theme_constant_override("outline_size", 9)
+	l.position = Vector2(220, 28)
+	_top.add_child(l)
+	var tw := l.create_tween().set_parallel()
+	tw.tween_property(l, "position:y", 2.0, 1.4)
+	tw.tween_property(l, "modulate:a", 0.0, 0.6).set_delay(0.8)
+	tw.chain().tween_callback(l.queue_free)
+
+
+func _on_toast(text: String, icon: String, color: Color) -> void:
+	if not Game.running:
+		return
+	for c in _toasts.get_children():
+		if c.get_meta("t", "") == text and not c.is_queued_for_deletion():
+			return
+	if _toasts.get_child_count() > 2:
+		_toasts.get_child(0).queue_free()
+	var p := UI.card(UI.DARK, 20, 0)
+	p.add_theme_stylebox_override("panel", _pad(Color(0.16, 0.13, 0.12, 0.88), 20, 18, 8))
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(UI.hbox(10, [UI.icon(icon, 28, color), UI.label(text, 21, Color.WHITE)]))
+	p.set_meta("t", text)
+	_toasts.add_child(p)
+	p.modulate.a = 0.0
+	var tw := p.create_tween()
+	tw.tween_property(p, "modulate:a", 1.0, 0.15)
+	tw.tween_interval(2.6)
+	tw.tween_property(p, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(p.queue_free)
+
+
+func zone_banner(t: String) -> void:
+	_banner.text = t
+	var tw := _banner.create_tween()
+	tw.tween_property(_banner, "modulate:a", 1.0, 0.5)
+	tw.tween_interval(1.8)
+	tw.tween_property(_banner, "modulate:a", 0.0, 0.8)
+
+
+## ------------------------------------------------------------------ paneles
+
+func _open(content: Control, pause := false) -> void:
+	close_modal()
+	Game.player.hands.set_working(false)
+	Game.player.move_input = Vector2.ZERO
+	for k: String in b:
+		if b[k].down:
+			b[k].release()
+	_joy_finger = -1
+	_joy_vec = Vector2.ZERO
+	_cam_finger = -1
+	var bg := ColorRect.new()
+	bg.color = Color(0.1, 0.08, 0.07, 0.55)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and modal == bg:
+			close_modal())
+	var c := CenterContainer.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_child(c)
+	c.add_child(content)
+	root.add_child(bg)
+	modal = bg
+	content.pivot_offset = content.size * 0.5
+	content.modulate.a = 0.0
+	content.create_tween().tween_property(content, "modulate:a", 1.0, 0.14)
+	Sfx.ui("abrir", -10.0)
+	if pause:
+		get_tree().paused = true
+
+
+func close_modal() -> void:
+	if modal:
+		modal.queue_free()
+		modal = null
+		Sfx.ui("cerrar", -10.0)
+	get_tree().paused = false
+
+
+func open_shop(s: Shop) -> void:
+	_open(Panels.shop(s, self))
+
+
+func open_gate(g: ZoneGate) -> void:
+	_open(Panels.gate(g, self))
+
+
+func open_parcel(p: Parcel) -> void:
+	_open(Panels.parcel(p, self))
+
+
+func open_storage(s: Storage) -> void:
+	_open(Panels.storage(s, self))
+
+
+func open_sorter(s: Sorter) -> void:
+	_open(Panels.sorter(s, self))
+
+
+func open_pause() -> void:
+	_open(Panels.pause(self), true)
+
+
+func open_title(has_save: bool) -> void:
+	_title = Panels.title(self, has_save)
+	root.add_child(_title)
+	_top.visible = false
+	for k: String in b:
+		b[k].visible = false
+
+
+func close_title() -> void:
+	if _title:
+		var t := _title
+		_title = null
+		var tw := t.create_tween()
+		tw.tween_property(t, "modulate:a", 0.0, 0.4)
+		tw.tween_callback(t.queue_free)
+
+
+class JoyView extends Control:
+	var hud: HUD
+	func _draw() -> void:
+		if not Game.running or hud.modal:
+			return
+		var on := hud._joy_finger >= 0
+		var o: Vector2 = hud._joy_origin if on else Vector2(170, size.y - 165)
+		draw_circle(o, 92, Color(0.1, 0.08, 0.07, 0.30 if on else 0.18), true, -1, true)
+		draw_arc(o, 92, 0, TAU, 56, Color(1, 1, 1, 0.45 if on else 0.28), 3.0, true)
+		draw_circle(o + hud._joy_vec * 62.0, 40, Color(1, 1, 1, 0.75 if on else 0.42), true, -1, true)

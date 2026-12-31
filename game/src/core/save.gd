@@ -1,0 +1,127 @@
+extends Node
+## Guardado automático en JSON, con escritura atómica y copia de seguridad.
+
+const PATH := "user://partida.json"
+const FORMAT := 1
+var path := PATH               ## las pruebas usan otra ruta
+var enabled := true
+var _timer := 0.0
+var _req := -1.0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+func _process(dt: float) -> void:
+	if not Game.running:
+		return
+	_timer += dt
+	if _req > 0.0:
+		_req -= dt
+		if _req <= 0.0:
+			save_game()
+	if _timer > 30.0:
+		save_game()
+
+
+## Pide un guardado próximo (agrupa varias peticiones seguidas).
+func request() -> void:
+	_req = 1.0
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST]:
+		if Game.running and enabled:
+			save_game()
+
+
+func exists() -> bool:
+	return FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")
+
+
+func snapshot() -> Dictionary:
+	var vs := []
+	for v: Vehicle in get_tree().get_nodes_in_group("vehicle"):
+		vs.append(v.save_data())
+	var ts := []
+	for t: ToolItem in get_tree().get_nodes_in_group("tool_item"):
+		if not t.is_queued_for_deletion():
+			var q := t.global_basis.get_rotation_quaternion()
+			var o := t.global_position
+			ts.append([t.id, o.x, o.y, o.z, q.x, q.y, q.z, q.w])
+	var ps := {}
+	for p: Parcel in Game.world.parcels:
+		if p.owned:
+			ps[p.id] = p.save_data()
+	return {"format": FORMAT, "money": Game.money, "playtime": Game.playtime, "zones": Game.zones, "gates": Game.gates, "parcels": Game.parcels, "packs": Game.packs, "stats": Game.stats,
+		"tutorial": Game.tutorial, "seen": Game.seen, "player": Game.player.save_data(), "vehicles": vs, "tools": ts, "pieces": Game.wood.save_data(), "trees": Game.world.save_trees(), "builds": ps}
+
+
+func save_game() -> bool:
+	_timer = 0.0
+	_req = -1.0
+	if not enabled or Game.player == null:
+		return false
+	var txt := JSON.stringify(snapshot())
+	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(txt)
+	f.close()
+	if FileAccess.file_exists(path):
+		DirAccess.rename_absolute(path, path + ".bak")
+	return DirAccess.rename_absolute(path + ".tmp", path) == OK
+
+
+func _read(p: String) -> Dictionary:
+	if not FileAccess.file_exists(p):
+		return {}
+	var j := JSON.new()
+	if j.parse(FileAccess.get_file_as_string(p)) != OK or not (j.data is Dictionary) or not j.data.has("player"):
+		return {}
+	return j.data
+
+
+## Lee la partida; si el fichero está dañado recurre a la copia.
+func load_file() -> Dictionary:
+	var d := _read(path)
+	return d if not d.is_empty() else _read(path + ".bak")
+
+
+func apply_globals(d: Dictionary) -> void:
+	Game.money = int(d["money"])
+	Game.playtime = d["playtime"]
+	Game.zones = d["zones"]
+	Game.gates = d["gates"]
+	Game.parcels = d["parcels"]
+	Game.packs = d["packs"]
+	Game.stats = d["stats"]
+	Game.tutorial = int(d["tutorial"])
+	Game.seen = d.get("seen", {})
+
+
+func apply_world(d: Dictionary) -> void:
+	Game.world.load_trees(d["trees"])
+	for p: Parcel in Game.world.parcels:
+		p.set_owned(Game.parcels.has(p.id))
+		if d["builds"].has(p.id):
+			p.load_data(d["builds"][p.id])
+	for g: ZoneGate in get_tree().get_nodes_in_group("gate"):
+		g.refresh(false)
+	for v: Dictionary in d["vehicles"]:
+		var n := Vehicle.create(v["id"])
+		Game.world.add_child(n)
+		n.load_data(v)
+	for t: Array in d["tools"]:
+		var n := ToolItem.create(t[0])
+		Game.world.add_child(n)
+		n.global_transform = Transform3D(Basis(Quaternion(t[4], t[5], t[6], t[7]).normalized()), Vector3(t[1], t[2] + 0.05, t[3]))
+	Game.wood.load_data(d["pieces"])
+	Game.player.load_data(d["player"])
+
+
+func erase() -> void:
+	for p in [path, path + ".bak", path + ".tmp"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
