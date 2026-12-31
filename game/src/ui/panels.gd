@@ -181,7 +181,18 @@ static func _slider(ic: String, key: String, lo: float, hi: float) -> Control:
 	s.max_value = hi
 	s.step = 0.05
 	s.value = Game.settings[key]
-	s.custom_minimum_size = Vector2(280, 36)
+	s.custom_minimum_size = Vector2(280, 40)
+	var g := GradientTexture2D.new()          # tirador grande, cómodo para el dedo
+	g.width = 36
+	g.height = 36
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.5, 0.5)
+	g.fill_to = Vector2(1.0, 0.5)
+	g.gradient = Gradient.new()
+	g.gradient.offsets = [0.0, 0.88, 0.97]
+	g.gradient.colors = [UI.ORANGE, UI.ORANGE, Color(UI.ORANGE, 0.0)]
+	for k: String in ["grabber", "grabber_highlight"]:
+		s.add_theme_icon_override(k, g)
 	s.value_changed.connect(func(v: float) -> void:
 		Game.settings[key] = v
 		Game.apply_settings())
@@ -258,7 +269,7 @@ static func title(hud: HUD, has_save: bool) -> Control:
 	go.add_theme_font_size_override("font_size", 34)
 	go.custom_minimum_size = Vector2(280, 84)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var v := UI.vbox(170, [t, go])
+	var v := UI.vbox(330, [t, go])
 	v.set_anchors_preset(Control.PRESET_CENTER)
 	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	v.grow_vertical = Control.GROW_DIRECTION_BOTH

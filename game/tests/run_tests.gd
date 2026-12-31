@@ -395,6 +395,48 @@ func test_conducir_y_carga() -> void:
 		await secs(0.1)
 
 
+## Un camión cargado recorre cada camino con piloto automático: valida pendientes, puertas y puente.
+func test_rutas_en_camion() -> void:
+	for z: String in DB.zones:
+		Game.zones[z] = true
+	for g: ZoneGate in get_tree().get_nodes_in_group("gate"):
+		Game.gates[g.id] = true
+		g.refresh(false)
+	for road: Array in GeoMap.ROADS:
+		var pts: Array = road.slice(2) if road.size() > 10 else road
+		var v := Vehicle.create("camion")
+		Game.world.add_child(v)
+		var d: Vector2 = (pts[1] - pts[0]).normalized()
+		var s: Vector2 = pts[0] + d * 2.0
+		put(s.x + 4.0, s.y)
+		await secs(0.1)
+		v.global_transform = Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.y)), GeoMap.ground(Vector3(s.x, 0, s.y)) + Vector3(0, 0.6, 0))
+		for i in 6:
+			Game.wood.spawn(WoodData.make_log("roble", 4.4, 0.18, 0.16), v.global_transform * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), v.def["bed"][0] + Vector3(-0.5 + 0.5 * (i % 3), 0.1 + 0.42 * (i / 3), 0)))
+		await secs(1.5)
+		v.enter(Game.player)
+		var k := 1
+		var t := 0.0
+		while k < pts.size() and t < 90.0:
+			var p := Vector2(v.global_position.x, v.global_position.z)
+			if p.distance_to(pts[k]) < 6.0:
+				k += 1
+				continue
+			var l := v.to_local(Vector3(pts[k].x, v.global_position.y, pts[k].y))
+			var a := atan2(l.x, -l.z)
+			var want := 5.0 if absf(a) > 0.5 else 9.0
+			Game.hud._joy_vec = Vector2(clampf(a * 1.8, -1, 1), 0)
+			Game.hud._ctl = {"gas": v.speed_forward() < want, "brake": v.speed_forward() > want + 2.5}
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+		check(k == pts.size(), "ruta %s → %s: llega al punto %d de %d (en %.0v)" % [pts[0], pts[-1], k, pts.size(), v.global_position])
+		check(v.cargo().size() >= 5, "ruta %s → %s: conserva %d/6 troncos" % [pts[0], pts[-1], v.cargo().size()])
+		v.exit()
+		Game.wood.clear()
+		v.queue_free()
+		await secs(0.1)
+
+
 func test_grua() -> void:
 	var v := Vehicle.create("camion_grua")
 	Game.world.add_child(v)
@@ -740,3 +782,122 @@ func test_multitactil() -> void:
 	var z1 := Game.player.global_position
 	await secs(0.5)
 	check(Game.player.global_position.distance_to(z1) < 0.1, "al soltar se para")
+
+
+## ------------------------------------------------------------- jugador simulado (solo entrada táctil)
+
+func touch(i: int, pos: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = i
+	e.position = pos
+	e.pressed = down
+	Game.hud._input(e)
+
+
+func button(id: String, hold := 0.05) -> bool:
+	var b: TouchButton = Game.hud.b[id]
+	if not b.is_visible_in_tree():
+		return false
+	touch(5, b.get_global_rect().get_center(), true)
+	await secs(hold)
+	touch(5, Vector2(-50, -50), false)
+	return true
+
+
+## Camina hasta quedar a `d` metros usando el joystick virtual.
+func walk_to(p: Vector3, d := 0.6, limit := 40.0) -> bool:
+	var pl: Player = Game.player
+	var t := 0.0
+	var c := Vector2(170, Game.hud.root.size.y - 165)
+	touch(0, c, true)
+	var stuck := 0.0
+	while t < limit:
+		var v := p - pl.global_position
+		v.y = 0
+		if v.length() < d:
+			break
+		var l: Vector3 = Game.camera.flat_basis().inverse() * v.normalized()
+		var j := Vector2(l.x, l.z)
+		if stuck > 0.5:
+			j = j.rotated(1.2)      # rodea obstáculos
+		var e := InputEventScreenDrag.new()
+		e.index = 0
+		e.position = Game.hud._joy_origin + j * 88.0
+		Game.hud._input(e)
+		await secs(0.1)
+		t += 0.1
+		stuck = stuck + 0.1 if pl.velocity.length() < 0.5 else maxf(0.0, stuck - 0.05)
+	touch(0, c, false)
+	await secs(0.15)
+	if t >= limit:
+		print("     bloqueado en ", pl.global_position, " hacia ", p, " sujeta ", Game.player.hands.held)
+	return t < limit
+
+
+func test_tutorial_completo_tactil() -> void:
+	var t0 := Game.playtime
+	var axe: ToolItem = get_tree().get_first_node_in_group("tool_item")
+	check(await walk_to(axe.global_position, 1.2), "llega al hacha")
+	check(await button("ctx"), "botón de recoger visible")
+	await secs(0.3)
+	check(Game.player.tool_id() == "hacha_vieja", "tiene el hacha")
+	var goals: Goals = Game.hud.goals
+	var tree: ForestTree = goals._tree()
+	check(await walk_to(tree.global_position, tree.data.r0 + 0.9), "llega al árbol")
+	check(await button("use", 14.0), "botón de talar visible")
+	check(tree.state == ForestTree.State.STUMP, "tala manteniendo pulsado")
+	await secs(2.0)
+	# trocea hasta que haya tres piezas
+	for k in 6:
+		if Game.wood.pieces.size() >= 3:
+			break
+		var big: WoodPiece = Game.wood.pieces[0]
+		for w in Game.wood.pieces:
+			if w.data.length > big.data.length:
+				big = w
+		var at := big.axis_point(minf(2.0, big.data.length * 0.5))
+		await walk_to(at + big.global_basis.x.normalized() * Vector3(1, 0, 1) * 0.9, 0.35, 8.0)
+		Game.player.face(at)
+		await secs(0.4)
+		await button("use", 6.0)
+	check(Game.wood.pieces.size() >= 3, "trocea en %d piezas" % Game.wood.pieces.size())
+	# lleva la pieza más ligera a la báscula y vende
+	await button("grab")
+	check(Game.player.hands.is_holding(), "coge una pieza (%.0f kg)" % (Game.player.hands.held.mass if Game.player.hands.held else 0.0))
+	check(await walk_to(Game.world.sale.global_position, 1.5, 60.0), "camina hasta la báscula")
+	check(Game.player.hands.is_holding(), "sin perderla por el camino")
+	await button("grab")
+	await secs(1.2)
+	var m := Game.money
+	await button("ctx")
+	await secs(0.5)
+	check(Game.money > m, "vende y cobra %d" % (Game.money - m))
+	check(Game.tutorial >= 5, "completa los cinco pasos del tutorial (va por el %d)" % Game.tutorial)
+	print("     primera venta en %.0f s de juego" % (Game.playtime - t0))
+
+
+func test_cargar_camioneta_a_mano() -> void:
+	var v := Vehicle.create("camioneta")
+	Game.world.add_child(v)
+	var c := GeoMap.ground(Vector3(20, 0, 80))
+	v.global_transform = Transform3D(Basis(Vector3.UP, PI), c + Vector3(0, 0.6, 0))
+	await secs(2.0)
+	var loaded := 0
+	for i in 5:
+		var g := GeoMap.ground(Vector3(20 + (i - 2) * 0.9, 0, 72.5))
+		log_at(g + Vector3(0, 0.3, 0), 2.0, 0.11)
+		put(g.x, g.z + 1.0 - 2.4, g)
+		await secs(0.5)
+		await button("grab")
+		if not Game.player.hands.is_holding():
+			continue
+		# por detrás de la caja (el morro mira a +Z)
+		await walk_to(Vector3(20 + (i % 3 - 1) * 0.45, 0, 74.6), 0.4, 8.0)
+		Game.player.face(v.global_position)
+		await secs(1.2)
+		await walk_to(Vector3(20 + (i % 3 - 1) * 0.45, 0, 75.7), 0.4, 4.0)
+		await secs(0.8)
+		await button("grab")
+		await secs(1.0)
+	loaded = v.cargo().size()
+	check(loaded >= 4, "carga %d/5 troncos a mano" % loaded)

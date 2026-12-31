@@ -25,12 +25,18 @@ func _ready() -> void:
 	get_tree().quit()
 
 
+## Sin GPU lo caro es dibujar: mientras se espera no se dibuja (requiere
+## --fixed-fps). El juego usa CPUParticles3D, así que no afecta a los efectos.
 func wait(s: float) -> void:
-	await get_tree().create_timer(s, true).timeout
+	RenderingServer.render_loop_enabled = false
+	for i in ceili(s * 60.0):
+		await get_tree().physics_frame
+	RenderingServer.render_loop_enabled = true
 
 
 func shot(n: String) -> void:
-	await RenderingServer.frame_post_draw
+	for i in 3:
+		await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, n])
 	print("captura ", n, " fps=", Engine.get_frames_per_second())
 

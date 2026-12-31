@@ -6,7 +6,10 @@ const CATS := [["cinta", "fabrica"], ["pared", "casa"], ["plano", "plano"]]
 var hud: HUD
 var cat := 0
 var _row: HBoxContainer
-var _cats: VBoxContainer
+var _cats: HBoxContainer
+var _scroll: ScrollContainer
+var _minis: Node
+var _from := 0
 var _stock: Label
 var _cards := {}
 
@@ -19,25 +22,28 @@ func _ready() -> void:
 	offset_top = -138
 	offset_bottom = -14
 	add_theme_stylebox_override("panel", UI.box(Color(0.16, 0.13, 0.12, 0.82), 22, 10))
-	_cats = UI.vbox(6)
+	_cats = UI.hbox(6)
 	for i in 3:
-		_cats.add_child(UI.button(["fabrica", "casa", "plano"][i], "", UI.BLUE, func() -> void:
+		var t := UI.button(["fabrica", "casa", "plano"][i], "", UI.BLUE, func() -> void:
 			cat = i
-			refresh(), 24))
-	var sc := ScrollContainer.new()
-	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+			_scroll.scroll_horizontal = 0
+			refresh(), 34)
+		t.custom_minimum_size = Vector2(58, 100)
+		_cats.add_child(t)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_row = UI.hbox(8)
-	sc.add_child(_row)
+	_scroll.add_child(_row)
+	_minis = Node.new()
+	add_child(_minis)
 	_stock = UI.label("", 20, Color("ffe2a8"), true)
 	var st := UI.vbox(2, [UI.icon("viga", 36, UI.GOLD), _stock])
 	st.alignment = BoxContainer.ALIGNMENT_CENTER
 	st.custom_minimum_size.x = 92
 	_stock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var grid := GridContainer.new()
-	grid.columns = 1
-	add_child(UI.hbox(12, [_cats, sc, st]))
+	add_child(UI.hbox(12, [_cats, _scroll, st]))
 	Game.world.builder.changed.connect(_update)
 
 
@@ -62,7 +68,11 @@ func refresh() -> void:
 		var btn := Button.new()
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.custom_minimum_size = Vector2(112, 100)
+		btn.mouse_filter = Control.MOUSE_FILTER_PASS     # deja arrastrar la barra con el dedo
+		btn.button_down.connect(func() -> void: _from = _scroll.scroll_horizontal)
 		btn.pressed.connect(func() -> void:
+			if absi(_scroll.scroll_horizontal - _from) > 10:
+				return
 			if locked:
 				Game.notify("Compra «%s» en la tienda" % DB.packs[d["pack"]]["name"], "candado", Color("ffd27a"))
 				Sfx.ui("error")
@@ -82,7 +92,9 @@ func refresh() -> void:
 		var nm := UI.label(d["name"], 15, Color.WHITE)
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nm.clip_text = true
-		var v := UI.vbox(1, [UI.icon(d["icon"], 38, Color(1, 1, 1, 0.4 if locked else 1.0)), nm, cost])
+		var mini := UI.thumb(id, _minis)
+		mini.modulate.a = 0.45 if locked else 1.0
+		var v := UI.vbox(-2, [mini, nm, cost])
 		v.set_anchors_preset(Control.PRESET_FULL_RECT)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		btn.add_child(v)

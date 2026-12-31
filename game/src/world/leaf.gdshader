@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode diffuse_lambert, specular_disabled;
 
 global uniform vec3 player_pos;
-instance uniform float fade = 0.0;     // 0 visible · 1 desvanecida
+uniform float fade = 0.0;     // 0 visible · 1 desvanecida
 
 varying vec3 wpos;
 

@@ -107,8 +107,10 @@ func _build_top() -> void:
 	_tag = UI.card(UI.DARK, 20, 0)
 	_tag.add_theme_stylebox_override("panel", _pad(UI.DARK, 20, 16, 7))
 	_tag.add_child(UI.hbox(10, [_tag_icon, UI.vbox(-4, [_tag_text, _tag_sub])]))
-	_tag.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_tag.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_tag.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_tag.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_tag.offset_right = -520
+	_tag.offset_left = -520
 	_tag.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_tag.offset_bottom = -22
 	_tag.offset_top = -22
@@ -578,7 +580,7 @@ class JoyView extends Control:
 		if not Game.running or hud.modal:
 			return
 		var on := hud._joy_finger >= 0
-		var o: Vector2 = hud._joy_origin if on else Vector2(170, size.y - 165)
+		var o: Vector2 = hud._joy_origin if on else Vector2(170, size.y - (270 if hud.mode == "build" else 165))
 		draw_circle(o, 92, Color(0.1, 0.08, 0.07, 0.30 if on else 0.18), true, -1, true)
 		draw_arc(o, 92, 0, TAU, 56, Color(1, 1, 1, 0.45 if on else 0.28), 3.0, true)
 		draw_circle(o + hud._joy_vec * 62.0, 40, Color(1, 1, 1, 0.75 if on else 0.42), true, -1, true)

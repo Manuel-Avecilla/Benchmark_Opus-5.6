@@ -11,6 +11,7 @@ var cam: Camera3D
 var _dist := 7.5
 var _focus := Vector3.ZERO
 var _shake := 0.0
+var _manual := 0.0             ## s que faltan para volver a seguir al vehículo
 
 
 func _ready() -> void:
@@ -27,6 +28,7 @@ func rotate_by(d: Vector2) -> void:
 	var k: float = 0.0052 * Game.settings["sensitivity"]
 	yaw = wrapf(yaw - d.x * k, -PI, PI)
 	pitch = clampf(pitch + d.y * k, 0.12, 1.25)
+	_manual = 2.5
 
 
 func shake(v: float) -> void:
@@ -46,6 +48,13 @@ func _process(dt: float) -> void:
 	if target == null:
 		return
 	var free := free_focus.is_finite()
+	_manual = maxf(0.0, _manual - dt)
+	if target is Vehicle and _manual <= 0.0:
+		# al conducir la cámara se coloca sola detrás (delante si se va marcha atrás un rato)
+		var v: float = target.speed_forward()
+		if absf(v) > 1.5:
+			var back: float = target.global_rotation.y + (0.0 if v > 0.0 else PI)
+			yaw = lerp_angle(yaw, back, 1.0 - exp(-dt * clampf(absf(v) * 0.22, 0.3, 1.8)))
 	var want := free_focus if free else target.global_position + Vector3(0, 1.35, 0)
 	_focus = _focus.lerp(want, 1.0 - exp(-dt * (9.0 if free else 14.0)))
 	var p := maxf(pitch, 0.75) if free else pitch

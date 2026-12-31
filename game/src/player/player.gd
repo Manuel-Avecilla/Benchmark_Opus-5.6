@@ -4,6 +4,7 @@ extends CharacterBody3D
 
 const SPEED := 5.6
 const GRAVITY := 22.0
+const STEP := 0.52
 
 var tools: Array[String] = ["", ""]
 var active := 0
@@ -131,6 +132,8 @@ func _physics_process(dt: float) -> void:
 		want = Vector3.ZERO
 	var hv := Vector3(velocity.x, 0, velocity.z).move_toward(want, dt * 38.0)
 	velocity = Vector3(hv.x, velocity.y - GRAVITY * dt if not is_on_floor() else -1.0, hv.z)
+	if hv.length() > 0.4 and velocity.y <= 0.0:
+		_step_over(hv.normalized())
 	move_and_slide()
 	_push_bodies()
 	if global_position.y < -8.0:
@@ -141,6 +144,7 @@ func _physics_process(dt: float) -> void:
 	elif sp > 0.3:
 		facing = lerp_angle(facing, atan2(-hv.x, -hv.z), minf(1.0, dt * (7.0 if hands.is_holding() else 13.0)))
 	body.rotation.y = facing
+	body.position.y = lerpf(body.position.y, 0.0, 1.0 - exp(-dt * 14.0))
 	_animate(sp, dt)
 
 
@@ -167,6 +171,26 @@ func _animate(sp: float, dt: float) -> void:
 	var cutting := saw and hands.working
 	if cutting != _saw_cut.playing:
 		_saw_cut.playing = cutting
+
+
+## Sube solo a obstáculos bajos (troncos tumbados, bordillos) para no quedar encerrado entre la madera.
+func _step_over(dir: Vector3) -> void:
+	var fwd := dir * 0.12
+	if not test_move(global_transform, fwd):
+		return
+	var up := Vector3(0, STEP, 0)
+	var high := global_transform.translated(up)
+	if test_move(global_transform, up) or test_move(high, fwd):
+		return
+	var hit := KinematicCollision3D.new()
+	var drop := up
+	if test_move(high.translated(fwd), -up, hit):
+		drop = -hit.get_travel()
+	var rise := STEP - drop.y
+	if rise < 0.03:
+		return
+	global_position += fwd * 0.5 + Vector3(0, rise + 0.01, 0)
+	body.position.y -= rise        # la malla sube con suavidad
 
 
 ## Empuja ligeramente los objetos al caminar contra ellos.

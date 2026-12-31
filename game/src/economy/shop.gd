@@ -81,7 +81,7 @@ func _free_pad() -> int:
 	for i in spawn_pads.size():
 		var ok := true
 		for v: Node3D in get_tree().get_nodes_in_group("vehicle"):
-			if v.global_position.distance_to(spawn_pads[i].origin) < 6.0:
+			if v.global_position.distance_to(spawn_pads[i].origin) < 4.5:
 				ok = false
 		if ok:
 			return i

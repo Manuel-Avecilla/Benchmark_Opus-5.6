@@ -75,16 +75,10 @@ func refresh() -> void:
 	_leaf_far.mesh = v["leaf_far"]
 	_leaf.visible = true
 	_leaf_far.visible = true
-	_set_fade(0.0)
 	var c: CylinderShape3D = _shape.shape
 	c.height = data.length * g
 	c.radius = maxf(0.08, data.r0 * g)
 	_shape.position.y = c.height * 0.5
-
-
-func _set_fade(f: float) -> void:
-	_leaf.set_instance_shader_parameter("fade", f)
-	_leaf_far.set_instance_shader_parameter("fade", f)
 
 
 func _show_stump() -> void:
@@ -128,8 +122,10 @@ func fell(y: float, away_from: Vector3) -> WoodPiece:
 		g.scale = src.scale
 		ghost.add_child(g)
 		if src == _leaf:
+			var mat: ShaderMaterial = TreeFactory.leaf_material().duplicate()
+			g.material_override = mat
 			var tw := ghost.create_tween()
-			tw.tween_method(func(f: float) -> void: g.set_instance_shader_parameter("fade", f), 0.0, 1.0, 0.7)
+			tw.tween_method(func(f: float) -> void: mat.set_shader_parameter("fade", f), 0.0, 1.0, 0.7)
 			tw.tween_callback(ghost.queue_free)
 		else:
 			var tw := ghost.create_tween()

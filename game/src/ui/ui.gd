@@ -130,35 +130,50 @@ static func stat_bar(ic: String, f: float, c: Color, w := 120) -> HBoxContainer:
 
 
 ## Miniatura 3D giratoria de un modelo propio.
-static func preview(id: String, size: Vector2) -> SubViewportContainer:
-	var c := SubViewportContainer.new()
-	c.stretch = true
-	c.custom_minimum_size = size
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+## Modelo listo para miniatura: centrado en el origen y con su radio.
+static func _subject(id: String) -> Array:
+	var m := Node3D.new()
+	if DB.prefabs.has(id):
+		for p: Array in Prefabs.build(id):
+			var part := Props.make(p[0])
+			m.add_child(part)
+			part.transform = Buildable.local_xf(p[0], p[1], p[2], p[3])
+			if DB.pieces[p[0]]["slot"] == "roof":
+				part.position.y += DB.LEVEL_H
+	else:
+		m.add_child(Props.make(id))
+	var bb := AABB()
+	var first := true
+	for mi in Props.meshes(m):
+		var xf := Transform3D.IDENTITY
+		var n: Node = mi
+		while n != m:
+			xf = (n as Node3D).transform * xf
+			n = n.get_parent()
+		var a := xf * mi.get_aabb()
+		bb = a if first else bb.merge(a)
+		first = false
+	m.position = -bb.get_center()
+	return [m, bb.size.length() * 0.5]
+
+
+static func _studio(id: String) -> SubViewport:
 	var vp := SubViewport.new()
 	vp.own_world_3d = true
 	vp.transparent_bg = true
 	vp.msaa_3d = Viewport.MSAA_4X
-	c.add_child(vp)
 	var piv := Node3D.new()
+	piv.name = "Pivote"
+	piv.rotation.y = 0.7
 	vp.add_child(piv)
-	var m := Props.make(id)
-	piv.add_child(m)
-	if DB.tools.has(id) and DB.tools[id]["type"] == "axe":
-		m.rotation = Vector3(0, 0, 0.0)
-	var bb := AABB()
-	var first := true
-	for mi in Props.meshes(m):
-		var a := (m.transform * mi.transform) * mi.get_aabb() if mi.get_parent() == m else m.transform * mi.get_aabb()
-		bb = a if first else bb.merge(a)
-		first = false
-	m.position -= bb.get_center()
-	var r := bb.size.length() * 0.5
+	var s := _subject(id)
+	piv.add_child(s[0])
+	var r: float = s[1]
 	var cam := Camera3D.new()
 	cam.fov = 30
-	cam.position = Vector3(0, r * 1.1, r * 3.7)
+	cam.position = Vector3(0, r * 1.4, r * 3.5)
+	cam.rotation.x = -atan2(1.4, 3.5)
 	vp.add_child(cam)
-	cam.look_at_from_position(cam.position, Vector3.ZERO)
 	var l := DirectionalLight3D.new()
 	l.rotation = Vector3(-0.9, 0.6, 0)
 	l.light_energy = 1.3
@@ -170,6 +185,35 @@ static func preview(id: String, size: Vector2) -> SubViewportContainer:
 	env.environment.ambient_light_color = Color("dfe8f0")
 	env.environment.ambient_light_energy = 0.7
 	vp.add_child(env)
-	piv.rotation.y = 0.7
+	return vp
+
+
+## Miniatura fija: se dibuja una sola vez y se reutiliza.
+static func thumb(id: String, holder: Node) -> TextureRect:
+	var vp: SubViewport = holder.get_node_or_null(NodePath("mini_" + id))
+	if vp == null:
+		vp = _studio(id)
+		vp.name = "mini_" + id
+		vp.size = Vector2i(168, 108)
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		holder.add_child(vp)
+	var t := TextureRect.new()
+	t.texture = vp.get_texture()
+	t.custom_minimum_size = Vector2(84, 54)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+
+## Modelo girando, para las fichas de la tienda.
+static func preview(id: String, size: Vector2) -> SubViewportContainer:
+	var c := SubViewportContainer.new()
+	c.stretch = true
+	c.custom_minimum_size = size
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var vp := _studio(id)
+	c.add_child(vp)
+	var piv := vp.get_node("Pivote")
 	piv.create_tween().set_loops().tween_property(piv, "rotation:y", TAU, 9.0).as_relative()
 	return c

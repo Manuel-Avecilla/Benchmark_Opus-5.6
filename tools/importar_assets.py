@@ -127,7 +127,7 @@ SFX = {  # nombre en el juego: (origen, segundos máx.)
     'puerta': ('opengameart/lever-1', 1),
 }
 for name, (p, mx) in SFX.items():
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{snd}/{p}.mp3', '-t', str(mx), '-ac', '1', '-ar', '44100', '-c:a', 'libvorbis', '-q:a', '3',
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{snd}/{p}.mp3', '-t', str(mx), '-ac', '1', '-ar', '44100', '-c:a', 'libvorbis', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-map_metadata', '-1', '-q:a', '3',
                     out('audio', name + '.ogg')], check=True)
 
 # ---- bucles sintetizados (propios, sin costuras: todo armónico entero del periodo)
@@ -179,7 +179,7 @@ for i in range(3):  # murmullos de los personajes
 # ------------------------------------------------------------------ iconos
 gi = json.load(open(os.path.join(fetch('iconos'), 'icons.json')))
 ICON = dict(hacha='wood-axe', motosierra='chainsaw', tronco='log', tablon='planks', viga='wood-beam', astillas='wood-pile', rama='tree-branch',
-            pino='pine-tree', bosque='forest', tocon='axe-in-stump', camion='truck', volante='steering-wheel', grua='cargo-crane', mano='hand', agarrar='hand-grip',
+            pino='pine-tree', bosque='forest', tocon='axe-in-stump', camion='truck', volante='steering-wheel', grua='cargo-crane', mano='hand', agarrar='grab',
             monedas='two-coins', dinero='coins', vender='receive-money', pagar='pay-money', tienda='shop', carrito='shopping-cart', candado='padlock',
             abierto='padlock-open', fabrica='factory', almacen='warehouse', martillo='claw-hammer', engranaje='cog', sierra='circular-sawblade', prensa='anvil-impact',
             casa='wood-cabin', puerta='wooden-door', pared='brick-wall', ventana='window', escalera='stairs', valla='wooden-fence', farol='street-light',
@@ -192,13 +192,14 @@ for k, v in ICON.items():
         missing.append((k, v)); continue
     body = ic['body'].replace('currentColor', '#ffffff')
     open(out('icons', k + '.svg'), 'w').write(f'<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 512 512">{body}</svg>\n')
-tb = os.path.join(fetch('tabler'), 'icons/outline')
+tb = os.path.join(fetch('tabler'), 'icons')
 TAB = dict(ok='check', cancelar='x', girar='rotate-clockwise', pausa='player-pause', continuar='player-play', ajustes='settings', atras='arrow-back-up', borrar='trash',
            arriba='chevron-up', abajo='chevron-down', izquierda='chevron-left', derecha='chevron-right', sonido='volume', silencio='volume-off', camara='camera-rotate',
-           flecha='arrow-big-down-line', info='info-circle', guardar='device-floppy', filtro='filter', regla='ruler-measure', enderezar='refresh-alert', capas='stack-2',
-           salir='door-exit', freno='arrow-big-down', gas='arrow-big-up', grafico='sparkles', reiniciar='restore', soltar='arrow-bar-to-down', intercambio='switch-3')
+           flecha='filled/arrow-big-down-line', info='info-circle', guardar='device-floppy', filtro='filter', regla='ruler-measure', enderezar='refresh-alert', capas='stack-2',
+           salir='door-exit', freno='filled/arrow-big-down', gas='filled/arrow-big-up', grafico='sparkles', reiniciar='restore', soltar='arrow-bar-to-down', intercambio='switch-3',
+           rumbo='filled/navigation')
 for k, v in TAB.items():
-    p = f'{tb}/{v}.svg'
+    p = f"{tb}/{v if '/' in v else 'outline/' + v}.svg"
     if not os.path.exists(p):
         missing.append((k, v)); continue
     s = open(p).read().replace('currentColor', '#ffffff').replace('width="24"', 'width="128"', 1).replace('height="24"', 'height="128"', 1).replace('stroke-width="2"', 'stroke-width="2.6"')
