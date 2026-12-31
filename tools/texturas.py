@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Genera las texturas de ruido propias del terreno y las nubes (repetibles, sin costuras).
+"""Genera la textura de ruido de las nubes (repetible, sin costuras).
 
-Uso: python3 tools/texturas.py   → game/assets/world/{suelo,nubes}.png
+Uso: python3 tools/texturas.py   → game/assets/world/nubes.png
 """
 import os
 import numpy as np
@@ -34,14 +34,7 @@ def worley(n, cells):
     return np.clip(d * cells, 0, 1.2) / 1.2
 
 
-# suelo: RG = pendiente del microrrelieve, B = variación de tono
-n = 256
-h = spectral(n, 1.35, 3, 90)
-gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)), (np.roll(h, -1, 0) - np.roll(h, 1, 0))
-k = 0.5 / np.percentile(np.abs(np.stack([gx, gy])), 99.5)
-tone = norm(.6 * spectral(n, 1.1, 2, 100) + .4 * h)
-soil = np.stack([.5 + gx * k, .5 + gy * k, np.clip((tone - .5) * 1.5 + .5, 0, 1)], -1)
-Image.fromarray((np.clip(soil, 0, 1) * 255).astype('u1')).save(os.path.join(OUT, 'suelo.png'), optimize=True)
+rng.random(2 * 256 * 129)      # números que gastaba la antigua textura de suelo: conserva el dibujo de las nubes
 
 # nubes: R = masas grandes con bordes de coliflor, G = detalle fino
 n = 512

@@ -158,16 +158,18 @@ func _build_buttons() -> void:
 	_btn("use", "hacha", 66, UI.ORANGE, Vector2(-112, -120), func() -> void: h.call().set_working(true)).released.connect(func() -> void: h.call().set_working(false))
 	_btn("grab", "agarrar", 52, UI.GREEN, Vector2(-262, -92), toggle_grab)
 	_btn("ctx", "mano", 50, UI.BLUE, Vector2(-250, -232), context_action)
-	_btn("load", "camion", 46, UI.GOLD.darkened(0.12), Vector2(-372, -312), func() -> void: _load_t = 0.0 if Game.player.loader.load_next() else -1.0).released.connect(func() -> void: _load_t = -1.0)
-	_btn("rot", "girar", 38, UI.DARK, Vector2(-112, -262), func() -> void: _rot_t = 0.0).released.connect(func() -> void:
+	_btn("load", "camion", 46, UI.GOLD.darkened(0.12), Vector2(-384, -334), func() -> void: _load_t = 0.0 if Game.player.loader.load_next() else -1.0).released.connect(func() -> void: _load_t = -1.0)
+	_btn("jump", "salto", 48, UI.BLUE, Vector2(-100, -272), func() -> void: Game.player.jump())
+	_btn("trim", "rama", 46, UI.ORANGE, Vector2(-376, -200), func() -> void: h.call().toggle_trim())
+	_btn("rot", "girar", 38, UI.DARK, Vector2(-150, -84), func() -> void: _rot_t = 0.0).released.connect(func() -> void:
 		if _rot_t >= 0.0 and _rot_t < 0.25 and h.call().is_holding():
 			h.call().rotate_held()
 			Sfx.ui("clic", -10.0)
 		_rot_t = -1.0)
-	_btn("tilt", "inclinar", 38, UI.DARK, Vector2(-112, -166), func() -> void: h.call().tilt_held())
+	_btn("tilt", "inclinar", 38, UI.DARK, Vector2(-66, -160), func() -> void: h.call().tilt_held())
 	_btn("slot0", "hacha", 34, UI.DARK, Vector2(-470, -56), func() -> void: _slot(0))
 	_btn("slot1", "hacha", 34, UI.DARK, Vector2(-384, -56), func() -> void: _slot(1))
-	_btn("drop", "soltar", 24, UI.DARK, Vector2(-427, -126), func() -> void: Game.player.drop_tool())
+	_btn("drop", "soltar", 24, UI.DARK, Vector2(-470, -120), func() -> void: Game.player.drop_tool())
 	_btn("build", "martillo", 42, UI.GOLD, Vector2(-70, -400), start_build)
 	# conducción
 	_btn("gas", "gas", 66, UI.GREEN, Vector2(-112, -130), func() -> void: _ctl["gas"] = true).released.connect(func() -> void: _ctl["gas"] = false)
@@ -195,7 +197,7 @@ func _build_buttons() -> void:
 
 func set_mode(m: String) -> void:
 	mode = m
-	var groups := {"walk": ["use", "grab", "ctx", "load", "rot", "tilt", "slot0", "slot1", "drop", "build"], "drive": ["gas", "brake", "exit", "horn", "hitch", "unstick", "ctx"], "build": ["ok", "turn", "del", "lvl", "done"]}
+	var groups := {"walk": ["use", "grab", "ctx", "load", "jump", "trim", "rot", "tilt", "slot0", "slot1", "drop", "build"], "drive": ["gas", "brake", "exit", "horn", "hitch", "unstick", "ctx"], "build": ["ok", "turn", "del", "lvl", "done"]}
 	for k: String in b:
 		b[k].visible = Game.running and k in groups[m]
 	_top.visible = Game.running
@@ -384,6 +386,8 @@ func _key(k: int) -> void:
 		["walk", KEY_SPACE]: Game.player.hands.set_working(true)
 		["walk", KEY_F]: toggle_grab()
 		["walk", KEY_R]: Game.player.hands.rotate_held()
+		["walk", KEY_SHIFT]: Game.player.jump()
+		["walk", KEY_X]: Game.player.hands.toggle_trim()
 		["walk", KEY_C]: Game.player.loader.load_next()
 		["walk", KEY_T]: Game.player.hands.tilt_held()
 		["walk", KEY_Q]: Game.player.switch_tool()
@@ -407,10 +411,10 @@ func _notification(what: int) -> void:
 
 
 func go_back() -> void:
-	if _title:
-		return
 	if modal:
 		close_modal()
+	elif _title:
+		get_tree().quit()
 	elif mode == "build":
 		stop_build()
 	elif Game.running:
@@ -502,6 +506,9 @@ func _process(dt: float) -> void:
 		b["grab"].update({"icon": "soltar" if h.is_holding() else "agarrar", "color": UI.RED if h.is_holding() else UI.GREEN})
 		b["rot"].visible = h.is_holding()
 		b["tilt"].visible = h.is_holding()
+		if Engine.get_process_frames() % 6 == 0:
+			b["trim"].visible = h.trimming != null or h.trim_candidate() != null
+			b["trim"].update({"text": "Parar" if h.trimming else "Ramas", "progress": 1.0 if h.trimming else 0.0})
 		b["drop"].visible = Game.player.tool_id() != "" and not h.is_holding()
 		b["build"].visible = Game.world.parcel_at(Game.player.global_position) != null
 	elif mode == "drive":
@@ -747,13 +754,25 @@ func open_title(has_save: bool) -> void:
 		b[k].visible = false
 
 
-func close_title() -> void:
-	if _title:
-		var t := _title
+## Del menú al juego con un fundido que tapa el salto de cámara.
+func leave_title() -> void:
+	if _title == null or _title.get_meta("leaving", false):
+		return
+	_title.set_meta("leaving", true)
+	var f := ColorRect.new()
+	f.color = Color("fff3d6")
+	f.modulate.a = 0.0
+	f.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(f)
+	var tw := f.create_tween()
+	tw.tween_property(f, "modulate:a", 1.0, 0.25)
+	tw.tween_callback(func() -> void:
+		_title.queue_free()
 		_title = null
-		var tw := t.create_tween()
-		tw.tween_property(t, "modulate:a", 0.0, 0.4)
-		tw.tween_callback(t.queue_free)
+		get_parent().start())
+	tw.tween_interval(0.1)
+	tw.tween_property(f, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(f.queue_free)
 
 
 class JoyView extends Control:

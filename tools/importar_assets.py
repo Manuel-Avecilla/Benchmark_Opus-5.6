@@ -12,7 +12,6 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 GAME = os.path.join(ROOT, 'game/assets')
 CACHE = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/.cache/lumber-assets')
 PKGS = {
-    'modelos': ('@nice2dev/assets-3d-games', '1.1.0'),   # KayKit, CC0 1.0
     'sonidos': ('game-sound-effects', '0.2.6'),          # Kenney/OGA/Freesound, CC0 1.0
     'iconos': ('@iconify-json/game-icons', '1.2.4'),     # game-icons.net, CC BY 3.0
     'tabler': ('@tabler/icons', '3.65.0'),               # MIT
@@ -36,75 +35,6 @@ def out(*p):
     os.makedirs(os.path.dirname(d), exist_ok=True)
     return d
 
-
-DT = {5120: 'i1', 5121: 'u1', 5122: '<i2', 5123: '<u2', 5125: '<u4', 5126: '<f4'}
-NC = dict(SCALAR=1, VEC2=2, VEC3=3, VEC4=4, MAT4=16)
-
-
-def dequantize(src, dst):
-    """Godot no admite KHR_mesh_quantization: pasa los atributos de vértice a float."""
-    b = open(src, 'rb').read()
-    n = struct.unpack('<I', b[12:16])[0]
-    j, blob = json.loads(b[20:20 + n]), b[28 + n:]
-    vert = {a for m in j.get('meshes', []) for p in m['primitives'] for k, a in p['attributes'].items() if k.split('_')[0] in ('POSITION', 'NORMAL', 'TEXCOORD', 'TANGENT')}
-    out_b, views = bytearray(), []
-    for i, a in enumerate(j['accessors']):
-        v = j['bufferViews'][a['bufferView']]
-        dt, c = np.dtype(DT[a['componentType']]), NC[a['type']]
-        off, item = v.get('byteOffset', 0) + a.get('byteOffset', 0), dt.itemsize * c
-        st = v.get('byteStride', item)
-        raw = np.frombuffer(blob, 'u1', st * (a['count'] - 1) + item, off)
-        arr = np.lib.stride_tricks.as_strided(raw, (a['count'], item), (st, 1)).copy().view(dt).reshape(a['count'], c)
-        if i in vert and a['componentType'] != 5126:
-            f = arr.astype('f4')
-            if a.pop('normalized', False):
-                f = np.maximum(f / np.iinfo(dt).max, -1)
-            arr = f.astype('<f4')
-            a['componentType'] = 5126
-            if 'min' in a:
-                a['min'], a['max'] = arr.min(0).tolist(), arr.max(0).tolist()
-        while len(out_b) % 4:
-            out_b.append(0)
-        nv = dict(buffer=0, byteOffset=len(out_b))
-        data = arr.tobytes()
-        if 'target' in v and arr.dtype.itemsize * c % 4:      # los atributos de vértice van alineados a 4
-            it = arr.dtype.itemsize * c
-            pad = -it % 4
-            data = b''.join(arr[k].tobytes() + b'\0' * pad for k in range(len(arr))) if v['target'] == 34962 else data
-            if v['target'] == 34962:
-                nv['byteStride'] = it + pad
-        nv['byteLength'] = len(data)
-        if 'target' in v:
-            nv['target'] = v['target']
-        out_b += data
-        views.append(nv)
-        a['bufferView'] = i
-        a.pop('byteOffset', None)
-    j['bufferViews'] = views
-    for k in ('extensionsUsed', 'extensionsRequired'):
-        if k in j:
-            j[k] = [e for e in j[k] if e != 'KHR_mesh_quantization']
-            if not j[k]:
-                del j[k]
-    while len(out_b) % 4:
-        out_b.append(0)
-    j['buffers'] = [dict(byteLength=len(out_b))]
-    js = json.dumps(j, separators=(',', ':')).encode()
-    js += b' ' * (-len(js) % 4)
-    with open(dst, 'wb') as fh:
-        fh.write(struct.pack('<4sII', b'glTF', 2, 28 + len(js) + len(out_b)) + struct.pack('<I4s', len(js), b'JSON') + js)
-        fh.write(struct.pack('<I4s', len(out_b), b'BIN\0') + out_b)
-
-
-# ------------------------------------------------------------------ modelos
-src = os.path.join(fetch('modelos'), 'files')
-for f in ['kaykit-adventurers/' + n + e for n in ('engineer', 'ranger', 'rogue') for e in ('.glb', '_texture.png')] + \
-        ['kaykit-animations/rig-medium-' + n + '.glb' for n in ('general', 'movement-basic', 'tools', 'simulation', 'combat-melee')] + \
-        ['kaykit-forest/' + n for n in ['forest_texture.png'] + [x + '.glb' for x in (
-            'rock-1-j rock-1-k rock-1-m rock-1-n rock-1-p rock-2-a rock-2-d rock-2-g rock-3-a rock-3-g rock-3-k rock-3-r '
-            'bush-1-b bush-1-e bush-1-f bush-1-g bush-2-d bush-2-f grass-1-c-singlesided grass-1-d-singlesided '
-            'grass-2-c-singlesided grass-2-d-singlesided').split()]]:
-    (dequantize if f.endswith('.glb') else shutil.copy)(os.path.join(src, f), out('models/kaykit', os.path.basename(f)))
 
 # ------------------------------------------------------------------ sonidos
 snd = os.path.join(fetch('sonidos'), 'public/sounds')

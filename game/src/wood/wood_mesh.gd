@@ -35,6 +35,15 @@ func cone(xf: Transform3D, len_: float, a: float, b: float, sides: int, bark: Co
 		for i in rings:
 			ys.append(len_ * i / (rings - 1))
 			rs.append(lerpf(a, b, float(i) / (rings - 1)))
+		# cantos romos en los extremos con tapa
+		if cap0 and len_ > a:
+			ys.insert(1, a * 0.16)
+			rs.insert(1, a)
+			rs[0] = a * 0.84
+		if cap1 and len_ > b:
+			ys.insert(ys.size() - 1, len_ - b * 0.16)
+			rs.insert(rs.size() - 1, b)
+			rs[-1] = b * 0.84
 	var slope := (a - b) / maxf(len_, 0.01)
 	for i in ys.size():
 		for s in sides + 1:
@@ -42,8 +51,7 @@ func cone(xf: Transform3D, len_: float, a: float, b: float, sides: int, bark: Co
 			var d := Vector3(cos(ang), 0, sin(ang))
 			v.append(xf * (d * rs[i] + Vector3(0, ys[i] - len_ * 0.5, 0)))
 			n.append((xf.basis * (d + Vector3(0, slope, 0))).normalized())
-			var k := 0.93 + 0.07 * sin(ang * 3.0 + ys[i] * 1.7)
-			c.append(Color(bark.r * k, bark.g * k, bark.b * k, 1.0))
+			c.append(Color(bark.r, bark.g, bark.b, 1.0))
 			uv.append(Vector2(float(s) / sides, ys[i] + xf.origin.y))
 			uv2.append(Vector2(pattern, 0))
 	for i in ys.size() - 1:

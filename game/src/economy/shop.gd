@@ -14,10 +14,9 @@ func _ready() -> void:
 	var b := Props.static_prop("tienda", [[Vector3(0, .08, 0), Vector3(8.6, .16, 5.6)], [Vector3(0, 1.7, 2.5), Vector3(8, 3.4, .3)], [Vector3(-4, 1.7, .6), Vector3(.3, 3.4, 3.8)],
 		[Vector3(4, 1.7, .6), Vector3(.3, 3.4, 3.8)], [Vector3(0, .62, -.55), Vector3(6.4, 1.08, .95)], [Vector3(0, 3.45, 0), Vector3(8.7, .4, 5.9)]])
 	add_child(b)
-	_clerk = Character.create("ranger")
+	_clerk = Character.create(Color("4f93dd"), "gorra")
 	_clerk.position = Vector3(0, 0.16, 0.8)
 	add_child(_clerk)
-	_clerk.play("idle")
 	var s := Props.sprite("tienda", Color("5a3d28"), 0.8)
 	s.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	s.position = Vector3(0, 4.05, -2.88)
@@ -39,8 +38,7 @@ func interact_pos() -> Vector3:
 
 func interact() -> void:
 	Sfx.at("murmullo", _clerk.global_position + Vector3(0, 1.5, 0), 2.0)
-	_clerk.anim.play("wave")
-	_clerk.anim.queue("idle")
+	_clerk.gesture("wave")
 	Game.hud.open_shop(self)
 
 

@@ -11,6 +11,8 @@ var cam: Camera3D
 var _dist := 7.5
 var _focus := Vector3.ZERO
 var _shake := 0.0
+var stage: Node3D              ## menú de inicio: encuadra esto y se mece despacio
+var _stage_t := 0.0
 var _manual := 0.0             ## s que faltan para volver a seguir al vehículo
 
 
@@ -45,6 +47,15 @@ func flat_basis() -> Basis:
 
 
 func _process(dt: float) -> void:
+	if stage:
+		_stage_t += dt
+		var f := stage.global_position + Vector3(0, 1.05, 0)
+		var dir := Vector3(0, 0.16, 1).normalized().rotated(Vector3.UP, yaw + sin(_stage_t * 0.22) * 0.20)
+		cam.h_offset = -1.05
+		cam.global_position = f + dir * 4.6
+		cam.look_at(f)
+		return
+	cam.h_offset = 0.0
 	if target == null:
 		return
 	var free := free_focus.is_finite()

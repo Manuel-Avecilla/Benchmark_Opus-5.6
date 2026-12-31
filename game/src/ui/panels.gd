@@ -215,23 +215,31 @@ static func _slider(ic: String, key: String, lo: float, hi: float) -> Control:
 	return UI.hbox(14, [UI.icon(ic, 34), s])
 
 
-static func pause(hud: HUD) -> Control:
+static func _settings_box(hud: HUD, again: Callable) -> Control:
 	var q := UI.hbox(8, [UI.icon("grafico", 34)])
 	for i in 3:
 		q.add_child(UI.button("", ["Baja", "Media", "Alta"][i], UI.ORANGE if Game.settings["quality"] == i else UI.GREY, func() -> void:
 			Game.settings["quality"] = i
 			Game.apply_settings()
 			Game.save_settings()
-			hud._open(pause(hud), true)))
-	var left := UI.vbox(16, [_slider("sonido", "volume", 0.0, 1.0), _slider("pajaro", "ambient", 0.0, 1.5), _slider("camara", "sensitivity", 0.3, 2.5), q,
+			again.call()))
+	return UI.vbox(16, [_slider("sonido", "volume", 0.0, 1.0), _slider("pajaro", "ambient", 0.0, 1.5), _slider("camara", "sensitivity", 0.3, 2.5), q,
 		UI.button("mano", "Vibración", UI.GREEN if Game.settings["vibration"] else UI.GREY, func() -> void:
 			Game.settings["vibration"] = not Game.settings["vibration"]
 			Game.save_settings()
 			Game.buzz(40)
-			hud._open(pause(hud), true), 26),
+			again.call(), 26),
 		UI.button("info", "Datos de rendimiento", UI.GREEN if Game.settings["debug"] else UI.GREY, func() -> void:
 			Game.settings["debug"] = not Game.settings["debug"]
-			hud._open(pause(hud), true), 26)])
+			again.call(), 26)])
+
+
+static func settings(hud: HUD) -> Control:
+	return _frame("Ajustes", "ajustes", hud, _settings_box(hud, func() -> void: hud._open(settings(hud))))
+
+
+static func pause(hud: HUD) -> Control:
+	var left := _settings_box(hud, func() -> void: hud._open(pause(hud), true))
 	var right := UI.vbox(12, [
 		UI.button("continuar", "Continuar", UI.GREEN, hud.close_modal),
 		UI.button("enderezar", "Volver a la cabaña", UI.BLUE, func() -> void:
@@ -243,14 +251,17 @@ static func pause(hud: HUD) -> Control:
 				hud.stop_build()
 			Game.player.global_position = GeoMap.ground(Vector3(-24, 0, 115)) + Vector3(0, 0.3, 0)),
 		UI.button("info", "Ayuda", UI.BLUE, func() -> void: hud._open(help(hud), true)),
-		UI.button("estrella", "Créditos", UI.BLUE, func() -> void: hud._open(credits(hud), true)),
-		UI.button("reiniciar", "Partida nueva", UI.RED, func() -> void: hud._open(confirm_new(hud), true))])
+		UI.button("salir", "Menú de inicio", UI.ORANGE, func() -> void:
+			Save.save_game()
+			Game.running = false
+			hud.get_tree().paused = false
+			hud.get_tree().reload_current_scene())])
 	return _frame("Pausa", "ajustes", hud, UI.hbox(40, [left, right]))
 
 
 static func confirm_new(hud: HUD) -> Control:
 	return _frame("¿Empezar de cero?", "reiniciar", hud, UI.vbox(16, [UI.label("Se borrará la partida guardada.", 22), UI.hbox(20, [
-		UI.button("cancelar", "No", UI.GREY, hud.open_pause),
+		UI.button("cancelar", "No", UI.GREY, hud.close_modal),
 		UI.button("ok", "Sí, borrar", UI.RED, func() -> void:
 			Main.new_game = true
 			Main.skip_title = true
@@ -265,6 +276,8 @@ static func help(hud: HUD) -> Control:
 			["mano", "Toca cualquier objeto para elegirlo. Arrástralo para moverlo y levanta el dedo para soltarlo."],
 			["agarrar", "O cógelo en brazos con el botón verde y toca dónde quieres dejarlo."],
 			["camion", "Junto a un vehículo, «Cargar» echa la madera a la caja. Mantenlo pulsado para cargar toda la de alrededor."],
+			["rama", "«Ramas» limpia el tronco más cercano de un toque; muévete para parar."],
+			["salto", "Salta piedras y vallas con el botón azul."],
 			["girar", "Gira e inclina lo que llevas. Lo muy pesado se arrastra por un extremo."],
 			["remolque", "Da marcha atrás hasta el remolque y pulsa enganchar. Bájate para desengancharlo o hazlo parado."],
 			["vender", "Aparca o deja la madera en la báscula. Cuanta más vendas de una vez, mayor es el extra: hasta un %d %%." % roundi(DB.bulk[-1][1] * 100)],
@@ -276,26 +289,62 @@ static func help(hud: HUD) -> Control:
 
 
 static func credits(hud: HUD) -> Control:
-	var t := "Personajes, animaciones y rocas: KayKit, por Kay Lousberg (CC0)\nSonidos: Kenney, OpenGameArt y Freesound (CC0)\nIconos: game-icons.net — Lorc, Delapouite y colaboradores (CC BY 3.0)\nIconos de interfaz: Tabler Icons (MIT)\nTipografía: Fredoka (SIL OFL 1.1)\nMotor: Godot Engine (MIT) con Jolt Physics (MIT)\nHerramientas, vehículos, máquinas y árboles: hechos para este juego"
+	var t := "Sonidos: Kenney, OpenGameArt y Freesound (CC0)\nIconos: game-icons.net — Lorc, Delapouite y colaboradores (CC BY 3.0)\nIconos de interfaz: Tabler Icons (MIT)\nTipografía: Fredoka (SIL OFL 1.1)\nMotor: Godot Engine (MIT) con Jolt Physics (MIT)\nPersonajes, objetos y paisaje: hechos para este juego"
 	return _frame("Créditos", "estrella", hud, UI.label(t, 20))
+
+
+## Rótulo del juego en dos líneas; lo comparten la carga y el menú.
+static func logo(size := 1.0) -> Control:
+	var v := UI.vbox(int(-34 * size))
+	for q: Array in [["LUMBER", 104, "ffd45c"], ["SIMULATOR", 62, "fff6e6"]]:
+		var t := UI.label(q[0], int(q[1] * size), Color(q[2]), true)
+		t.add_theme_color_override("font_outline_color", Color("5b3a24"))
+		t.add_theme_constant_override("outline_size", int(30 * size))
+		t.add_theme_color_override("font_shadow_color", Color("3f2716"))
+		t.add_theme_constant_override("shadow_outline_size", int(30 * size))
+		t.add_theme_constant_override("shadow_offset_x", 0)
+		t.add_theme_constant_override("shadow_offset_y", int(8 * size))
+		v.add_child(t)
+	return v
 
 
 static func title(hud: HUD, has_save: bool) -> Control:
 	var c := Control.new()
 	c.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var t := UI.label("Lumber Simulator", 84, Color("fff3d6"), true)
-	t.add_theme_color_override("font_outline_color", Color("5a3d28"))
-	t.add_theme_constant_override("outline_size", 26)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var go := UI.button("continuar", "Continuar" if has_save else "Jugar", UI.GREEN, func() -> void:
-		hud.close_title()
-		hud.get_parent().start(), 44)
-	go.add_theme_font_size_override("font_size", 34)
-	go.custom_minimum_size = Vector2(280, 84)
-	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var v := UI.vbox(330, [t, go])
-	v.set_anchors_preset(Control.PRESET_CENTER)
-	v.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	var menu := UI.vbox(12)
+	var add := func(icon: String, text: String, col: Color, cb: Callable, big := false) -> void:
+		var x := UI.button(icon, text, col, cb, 44 if big else 32)
+		x.add_theme_font_size_override("font_size", 34 if big else 25)
+		x.add_theme_font_override("font", load("res://assets/fonts/fredoka-700.woff2"))
+		x.custom_minimum_size = Vector2(350, 82 if big else 58)
+		menu.add_child(x)
+	add.call("continuar", "Continuar" if has_save else "Jugar", UI.GREEN, func() -> void: hud.leave_title(), true)
+	if has_save:
+		var mins := int(Game.playtime / 60.0)
+		var info := UI.card(UI.DARK, 16, 6)
+		info.add_child(UI.hbox(8, [UI.icon("monedas", 26, UI.GOLD), UI.label(Game.fmt(Game.money), 21, Color.WHITE, true), UI.label("   %d h %02d min" % [mins / 60, mins % 60], 19, Color.WHITE)]))
+		info.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		menu.add_child(info)
+		add.call("reiniciar", "Partida nueva", UI.ORANGE, func() -> void: hud._open(confirm_new(hud)))
+	add.call("ajustes", "Ajustes", UI.BLUE, func() -> void: hud._open(settings(hud)))
+	add.call("info", "Cómo jugar", UI.BLUE, func() -> void: hud._open(help(hud)))
+	var row := UI.hbox(12)
+	for q: Array in [["estrella", "Créditos", UI.BLUE, func() -> void: hud._open(credits(hud))], ["salir", "Salir", UI.RED, func() -> void: hud.get_tree().quit()]]:
+		var x := UI.button(q[0], q[1], q[2], q[3], 26)
+		x.custom_minimum_size = Vector2(169, 52)
+		row.add_child(x)
+	menu.add_child(row)
+	var v := UI.vbox(18, [logo(), menu])
+	v.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	v.offset_left = 70
 	v.grow_vertical = Control.GROW_DIRECTION_BOTH
+	menu.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	c.add_child(v)
+	var ver := UI.label("v" + Game.VERSION, 18, Color(1, 1, 1, 0.8))
+	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	ver.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	ver.offset_right = -20
+	ver.offset_bottom = -14
+	c.add_child(ver)
 	return c

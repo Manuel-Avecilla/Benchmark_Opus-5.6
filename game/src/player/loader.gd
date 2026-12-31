@@ -39,8 +39,8 @@ func candidate(bs: Array[Vehicle]) -> WoodPiece:
 	var h := player.hands
 	if h.held:
 		return h.held as WoodPiece
-	for o: Object in [h.selected, h.target]:
-		if o != null and is_instance_valid(o) and o is WoodPiece and h.in_reach(o) and _loose(o):
+	for o: Variant in [h.selected if is_instance_valid(h.selected) else null, h.target if is_instance_valid(h.target) else null]:
+		if o is WoodPiece and h.in_reach(o) and _loose(o):
 			return o
 	var best: WoodPiece = null
 	var bd := WOOD_DIST

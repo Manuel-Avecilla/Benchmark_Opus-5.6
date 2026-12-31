@@ -34,9 +34,9 @@ var kinds := {
 
 ## power: trabajo por golpe (hacha) o por segundo (motosierra) · cap: diámetro máximo (m)
 var tools := {
-	"hacha_vieja": {"name": "Hacha vieja", "icon": "hacha", "type": "axe", "power": 1.7, "rate": 0.80, "cap": 0.40, "price": 0, "color": "a8a096"},
-	"hacha_acero": {"name": "Hacha de acero", "icon": "hacha", "type": "axe", "power": 3.0, "rate": 0.70, "cap": 0.58, "price": 120, "color": "d9503f"},
-	"hacha_forestal": {"name": "Hacha forestal", "icon": "hacha", "type": "axe", "power": 5.2, "rate": 0.66, "cap": 0.82, "price": 800, "color": "f2b134"},
+	"hacha_vieja": {"name": "Hacha vieja", "icon": "hacha", "type": "axe", "power": 1.7, "rate": 0.80, "cap": 0.40, "len": 0.74, "price": 0, "color": "a8a096"},
+	"hacha_acero": {"name": "Hacha de acero", "icon": "hacha", "type": "axe", "power": 3.0, "rate": 0.70, "cap": 0.58, "len": 0.83, "price": 120, "color": "d9503f"},
+	"hacha_forestal": {"name": "Hacha forestal", "icon": "hacha", "type": "axe", "power": 5.2, "rate": 0.66, "cap": 0.82, "len": 0.94, "price": 800, "color": "f2b134"},
 	"motosierra": {"name": "Motosierra", "icon": "motosierra", "type": "saw", "power": 11.0, "rate": 1.0, "cap": 1.05, "price": 2200, "color": "ee7d33"},
 	"motosierra_pro": {"name": "Motosierra pro", "icon": "motosierra", "type": "saw", "power": 26.0, "rate": 1.0, "cap": 2.2, "price": 12000, "color": "2f8f6b"},
 }

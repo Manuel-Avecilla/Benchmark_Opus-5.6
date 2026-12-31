@@ -5,6 +5,7 @@ extends CharacterBody3D
 const SPEED := 5.6
 const GRAVITY := 22.0
 const STEP := 0.52
+const JUMP := 7.6                    ## m/s: unos 1,2 m de altura
 
 var tools: Array[String] = ["", ""]
 var active := 0
@@ -14,9 +15,12 @@ var loader: Loader
 var body: Character
 var move_input := Vector2.ZERO       ## lo escribe la interfaz (joystick) o el teclado
 var facing := 0.0
-var _hand: BoneAttachment3D
-var _back: BoneAttachment3D
-var _step := 0.0
+var steering := 0.0                  ## cuánto se está moviendo a mano (joystick o teclas)
+var auto_to := Vector3.INF           ## destino al que va solo mientras corta; el joystick lo anula
+var _hand: Node3D
+var _back: Node3D
+var _coyote := 0.0                   ## s en los que aún se puede saltar tras dejar el suelo
+var _want_jump := 0.0
 var _saw_loop: AudioStreamPlayer3D
 var _saw_cut: AudioStreamPlayer3D
 
@@ -24,7 +28,7 @@ var _saw_cut: AudioStreamPlayer3D
 func _ready() -> void:
 	Game.player = self
 	collision_layer = WoodPiece.L_PLAYER
-	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_LIMIT
+	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_LIMIT | WoodPiece.L_STONE
 	floor_max_angle = deg_to_rad(47)
 	floor_snap_length = 0.45
 	var c := CollisionShape3D.new()
@@ -34,10 +38,11 @@ func _ready() -> void:
 	c.shape = s
 	c.position.y = 0.85
 	add_child(c)
-	body = Character.create("engineer", ["Backpack"])
+	body = Character.create(Color("f2a33c"), "gorro")
 	add_child(body)
-	_hand = body.slot("handslot.r")
-	_back = body.slot("chest")
+	_hand = body.tool_slot
+	_back = body.back_slot
+	body.stepped.connect(func() -> void: Sfx.at("paso", global_position, -14.0))
 	hands = Hands.new()
 	hands.player = self
 	add_child(hands)
@@ -98,19 +103,18 @@ func refresh_tools() -> void:
 		var m := Props.make(tools[active])
 		_hand.add_child(m)
 		m.scale = Vector3.ONE * 1.25
-		if tool_def()["type"] == "saw":
-			m.rotation = Vector3(0, PI, 0)
-			m.position = Vector3(0, 0.0, 0.1)
-		else:
-			# +X de la mano es hacia abajo al andar y hacia donde avanza el golpe al cortar: ahí va el filo
-			m.rotation = Vector3(0, -PI / 2, 0)
+		body.tool_kind = tool_def()["type"]
+		body.tool_len = float(tool_def().get("len", 0.8))
+	else:
+		body.tool_kind = ""
 	var other := tools[1 - active] if not hands.is_holding() else tools[active]
 	if other != "":
 		var m := Props.make(other)
 		_back.add_child(m)
-		m.scale = Vector3.ONE * 1.15
-		m.position = Vector3(0.12, 0.1, -0.46)
-		m.rotation = Vector3(0, PI / 2, 2.6 if DB.tools[other]["type"] == "axe" else 0.4)
+		if DB.tools[other]["type"] == "axe":
+			m.transform = Transform3D(Basis(Vector3.BACK, 0.55) * Basis(Vector3.UP, PI / 2), Vector3(0.24, -0.20, 0.33))
+		else:
+			m.transform = Transform3D(Basis(Vector3.BACK, 0.5) * Basis(Vector3.RIGHT, PI / 2), Vector3(0.02, 0.0, 0.36))
 	if Game.hud:
 		Game.hud.refresh_tools()
 
@@ -131,16 +135,33 @@ func _physics_process(dt: float) -> void:
 	var inp := move_input
 	if inp == Vector2.ZERO:
 		inp = Input.get_vector("izquierda", "derecha", "arriba", "abajo")
+	steering = inp.length()
 	var dir: Vector3 = Game.camera.flat_basis() * Vector3(inp.x, 0, inp.y)
 	var want: Vector3 = dir * SPEED * hands.speed_factor()
-	if Game.hud and Game.hud.blocks_player():
+	var blocked: bool = Game.hud and Game.hud.blocks_player()
+	if blocked:
 		want = Vector3.ZERO
-	var hv := Vector3(velocity.x, 0, velocity.z).move_toward(want, dt * 38.0)
-	velocity = Vector3(hv.x, velocity.y - GRAVITY * dt if not is_on_floor() else -1.0, hv.z)
+	elif want == Vector3.ZERO and auto_to.is_finite():
+		var d := auto_to - global_position
+		d.y = 0.0
+		want = d.limit_length(1.0) * SPEED * 0.75 if d.length() > 0.12 else Vector3.ZERO
+	var hv := Vector3(velocity.x, 0, velocity.z).move_toward(want, dt * (38.0 if is_on_floor() else 15.0))
+	velocity = Vector3(hv.x, velocity.y - GRAVITY * (1.0 if velocity.y > 0.0 else 1.25) * dt if not is_on_floor() else -1.0, hv.z)
+	_coyote = 0.1 if is_on_floor() else _coyote - dt
+	_want_jump -= dt
+	if _want_jump > 0.0 and _coyote > 0.0 and not blocked:
+		_want_jump = 0.0
+		_coyote = 0.0
+		velocity.y = JUMP * (clampf(1.1 - hands.held.mass / 220.0, 0.35, 1.0) if hands.held else 1.0)
+		body.bounce(2.4)
+		Sfx.at("paso", global_position, -6.0, 1.35)
+	var fall := velocity.y
 	if hv.length() > 0.4 and velocity.y <= 0.0:
 		_step_over(hv.normalized())
 	move_and_slide()
 	_push_bodies()
+	if is_on_floor() and fall < -4.0:
+		Sfx.at("paso", global_position, -4.0, 0.8)
 	if global_position.y < -8.0 or not GeoMap.is_inside(global_position, -0.3):
 		global_position = GeoMap.ground(GeoMap.clamp_inside(global_position, 0.6)) + Vector3(0, 0.3, 0)
 		velocity = Vector3.ZERO
@@ -153,28 +174,49 @@ func _physics_process(dt: float) -> void:
 		facing = lerp_angle(facing, atan2(-hv.x, -hv.z), minf(1.0, dt * (7.0 if hands.is_holding() else 13.0)))
 	body.rotation.y = facing
 	body.position.y = lerpf(body.position.y, 0.0, 1.0 - exp(-dt * 14.0))
-	_animate(sp, dt)
+	_animate()
 
 
-func _animate(sp: float, dt: float) -> void:
-	if hands.working:
-		if tool_def().get("type", "") == "saw":
-			body.play("saw", 1.6, 0.12)
-		else:
-			# el hacha llega a la madera en el instante en que se aplica el corte
-			var side := hands.side_cut()
-			body.play_synced("swing" if side else "chop", hands.swing_phase() - Hands.HIT + (0.39 if side else 0.31), tool_def()["rate"])
-	elif sp > 3.4:
-		body.play("run", sp / 4.6)
-	elif sp > 0.25:
-		body.play("walk", clampf(sp / 2.0, 0.6, 1.8))
-	else:
-		body.play("hold" if hands.is_holding() else "idle")
-	if sp > 0.5 and is_on_floor():
-		_step += sp * dt
-		if _step > 1.55:
-			_step = 0.0
-			Sfx.at("paso", global_position, -14.0)
+## Pide un salto: vale también justo antes de tocar el suelo.
+func jump() -> void:
+	_want_jump = 0.14
+	hands.set_working(false)
+
+
+## Cuenta al muñeco lo que está pasando; él decide la postura.
+func _animate() -> void:
+	body.vel = velocity if not is_on_floor() else Vector3(velocity.x, 0, velocity.z)
+	body.on_floor = is_on_floor()
+	body.work = ""
+	if hands.working and hands.has_target():
+		body.standing = hands.side_cut()
+		body.work = "saw" if body.tool_kind == "saw" else ("side" if body.standing else "chop")
+		body.work_phase = hands.swing_phase()
+		body.work_hit = Hands.HIT
+		body.work_at = hands.target_point()
+		body.work_r = hands.cut_radius()
+	body.hold = _grips() if hands.held else []
+	_tool_sounds()
+
+
+## Puntos de la pieza que se lleva donde se apoyan las manos.
+func _grips() -> Array:
+	var p: RigidBody3D = hands.held
+	var ax: Vector3 = p.grab_axis()
+	var right := Vector3(cos(facing), 0, -sin(facing))
+	var l: float = p.grab_length()
+	var r: float = p.grab_radius()
+	var m := minf(0.18, l * 0.3)
+	var c: Vector3 = p.axis_point(clampf(p.axis_t(global_position + Vector3(0, 0.8, 0)), m, l - m))
+	var back := (global_position - c) * Vector3(1, 0, 1)
+	if absf(ax.dot(right)) > 0.55:              # atravesada: una mano a cada lado, por debajo
+		var u := ax * signf(ax.dot(right)) * minf(0.26, l * 0.35)
+		var near := back.normalized() * r * 0.6 - Vector3(0, r * 0.7, 0)
+		return [c - u + near, c + u + near]
+	return [c - right * (r + 0.05), c + right * (r + 0.05)]
+
+
+func _tool_sounds() -> void:
 	var saw: bool = tool_def().get("type", "") == "saw" and not hands.is_holding()
 	if saw != _saw_loop.playing:
 		_saw_loop.playing = saw
@@ -230,7 +272,7 @@ func exit_vehicle(pos: Vector3) -> void:
 	vehicle = null
 	visible = true
 	collision_layer = WoodPiece.L_PLAYER
-	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_LIMIT
+	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_LIMIT | WoodPiece.L_STONE
 	global_position = pos
 
 

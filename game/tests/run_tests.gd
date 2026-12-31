@@ -803,6 +803,7 @@ func rig(vid: String, tid: String, pos: Vector2, yaw := 0.0) -> Array:
 
 
 func test_remolque_enganchar() -> void:
+	var rx := 10.0                          # carril sin árboles
 	Game.money = 100000
 	var shop: Shop = Game.world.shop
 	check(shop.buy_vehicle("remolque_ligero") and shop.buy_vehicle("camioneta"), "se compran en la tienda")
@@ -815,8 +816,8 @@ func test_remolque_enganchar() -> void:
 	t.queue_free()
 	await secs(0.1)
 	for q: Array in [["camioneta", "remolque_ligero"], ["camion", "remolque_maderero"], ["camion_grua", "remolque_gondola"]]:
-		put(27, 78)
-		var r := await rig(q[0], q[1], Vector2(20, 76))
+		put(rx + 7, 78)
+		var r := await rig(q[0], q[1], Vector2(rx, 76))
 		var v: Vehicle = r[0]
 		t = r[1]
 		check(v.trailer_near() == t, "%s detecta %s (a %.2f m)" % [q[0], q[1], v.hitch_point().distance_to(t.coupler())])
@@ -915,6 +916,164 @@ func test_migracion() -> void:
 		check(q[1] >= g + 0.05 and q[1] < g + 1.5, "queda sobre el suelo nuevo (%.2f m)" % (q[1] - g))
 		check(GeoMap.is_inside(Vector3(q[0], 0, q[2])), "y dentro de los límites")
 	check(int(d["format"]) == Save.FORMAT, "formato actualizado")
+
+
+## Las rocas grandes de la 0.8 no atrapan lo que ya había en una partida, y la carga sigue en su caja.
+func test_migracion_rocas() -> void:
+	var rock: Array = []
+	for r: Array in Game.world.bake.rocks:
+		if r[2] > 2.0 and absf(r[1].origin.x) < 120.0:
+			rock = r
+	var o: Vector3 = rock[1].origin
+	var d := {"format": 2.0, "player": {"p": [o.x + 0.2, o.y + 0.5, o.z]}, "tools": [["hacha_acero", o.x, o.y, o.z, 0, 0, 0, 1]],
+		"vehicles": [{"id": "camioneta", "p": [o.x + 1.0, o.y + 0.6, o.z, 0, 0, 0, 1]}],
+		"pieces": [{"p": [o.x + 1.0, o.y + 1.7, o.z + 1.2]}, {"p": [o.x - 6.0, o.y + 0.3, o.z - 1.0]}]}
+	Save.migrate(d)
+	var c := Vector2(o.x, o.z)
+	for q: Array in [[d["player"]["p"], 0, 0.3], [d["tools"][0], 1, 0.2], [d["vehicles"][0]["p"], 0, 2.5]]:
+		check(Vector2(q[0][q[1]], q[0][q[1] + 2]).distance_to(c) > rock[2] + q[2], "sale de la roca (%.1f m)" % Vector2(q[0][q[1]], q[0][q[1] + 2]).distance_to(c))
+	var v: Array = d["vehicles"][0]["p"]
+	var w: Array = d["pieces"][0]["p"]
+	check(absf(w[0] - v[0]) < 0.01 and absf(w[1] - v[1] - 1.1) < 0.01 and absf(w[2] - v[2] - 1.2) < 0.01, "la carga viaja con su vehículo")
+	check(int(d["format"]) == Save.FORMAT, "formato actualizado")
+
+
+func test_rocas_y_arbustos() -> void:
+	var big := 0
+	for r: Array in Game.world.bake.rocks:
+		var o: Vector3 = r[1].origin
+		var c := Vector2(o.x, o.z)
+		if r[2] <= 0.0:
+			continue
+		big += int(r[2] > 1.2)
+		if GeoMap.road_dist(c) < r[2] * 0.8:
+			check(false, "roca sobre un camino en %.0v" % c)
+		for t: ForestTree in Game.world.trees:
+			if r[2] > 0.7 and Vector2(t.global_position.x, t.global_position.z).distance_to(c) < r[2] + 1.0:
+				check(false, "roca pegada a un árbol en %.0v" % c)
+	check(big > 60, "%d peñascos repartidos por el mapa" % big)
+	var bushes := 0
+	for k: Vector2i in Game.world.bake.grass:
+		for id: String in Game.world.bake.grass[k]:
+			if id.begins_with("arbusto"):
+				bushes += Game.world.bake.grass[k][id].size() / 5
+	check(bushes > 300, "%d arbustos" % bushes)
+
+
+func test_saltar() -> void:
+	var p: Player = Game.player
+	put(6, 62)
+	await secs(0.5)
+	var y0 := p.global_position.y
+	check(Game.hud.b["jump"].visible, "el botón de saltar está a la vista")
+	await button("jump")
+	var top := 0.0
+	for i in 60:
+		await get_tree().physics_frame
+		top = maxf(top, p.global_position.y - y0)
+	check(top > 1.0 and top < 1.6, "sube %.2f m" % top)
+	check(p.is_on_floor() and absf(p.global_position.y - y0) < 0.05, "y vuelve al suelo")
+	p.jump()
+	await secs(0.3)
+	p.jump()                                 # en pleno vuelo no hay segundo salto
+	var vy := p.velocity.y
+	await secs(0.05)
+	check(p.velocity.y < vy, "no se salta en el aire")
+	await secs(1.0)
+	# saltar no sirve para colarse por una entrada cerrada
+	var g: ZoneGate = null
+	for q: ZoneGate in get_tree().get_nodes_in_group("gate"):
+		if not Game.gates.has(q.id) and g == null:
+			g = q
+	var out := -g.global_basis.z
+	put(g.global_position.x - out.x * 4.0, g.global_position.z - out.z * 4.0, g.global_position)
+	await secs(0.3)
+	for i in 180:
+		if i % 40 == 0:
+			p.jump()
+		p.velocity = Vector3(out.x * 5.6, p.velocity.y, out.z * 5.6)
+		p.auto_to = g.global_position + out * 8.0
+		await get_tree().physics_frame
+	p.auto_to = Vector3.INF
+	check((p.global_position - g.global_position).dot(out) < 1.5, "ni saltando se pasa una barrera cerrada")
+
+
+func test_boton_ramas() -> void:
+	var p: Player = Game.player
+	p.take_tool("hacha_acero")
+	put(6, 62)
+	await secs(0.3)
+	check(not Game.hud.b["trim"].visible, "sin ramas cerca no hay botón")
+	var d := WoodData.make_log("pino", 7.0, 0.16, 0.10, 1.0, "log")
+	for i in 5:
+		d.branches.append({"t": 1.5 + i * 1.2, "yaw": i * 1.3, "pitch": 1.0, "len": 1.2, "r0": 0.05, "r1": 0.03})
+	var w: WoodPiece = Game.wood.spawn(d, Transform3D(Basis(Vector3.BACK, PI * 0.5), GeoMap.ground(Vector3(9.5, 0, 60.3)) + Vector3(0, 0.7, 0)))
+	await secs(1.5)
+	var vol := total_volume()
+	check(Game.hud.b["trim"].visible, "aparece junto a un tronco con ramas")
+	await button("trim")
+	var t := 0.0
+	while p.hands.trimming and t < 20.0:
+		await secs(0.1)
+		t += 0.1
+	var trunk: WoodPiece = null
+	for q: WoodPiece in Game.wood.pieces:
+		if q.data.length > 6.0:
+			trunk = q
+	check(trunk != null and trunk.data.branches.is_empty(), "un toque quita las 5 ramas en %.1f s" % t)
+	check(trunk != null and is_equal_approx(trunk.data.length, 7.0), "y deja el tronco entero")
+	check(Game.wood.pieces.size() == 6 and absf(total_volume() - vol) < 1e-4, "cada rama cae suelta y no se pierde madera (%d piezas)" % Game.wood.pieces.size())
+	check(not p.hands.working and p.auto_to == Vector3.INF, "al acabar se queda quieto")
+	w = null
+	# moverse lo cancela
+	d = WoodData.make_log("pino", 5.0, 0.16, 0.10, 1.0, "log")
+	for i in 3:
+		d.branches.append({"t": 1.0 + i * 1.2, "yaw": i * 1.3, "pitch": 1.0, "len": 1.2, "r0": 0.05, "r1": 0.03})
+	Game.wood.spawn(d, Transform3D(Basis(Vector3.BACK, PI * 0.5), p.global_position + p.forward() * 1.5 + Vector3(2.5, 0.9, 0)))
+	await secs(1.2)
+	p.hands.toggle_trim()
+	check(p.hands.trimming != null, "se puede repetir")
+	Input.action_press("abajo")
+	await secs(0.3)
+	Input.action_release("abajo")
+	check(p.hands.trimming == null, "y moverse lo detiene (%.2f)" % p.steering)
+
+
+## El muñeco no se descompone: manos cerca de los hombros y brazos sueltos que cuelgan.
+func test_muneco() -> void:
+	var p: Player = Game.player
+	put(6, 62)
+	await secs(1.0)
+	for i in 2:
+		check(p.body.hand_pos(i).y < p.global_position.y + 0.85, "en reposo los brazos cuelgan (%.2f m)" % (p.body.hand_pos(i).y - p.global_position.y))
+	var spread := 0.0
+	var far := 0.0
+	for i in 90:
+		p.facing += 0.22
+		await get_tree().physics_frame
+		for k in 2:
+			var o := p.body.hand_pos(k) - p.global_position
+			spread = maxf(spread, Vector2(o.x, o.z).length())
+			far = maxf(far, o.length())
+	check(spread > 0.55, "al girar los brazos se abren (%.2f m)" % spread)
+	check(far < 1.7, "sin salir despedidos del cuerpo (%.2f m)" % far)
+
+
+func test_menu() -> void:
+	var hud: HUD = Game.hud
+	Game.running = false
+	hud.open_title(true)
+	await secs(0.1)
+	check(hud._title != null and not hud.b["use"].visible, "el menú oculta los controles")
+	for c: Control in [Panels.settings(hud), Panels.help(hud), Panels.credits(hud), Panels.confirm_new(hud)]:
+		hud._open(c)
+		await secs(0.05)
+		hud.close_modal()
+		check(hud._title != null, "cerrar un panel vuelve al menú")
+	hud.leave_title()
+	for i in 60:
+		await get_tree().process_frame
+	check(Game.running and hud._title == null, "Continuar entra en la partida")
 
 
 func test_cielo_y_sonido() -> void:
@@ -1491,6 +1650,13 @@ func touch(i: int, pos: Vector2, down: bool) -> void:
 	e.position = pos
 	e.pressed = down
 	Game.hud._input(e)
+
+
+func total_volume() -> float:
+	var v := 0.0
+	for p: WoodPiece in Game.wood.pieces:
+		v += p.data.volume()
+	return v
 
 
 func button(id: String, hold := 0.05) -> bool:

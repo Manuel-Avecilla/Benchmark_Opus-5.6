@@ -62,9 +62,11 @@ func update(props: Dictionary) -> void:
 func _draw() -> void:
 	var c := Vector2(radius, radius)
 	var r := radius * (0.93 if down else 1.0)
-	draw_circle(c + Vector2(0, 3), r, Color(0, 0, 0, 0.22), true, -1, true)
-	draw_circle(c, r, color if enabled else UI.GREY.lerp(Color(0.3, 0.3, 0.3, 0.7), 0.4), true, -1, true)
-	draw_arc(c, r - 2.0, 0, TAU, 48, Color(1, 1, 1, 0.35 if not down else 0.8), 3.0, true)
+	var col: Color = color if enabled else UI.GREY.lerp(Color(0.3, 0.3, 0.3, 0.7), 0.4)
+	draw_circle(c + Vector2(0, 2 if down else 6), r, Color(col.darkened(0.3), 0.9 if col.a > 0.9 else 0.4), true, -1, true)
+	draw_circle(c, r, col, true, -1, true)
+	if down:
+		draw_arc(c, r - 2.0, 0, TAU, 48, Color(1, 1, 1, 0.8), 3.0, true)
 	if progress > 0.0:
 		draw_arc(c, r + 5.0, -PI * 0.5, -PI * 0.5 + TAU * progress, 48, Color("ffd24a"), 7.0, true)
 	var s := r * 1.12

@@ -14,7 +14,7 @@ const GRAB_REACH := 3.6           ## hasta dónde se alcanza un objeto tocándol
 const ARM := 4.6                  ## hasta dónde se puede llevar con el dedo
 const ARM_CRANE := 10.0
 const LIFT_FORCE := 1050.0        ## N que puede ejercer el jugador
-const HOLD_DIST := 1.75
+const HOLD_DIST := 1.2
 const SELECT_DIST := 60.0
 const PICK := WoodPiece.L_WOOD | WoodPiece.L_WORLD | WoodPiece.L_BELT | WoodPiece.L_TOOL | WoodPiece.L_VEHICLE
 
@@ -23,6 +23,7 @@ var target: Object = null          ## WoodPiece, ToolItem o ForestTree al alcanc
 var selected: Object = null        ## lo último que se tocó, esté cerca o lejos
 var cut_pos := 0.0                 ## m desde la base (pieza) o altura (árbol)
 var working := false
+var trimming: WoodPiece = null     ## tronco al que se le están quitando todas las ramas
 var held: RigidBody3D = null       ## WoodPiece o ToolItem
 var dragging := false              ## el dedo está guiando la pieza
 var crane: Vehicle = null
@@ -56,6 +57,7 @@ var _marker_mat: ShaderMaterial
 var _hl: StandardMaterial3D
 var _cable: MeshInstance3D
 var _warn := 0.0
+var _trim_t := 0.0
 
 
 func _ready() -> void:
@@ -144,6 +146,7 @@ func _physics_process(dt: float) -> void:
 	if selected != null and not _alive(selected):
 		selected = null
 	if player.vehicle:
+		trimming = null
 		_set_target(null)
 		select(null)
 		_marker.visible = false
@@ -153,19 +156,24 @@ func _physics_process(dt: float) -> void:
 		_hold(dt)
 		_set_target(null)
 	else:
+		if trimming:
+			_trim(dt)
 		_scan -= dt
-		if _scan <= 0.0 or not has_target():
+		if trimming == null and (_scan <= 0.0 or not has_target()):
 			_scan = 0.08
 			_find_target()
 		if has_target():
 			_aim()
 		if working:
 			_work(dt)
+			_approach()
+		elif trimming == null:
+			player.auto_to = Vector3.INF
 	_update_marker()
 	_update_foot()
 
 
-func _alive(o: Object) -> bool:
+func _alive(o: Variant) -> bool:
 	return o != null and is_instance_valid(o) and not o.is_queued_for_deletion()
 
 
@@ -509,6 +517,8 @@ func _pointed() -> Dictionary:
 
 
 func _aim() -> void:
+	if trimming:
+		return
 	var manual := selected == target and _manual_t >= 0.0
 	if manual and player.global_position.distance_to(_manual_from) > 0.9:
 		_manual_t = -1.0
@@ -580,24 +590,114 @@ func _work(dt: float) -> void:
 		return
 	var td := player.tool_def()
 	if td["type"] == "saw":
-		_apply(float(td["power"]) * dt)
+		_apply(float(td["power"]) * dt if trimming == null else INF if _swing > 0.08 else 0.0)
 		_swing += dt
 		if _swing > 0.09 and has_target():
 			_swing = 0.0
 			_chips(3)
 			Game.camera.shake(0.08)
 	else:
-		_swing += dt / float(td["rate"])
+		_swing += dt / float(td["rate"]) * (1.0 if trimming == null else 1.6)
 		if _swing > HIT and not _hit_done:
 			_hit_done = true
 			_chips(9)
 			Sfx.at("hacha", target_point(), 0.0, 1.05)
 			Game.camera.shake(0.22)
 			Game.buzz(18)
-			_apply(float(td["power"]))
+			_apply(float(td["power"]) if trimming == null else INF)
 		if _swing >= 1.0:
 			_swing = 0.0
 			_hit_done = false
+
+
+## Mientras se corta, el muñeco da los pasos que falten para que la herramienta llegue de verdad.
+func _approach() -> void:
+	if not working or not has_target():
+		return
+	var c := target_point()
+	var d := (player.global_position - c) * Vector3(1, 0, 1)
+	var want := cut_radius() + (1.02 if player.tool_def()["type"] == "saw" else 0.42 + float(player.tool_def().get("len", 0.8)))
+	player.auto_to = c + d.normalized() * want if d.length() > want + 0.12 else Vector3.INF
+
+
+func cut_radius() -> float:
+	return float(_section()["d"]) * 0.5
+
+
+## ------------------------------------------------------------------ desramado
+
+## Tronco con ramas más a mano: el elegido o, si no, el más cercano.
+func trim_candidate() -> WoodPiece:
+	if held or player.tool_id() == "" or player.vehicle:
+		return null
+	for o: Variant in [selected if _alive(selected) else null, target if _alive(target) else null]:
+		if o is WoodPiece and _has_branches(o) and in_reach(o):
+			return o
+	var best: WoodPiece = null
+	var bd := 3.2
+	for p: WoodPiece in Game.wood.pieces:
+		if _has_branches(p):
+			var d := _dist_to(p, player.global_position + Vector3(0, 0.7, 0))
+			if d < bd:
+				bd = d
+				best = p
+	return best
+
+
+func _has_branches(p: WoodPiece) -> bool:
+	return not p.data.branches.is_empty() and p.carrier == null
+
+
+## Quita todas las ramas de un tronco, una por golpe, sin tener que apuntar. Otra pulsación lo detiene.
+func toggle_trim() -> void:
+	if trimming:
+		stop_trim()
+		return
+	var p := trim_candidate()
+	if p == null:
+		return
+	set_working(false)
+	select(null)
+	trimming = p
+	_trim_t = 0.0
+
+
+func stop_trim() -> void:
+	trimming = null
+	player.auto_to = Vector3.INF
+	set_working(false)
+
+
+func _trim(dt: float) -> void:
+	if not _alive(trimming) or not _has_branches(trimming) or player.tool_id() == "" or player.steering > 0.35:
+		stop_trim()
+		return
+	if working:
+		return
+	var pp := player.global_position
+	var best := -1
+	var bd := INF
+	for i in trimming.data.branches.size():
+		var d: float = trimming.axis_point(trimming.data.branches[i]["t"]).distance_to(pp)
+		if d < bd:
+			bd = d
+			best = i
+	_set_target(trimming)
+	cut_pos = trimming.data.branches[best]["t"]
+	_trim_t += dt
+	var at := target_point()
+	var ax := trimming.grab_axis()
+	var out := Vector3(-ax.z, 0, ax.x).normalized()
+	if out.dot(pp - at) < 0.0:
+		out = -out
+	player.auto_to = at + out * 1.25
+	# se coloca junto a la rama; si algo le cierra el paso, corta desde donde esté
+	if Vector2(at.x - pp.x, at.z - pp.z).length() < 1.55 or _trim_t > 1.6:
+		player.auto_to = Vector3.INF
+		_trim_t = 0.0
+		set_working(true)
+		if not working:
+			stop_trim()
 
 
 func _chips(n: int) -> void:

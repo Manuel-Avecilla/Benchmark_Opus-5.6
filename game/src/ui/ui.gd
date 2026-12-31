@@ -5,11 +5,11 @@ extends RefCounted
 const INK := Color("3b2f2a")
 const CREAM := Color("fff6e6")
 const PANEL := Color("f6e9d2")
-const GREEN := Color("4f9a57")
-const ORANGE := Color("ee7d33")
-const RED := Color("d9503f")
-const BLUE := Color("3f7fbf")
-const GOLD := Color("f2b134")
+const GREEN := Color("55ad5e")
+const ORANGE := Color("f28a3c")
+const RED := Color("e85d4a")
+const BLUE := Color("4a8bd6")
+const GOLD := Color("f7bd3e")
 const DARK := Color(0.16, 0.13, 0.12, 0.72)
 const GREY := Color("a59a8c")
 
@@ -43,11 +43,17 @@ static func theme() -> Theme:
 	return t
 
 
-static func style_button(b: Button, c: Color, r := 18, pad := 12) -> void:
-	b.add_theme_stylebox_override("normal", box(c, r, pad))
-	b.add_theme_stylebox_override("hover", box(c.lightened(0.06), r, pad))
-	b.add_theme_stylebox_override("pressed", box(c.darkened(0.15), r, pad))
-	b.add_theme_stylebox_override("disabled", box(GREY, r, pad))
+## Botón gordo de juguete: canto oscuro por debajo que se hunde al pulsar.
+static func style_button(b: Button, c: Color, r := 22, pad := 12) -> void:
+	for q: Array in [["normal", c, 6], ["hover", c.lightened(0.06), 6], ["pressed", c.darkened(0.08), 2], ["disabled", GREY, 6]]:
+		var s := box(q[1], r, pad)
+		s.border_width_bottom = q[2]
+		s.border_color = Color(q[1].darkened(0.24), q[1].a)
+		s.border_blend = false
+		s.expand_margin_top = q[2] - 6
+		s.content_margin_top = pad + (6 - q[2]) * 0.5
+		s.content_margin_bottom = pad + q[2] * 0.5
+		b.add_theme_stylebox_override(q[0], s)
 
 
 static func button(icon: String, text: String, c: Color, cb: Callable, isz := 34) -> Button:

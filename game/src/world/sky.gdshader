@@ -18,7 +18,7 @@ void vertex() {
 float density(vec2 uv, float t) {
 	float m = texture(clouds, uv + t * vec2(0.0016, 0.0006)).r;
 	float f = texture(clouds, uv * 3.1 - t * vec2(0.0009, 0.0021)).g;
-	return m + (f - 0.5) * 0.17;
+	return m + (f - 0.5) * 0.07;
 }
 
 void fragment() {
@@ -31,7 +31,7 @@ void fragment() {
 		vec2 uv = d.xz / (d.y + 0.22) * 0.17;
 		float n = density(uv, TIME);
 		float m = density(uv + sun_dir.xz * 0.022, TIME);     // densidad hacia el sol: da volumen
-		float cover = smoothstep(0.47, 0.60, n);
+		float cover = smoothstep(0.50, 0.555, n);
 		float light = clamp(0.62 + (n - m) * 3.4 - smoothstep(0.58, 0.90, n) * 0.42, 0.0, 1.0);
 		vec3 cl = mix(shade, lit, light) + vec3(1.0, 0.85, 0.6) * pow(s, 8.0) * 0.12;
 		cl = mix(horizon, cl, smoothstep(0.0, 0.20, d.y));     // la distancia las funde con la bruma

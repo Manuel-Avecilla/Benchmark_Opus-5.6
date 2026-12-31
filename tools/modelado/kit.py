@@ -49,8 +49,9 @@ class Part:
         bm.free()
         return self
 
-    def box(self, center, size, color, bevel=0.03, rot=(0, 0, 0), top=(1, 1), seg=2, shade=0.0):
-        """Caja biselada. `top` escala X/Z de la cara superior (troncos de pirámide)."""
+    def box(self, center, size, color, bevel=0.05, rot=(0, 0, 0), top=(1, 1), seg=None, shade=0.0):
+        """Caja de cantos redondos. `top` escala X/Z de la cara superior (troncos de pirámide)."""
+        seg = seg or (3 if bevel >= .09 else 2 if bevel >= .03 else 1)
         bm = bmesh.new()
         bmesh.ops.create_cube(bm, size=1)
         for v in bm.verts:
@@ -108,7 +109,7 @@ class Part:
             bm.faces.new((lo[i], hi[i], hi[(i + 1) % k], lo[(i + 1) % k]))
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
         if bevel > 0:
-            bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=2, profile=0.5, affect='EDGES')
+            bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=3 if bevel >= .09 else 2, profile=0.5, affect='EDGES')
         return self._add(bm, color, self._m(center, rot))
 
     @staticmethod
@@ -117,7 +118,7 @@ class Part:
         return Matrix.Translation(center) @ Matrix.Rotation(ry, 4, 'Y') @ Matrix.Rotation(rx, 4, 'X') @ Matrix.Rotation(rz, 4, 'Z')
 
 
-def bake_ao(parts, ground=True, dist=0.9, rays=40, strength=0.75, floor=0.42):
+def bake_ao(parts, ground=True, dist=0.8, rays=32, strength=0.42, floor=0.62):
     rnd = random.Random(7)
     dirs = []
     while len(dirs) < rays:

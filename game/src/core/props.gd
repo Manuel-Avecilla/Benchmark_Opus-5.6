@@ -11,8 +11,13 @@ static func material() -> StandardMaterial3D:
 		_mat = StandardMaterial3D.new()
 		_mat.vertex_color_use_as_albedo = true
 		_mat.vertex_color_is_srgb = true
-		_mat.roughness = 0.78
-		_mat.metallic_specular = 0.35
+		# luz envolvente y un borde claro: volumen de muñeco blando sin ninguna textura
+		_mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT_WRAP
+		_mat.roughness = 0.62
+		_mat.metallic_specular = 0.28
+		_mat.rim_enabled = true
+		_mat.rim = 0.32
+		_mat.rim_tint = 0.75
 	return _mat
 
 

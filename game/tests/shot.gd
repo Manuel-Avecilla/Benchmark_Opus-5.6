@@ -19,7 +19,9 @@ func _ready() -> void:
 	Main.new_game = true
 	main = load("res://src/main.tscn").instantiate()
 	add_child(main)
-	await wait(1.2)
+	while Game.hud == null or main._loading:
+		await get_tree().process_frame
+	await wait(1.0)
 	var s: Object = load(args["guion"]).new()
 	await s.run(self)
 	get_tree().quit()

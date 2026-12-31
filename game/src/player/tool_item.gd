@@ -18,7 +18,7 @@ func _ready() -> void:
 	add_to_group("tool_item")
 	add_to_group("interact")
 	collision_layer = WoodPiece.L_TOOL
-	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_TOOL | WoodPiece.L_LIMIT
+	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_TOOL | WoodPiece.L_LIMIT | WoodPiece.L_STONE
 	mass = 4.0
 	angular_damp = 2.0
 	_model = Props.make(id)

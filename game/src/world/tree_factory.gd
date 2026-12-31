@@ -82,14 +82,14 @@ static func _canopy(shape: String, h: float, trunk: WoodData, s: Dictionary, rse
 	var st := {"v": PackedVector3Array(), "n": PackedVector3Array(), "i": PackedInt32Array()}
 	match shape:
 		"conifer":
-			var n := 4
+			var n := 3
 			for k in n:
 				var f := float(k) / (n - 1)
-				_skirt(st, Vector3(rng.randf_range(-.05, .05), h * lerpf(0.30, 0.74, f), rng.randf_range(-.05, .05)), h * lerpf(0.205, 0.095, f), h * lerpf(0.31, 0.27, f), 14 if sub == 2 else 8, rng)
+				_skirt(st, Vector3(rng.randf_range(-.05, .05), h * lerpf(0.30, 0.70, f), rng.randf_range(-.05, .05)), h * lerpf(0.215, 0.115, f), h * lerpf(0.36, 0.31, f), 14 if sub == 2 else 8, rng)
 		"giant":
-			for k in 6:
-				var f := k / 5.0
-				_skirt(st, Vector3(rng.randf_range(-.3, .3), h * lerpf(0.42, 0.84, f), rng.randf_range(-.3, .3)), h * lerpf(0.115, 0.055, f), h * lerpf(0.17, 0.16, f), 14 if sub == 2 else 8, rng)
+			for k in 5:
+				var f := k / 4.0
+				_skirt(st, Vector3(rng.randf_range(-.3, .3), h * lerpf(0.42, 0.84, f), rng.randf_range(-.3, .3)), h * lerpf(0.120, 0.060, f), h * lerpf(0.20, 0.18, f), 14 if sub == 2 else 8, rng)
 			for b in trunk.branches:
 				if b["t"] < h * 0.5:
 					var x := trunk.branch_transform(b)
@@ -129,9 +129,9 @@ static func _canopy(shape: String, h: float, trunk: WoodData, s: Dictionary, rse
 	return m
 
 
-## Falda cónica redondeada (un piso de conífera) con borde ondulado.
+## Piso de conífera: un cono gordo de borde y punta redondeados.
 static func _skirt(st: Dictionary, base: Vector3, r: float, h: float, sides: int, rng: RandomNumberGenerator) -> void:
-	var prof := [Vector2(0.0, 0.10), Vector2(0.72, 0.02), Vector2(1.0, 0.03), Vector2(0.96, 0.12), Vector2(0.62, 0.42), Vector2(0.30, 0.76), Vector2(0.10, 0.96), Vector2(0.0, 1.0)]
+	var prof := [Vector2(0.0, 0.05), Vector2(0.70, 0.0), Vector2(0.93, 0.03), Vector2(1.0, 0.12), Vector2(0.93, 0.24), Vector2(0.62, 0.55), Vector2(0.34, 0.82), Vector2(0.16, 0.95), Vector2(0.0, 1.0)]
 	var o: int = st.v.size()
 	var ph := rng.randf() * TAU
 	for k in prof.size():
@@ -141,9 +141,8 @@ static func _skirt(st: Dictionary, base: Vector3, r: float, h: float, sides: int
 		var tan2 := Vector2((b.x - a.x) * r, (b.y - a.y) * h).normalized()
 		for i in sides:
 			var ang := TAU * i / sides
-			var wav := 1.0 + 0.07 * sin(ang * 5.0 + ph) * q.x
-			var dy := -0.05 * h * (0.5 + 0.5 * sin(ang * 5.0 + ph)) * smoothstep(0.5, 1.0, q.x)
-			st.v.append(base + Vector3(cos(ang) * q.x * r * wav, q.y * h + dy, sin(ang) * q.x * r * wav))
+			var wav := 1.0 + 0.035 * sin(ang * 3.0 + ph) * q.x
+			st.v.append(base + Vector3(cos(ang) * q.x * r * wav, q.y * h, sin(ang) * q.x * r * wav))
 			st.n.append(Vector3(cos(ang) * tan2.y, -tan2.x, sin(ang) * tan2.y).normalized() if k > 0 and k < prof.size() - 1 else Vector3(0, -1 if k == 0 else 1, 0))
 	for k in prof.size() - 1:
 		for i in sides:
@@ -156,20 +155,20 @@ static var _ico := {}
 
 static func _blob(st: Dictionary, c: Vector3, r: Vector3, sub: int, rng: RandomNumberGenerator) -> void:
 	if not _ico.has(sub):
-		_ico[sub] = _icosphere(sub)
+		_ico[sub] = icosphere(sub)
 	var ico: Array = _ico[sub]
 	var o: int = st.v.size()
 	var p1 := rng.randf() * TAU
 	var p2 := rng.randf() * TAU
 	for d: Vector3 in ico[0]:
-		var k := 1.0 + 0.06 * sin(d.x * 4.0 + p1) + 0.06 * sin(d.z * 4.5 + d.y * 2.0 + p2)
+		var k := 1.0 + 0.035 * sin(d.x * 3.0 + p1) + 0.035 * sin(d.z * 3.5 + p2)
 		st.v.append(c + d * r * k)
 		st.n.append((d / r).normalized())
 	for q in ico[1]:
 		st.i.append(o + q)
 
 
-static func _icosphere(sub: int) -> Array:
+static func icosphere(sub: int) -> Array:
 	var t := (1.0 + sqrt(5.0)) / 2.0
 	var v: Array[Vector3] = [Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0), Vector3(0, -1, t), Vector3(0, 1, t), Vector3(0, -1, -t), Vector3(0, 1, -t), Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1)]
 	for i in v.size():

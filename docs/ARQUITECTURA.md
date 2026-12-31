@@ -2,7 +2,7 @@
 
 ## Vista general
 
-`main.gd` monta la escena por código: mundo, madera, cámara, jugador e interfaz. Cuatro *autoloads* guardan lo global:
+`main.gd` monta la escena por código: mundo, madera, cámara, jugador e interfaz. Lo hace por pasos para que `Loading` pueda dibujar la barra; en modo *headless* no espera y el mundo está listo al añadir la escena, que es lo que necesitan las pruebas. Después abre el menú sobre el mundo en marcha, con un muñeco posando (`CameraRig.stage`). Cuatro *autoloads* guardan lo global:
 
 | Autoload | Papel |
 |---|---|
@@ -23,12 +23,17 @@
 - `TreeFactory` genera variantes por especie; cada árbol combina variante, escala y giro. El tronco en pie y el talado salen de los mismos datos.
 - `GeoMap` define el terreno por fórmulas (zonas, crestas, caminos, lago). `bake.gd` lo convierte en `world.res`, que el juego carga directamente.
 - El terreno tiene un punto por metro. La malla se divide en bloques con versión lejana (un punto cada 3 m) y faldones que tapan las uniones.
+- **Rocas y arbustos** (`Nature`): volúmenes blandos hechos por código. `bake.gd` los reparte dejando paso a un camión; el juego los funde en una malla por celda de 32 m, con otra más sencilla para lejos. Las piedras bajas van en su propia capa (`L_STONE`), que los vehículos ignoran.
 - **Límites:** `GeoMap.barriers()` y `lake_halves()` los describen una sola vez; de ahí salen las colisiones (`world.gd`), las vallas y `clamp_inside()`. Son cajas verticales de 80 m en su propia capa (`L_LIMIT`): chocan con todos los cuerpos, pero los rayos del dedo y de la cámara las ignoran.
 - **Cielo:** una cúpula con `sky.gdshader` (dos capas de nubes iluminadas desde el sol). `ground.gdshader` dibuja sus sombras sobre el terreno con la misma textura.
 
 ## Jugador
 
-`Player` mueve e intercambia herramientas; `Hands` selecciona, corta y manipula.
+`Player` mueve, salta e intercambia herramientas; `Hands` selecciona, corta y manipula.
+
+- **Muñeco** (`Character`): sin clips de animación. El dueño escribe qué hace (`vel`, `work`, `hold`…) y cada tic se calcula la postura: pasos según la velocidad, tronco y cabeza con muelles, y brazos como péndulos simulados en el mundo. Si una mano tiene destino (herramienta, pieza, saludo) tira de ella y el resto del brazo cede o se estira. Los huesos de `muneco.glb` no tienen padre: su postura se da en coordenadas del cuerpo.
+- La herramienta se coloca respecto a la madera, no respecto a la mano: así el filo llega al corte justo en `Hands.HIT`. Mientras se trabaja, `auto_to` da los pasos que falten.
+- **Desramar** (`Hands.toggle_trim`): recorre las uniones del tronco de la más cercana a la más lejana y da un golpe en cada una con el mismo `cut_at` de siempre. Mover el joystick lo cancela.
 
 - `selected` es lo último que se tocó, a cualquier distancia; `target` es lo que se puede usar ya. Lo seleccionado manda si está al alcance.
 - `pick()` lanza un rayo y, si falla, dos anillos alrededor: un dedo no es un puntero.
@@ -60,7 +65,7 @@ Las cajas están cerradas por los cuatro lados. `inner` en `db.gd` describe su i
 
 ## Guardado (§15)
 
-JSON con escritura atómica y copia `.bak`. Se guarda cada 30 s, tras cada compra o venta y al salir o minimizar. `FORMAT` 2 guarda alturas del terreno de la 0.6; `Save.migrate()` adapta las partidas anteriores con `alturas_v1.res`. Incluye piezas sueltas, contenido de máquinas y almacenes, vehículos, árboles y construcciones.
+JSON con escritura atómica y copia `.bak`. Se guarda cada 30 s, tras cada compra o venta y al salir o minimizar. `FORMAT` 2 guarda alturas del terreno de la 0.6 y `FORMAT` 3 cuenta con las rocas de la 0.8 (lo que quedaba donde ahora hay una se aparta, y la carga va con su vehículo); `Save.migrate()` adapta las partidas anteriores con `alturas_v1.res`. Incluye piezas sueltas, contenido de máquinas y almacenes, vehículos, árboles y construcciones.
 
 ## Decisiones
 

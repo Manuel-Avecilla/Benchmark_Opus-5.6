@@ -32,7 +32,7 @@ func _ready() -> void:
 	_decor(bake)
 	DirAccess.make_dir_recursive_absolute("res://assets/world")
 	var err := ResourceSaver.save(bake, "res://assets/world/world.res", ResourceSaver.FLAG_COMPRESS)
-	print("mundo horneado: %d bloques, %d árboles, %d rocas, err=%d, %d ms" % [bake.chunks.size(), bake.trees.size(), bake.rocks.size(), err, Time.get_ticks_msec() - t0])
+	print("mundo horneado: %d bloques, %d árboles, %d rocas (%d con colisión), err=%d, %d ms" % [bake.chunks.size(), bake.trees.size(), bake.rocks.size(), bake.rocks.filter(func(r: Array) -> bool: return r[2] > 0.0).size(), err, Time.get_ticks_msec() - t0])
 	get_tree().quit(0 if err == OK else 1)
 
 
@@ -65,7 +65,7 @@ func _color(x: float, z: float, s: Array, nrm: Vector3) -> Color:
 	# las hondonadas quedan algo más oscuras y las lomas más secas
 	var bump := h - (GeoMap.height(x - 5, z) + GeoMap.height(x + 5, z) + GeoMap.height(x, z - 5) + GeoMap.height(x, z + 5)) * 0.25
 	col = col.lerp(Color("c3bd74"), clampf(bump * 0.55, 0.0, 0.28) * (1.0 - road) * (1.0 - rock))
-	var ao := 0.88 + 0.12 * v + clampf(bump * 0.28, -0.15, 0.05)
+	var ao := 0.94 + 0.06 * v + clampf(bump * 0.28, -0.15, 0.05)
 	return Color(col.r * ao, col.g * ao, col.b * ao)
 
 
@@ -85,7 +85,13 @@ func _chunk(ci: int, cj: int, info: Array, k: int) -> ArrayMesh:
 			var z := gj * GeoMap.STEP - GeoMap.HALF
 			var s: Array = info[gj * n + gi]
 			var nrm := GeoMap.normal(x, z)
-			v.append(Vector3(x, s[0], z))
+			var y: float = s[0]
+			if k > 1:
+				# de lejos, la más baja de alrededor: si no, el terreno simplificado se traga las vallas
+				for dj in range(maxi(gj - 1, 0), mini(gj + 2, n)):
+					for di in range(maxi(gi - 1, 0), mini(gi + 2, n)):
+						y = minf(y, info[dj * n + di][0])
+			v.append(Vector3(x, y, z))
 			nn.append(nrm)
 			c.append(_color(x, z, s, nrm))
 	for j in m:
@@ -210,45 +216,93 @@ func _trees(bake: WorldBake, _info: Array) -> void:
 			bake.trees.append(["pino", 0, q[2], p.x, p.y, 1.0])
 
 
+func _put(bake: WorldBake, id: String, p: Vector2, sink: float, yaw: float, s: float) -> void:
+	var key := Vector2i((p / 32.0).floor())
+	if not bake.grass.has(key):
+		bake.grass[key] = {}
+	if not bake.grass[key].has(id):
+		bake.grass[key][id] = PackedFloat32Array()
+	bake.grass[key][id].append_array([p.x, GeoMap.height(p.x, p.y) - sink, p.y, yaw, s])
+
+
+## Hueco libre de radio r: deja pasar un camión entre rocas, árboles y caminos.
+func _rock_spot(bake: WorldBake, p: Vector2, r: float, gap: float) -> bool:
+	if not _free_spot(p, r + 0.6):
+		return false
+	for t in bake.trees:
+		if Vector2(t[3], t[4]).distance_to(p) < r + gap * 0.7:
+			return false
+	for q: Array in bake.rocks:
+		if q[2] > 0.0 and Vector2(q[1].origin.x, q[1].origin.z).distance_to(p) < r + q[2] + gap:
+			return false
+	return true
+
+
+func _rock(bake: WorldBake, rng: RandomNumberGenerator, p: Vector2, s: float, solid := true) -> void:
+	# se asienta en el punto más bajo de su huella para que no quede en el aire en las laderas
+	var y := GeoMap.height(p.x, p.y)
+	for i in 6:
+		var e := p + Vector2.from_angle(TAU * i / 6.0) * s * 0.75
+		y = minf(y, GeoMap.height(e.x, e.y))
+	var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)
+	# las piedras bajas usan formas achatadas: un vehículo les pasa por encima sin rozar la carga
+	var shape: int = rng.randi() % Nature.ROCKS if s > Nature.LOW else [0, 2, 3][rng.randi() % 3]
+	bake.rocks.append([shape, Transform3D(b, Vector3(p.x, y - 0.04 * s, p.y)), 1.15 * s if solid else 0.0])
+
+
 func _decor(bake: WorldBake) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 99
-	var tufts := ["grass-1-c-singlesided", "grass-1-d-singlesided", "grass-2-c-singlesided", "grass-2-d-singlesided"]
-	var bushes := ["bush-1-b", "bush-1-e", "bush-1-f", "bush-1-g", "bush-2-d", "bush-2-f"]
-	var cnt := 0
-	for i in 26000:
-		if cnt > 5200:
+	# peñascos: dan altura al paisaje y obligan a rodearlos
+	for q: Array in [[-47, 127, 2.2], [-50, 108, 1.7], [42, 128, 2.5], [47, 116, 1.6], [33, 82, 1.7], [-33, 82, 1.6], [28, 136, 1.4]]:
+		if _rock_spot(bake, Vector2(q[0], q[1]), q[2] * 1.15, 2.0):
+			_rock(bake, rng, Vector2(q[0], q[1]), q[2])
+	var big := bake.rocks.size()
+	for i in 6000:
+		if bake.rocks.size() - big > 120:
 			break
-		var p := Vector2(rng.randf_range(-158, 158), rng.randf_range(-158, 150))
-		var dens := GeoMap._n2.get_noise_2d(p.x * 0.6 + 300.0, p.y * 0.6)
-		if dens < 0.02 or not _free_spot(p, -0.4):
+		var p := Vector2(rng.randf_range(-158, 158), rng.randf_range(-158, 146))
+		var s := lerpf(1.1, 2.9, pow(rng.randf(), 1.6))
+		if (absf(p.x) < 44.0 and p.y > 68.0) or not _rock_spot(bake, p, s * 1.15, 3.6):
 			continue
-		var is_bush := rng.randf() < 0.035
-		var m: String = bushes[rng.randi() % bushes.size()] if is_bush else tufts[rng.randi() % tufts.size()]
-		var s := rng.randf_range(0.5, 0.95) if is_bush else rng.randf_range(0.55, 1.0)
-		var key := Vector2i((p / 32.0).floor())
-		if not bake.grass.has(key):
-			bake.grass[key] = {}
-		if not bake.grass[key].has(m):
-			bake.grass[key][m] = PackedFloat32Array()
-		bake.grass[key][m].append_array([p.x, GeoMap.height(p.x, p.y) - 0.02, p.y, rng.randf() * TAU, s])
-		cnt += 1
-	# rocas: grandes en crestas (decorativas) y sueltas en las zonas (obstáculos)
-	var big := ["rock-1-j", "rock-1-k", "rock-1-m", "rock-1-n", "rock-1-p"]
-	var small := ["rock-2-a", "rock-2-d", "rock-2-g", "rock-3-a", "rock-3-g", "rock-3-k", "rock-3-r"]
+		_rock(bake, rng, p, s)
+	# piedras menores arrimadas a los peñascos y sueltas por el campo
+	for q: Array in bake.rocks.duplicate():
+		for k in rng.randi_range(1, 3):
+			var s := rng.randf_range(0.30, Nature.LOW)
+			var c: Vector2 = Vector2(q[1].origin.x, q[1].origin.z) + Vector2.from_angle(rng.randf() * TAU) * (q[2] + s * 0.55)
+			if _free_spot(c, s + 0.4):
+				_rock(bake, rng, c, s)
+	for i in 1500:
+		var p := Vector2(rng.randf_range(-158, 158), rng.randf_range(-158, 146))
+		if rng.randf() < 0.13 and not (absf(p.x) < 42.0 and p.y > 70.0) and _rock_spot(bake, p, 0.8, 3.0):
+			_rock(bake, rng, p, rng.randf_range(0.35, Nature.LOW))
+	# rocas de las crestas, fuera de los límites
 	for i in 7000:
 		var p := Vector2(rng.randf_range(-172, 172), rng.randf_range(-172, 146))
-		var s := GeoMap.sample(p.x, p.y)
-		var y: float = s[0]
-		if s[1] > 0.02 and s[1] < 0.35 and y > 0.6 and absf(GeoMap.limit_dist(p)[0] + 2.6) < 1.0 and rng.randf() < 0.55:
-			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.55, 1.15))
-			bake.rocks.append([big[rng.randi() % big.size()], Transform3D(b, Vector3(p.x, y - 0.5, p.y)), 0.0])
-		elif s[1] < 0.02 and rng.randf() < 0.035 and _free_spot(p, 1.5):
-			var ok := not (absf(p.x) < 42.0 and p.y > 70.0)      # el pueblo y sus alrededores, despejados
-			for t in bake.trees:
-				if Vector2(t[3], t[4]).distance_to(p) < 3.5:
-					ok = false
-					break
-			if ok:
-				var k := rng.randf_range(0.7, 1.5)
-				bake.rocks.append([small[rng.randi() % small.size()], Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * k), Vector3(p.x, y - 0.1, p.y)), 0.8 * k])
+		var h := GeoMap.sample(p.x, p.y)
+		if h[1] > 0.02 and h[1] < 0.35 and h[0] > 0.6 and absf(GeoMap.limit_dist(p)[0] + 2.6) < 1.0 and rng.randf() < 0.5:
+			_rock(bake, rng, p, rng.randf_range(1.0, 2.4), false)
+	# arbustos: en corros, junto a árboles y rocas
+	var cnt := 0
+	for i in 5000:
+		if cnt > 520:
+			break
+		var p := Vector2(rng.randf_range(-158, 158), rng.randf_range(-158, 148))
+		if GeoMap._n2.get_noise_2d(p.x * 0.5 - 200.0, p.y * 0.5 + 70.0) < 0.05:
+			continue
+		for k in rng.randi_range(1, 4):
+			var c: Vector2 = p + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, 2.6)
+			var s := lerpf(0.7, 1.75, pow(rng.randf(), 1.5))
+			if _free_spot(c, s * 0.5):
+				_put(bake, "arbusto%d" % (rng.randi() % Nature.BUSHES), c, 0.10 * s, rng.randf() * TAU, s)
+				cnt += 1
+	cnt = 0
+	for i in 26000:
+		if cnt > 4200:
+			break
+		var p := Vector2(rng.randf_range(-158, 158), rng.randf_range(-158, 150))
+		if GeoMap._n2.get_noise_2d(p.x * 0.6 + 300.0, p.y * 0.6) < 0.02 or not _free_spot(p, -0.4):
+			continue
+		_put(bake, "mata%d" % (rng.randi() % Nature.TUFTS), p, 0.02, rng.randf() * TAU, rng.randf_range(0.8, 1.5))
+		cnt += 1

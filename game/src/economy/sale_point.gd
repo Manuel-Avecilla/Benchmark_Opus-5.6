@@ -19,10 +19,9 @@ func _ready() -> void:
 		[Vector3(-1.55, 1.5, .4), Vector3(.2, 3, 1.8)], [Vector3(1.55, 1.5, .4), Vector3(.2, 3, 1.8)]])
 	booth.position = Vector3(0, 0, 6.6)
 	add_child(booth)
-	_clerk = Character.create("rogue")
+	_clerk = Character.create(Color("a56bd6"), "casco")
 	_clerk.position = Vector3(0, 0.16, 6.4)
 	add_child(_clerk)
-	_clerk.play("idle_b")
 	var sign_i := Props.sprite("vender", Color("5a3d28"), 0.75)
 	sign_i.billboard = BaseMaterial3D.BILLBOARD_DISABLED
 	sign_i.position = Vector3(0, 3.62, 4.84)
@@ -159,8 +158,7 @@ func sell() -> int:
 	Sfx.at("monedas", global_position, -2.0)
 	Sfx.at("murmullo", global_position + Vector3(0, 1.5, 6), 2.0)
 	FX.spawn(get_parent(), FX.coins(clampi(6 + total / 25, 8, 40)), global_position + Vector3(0, 1.4, 4.6))
-	_clerk.anim.play("cheer")
-	_clerk.anim.queue("idle_b")
+	_clerk.gesture("cheer")
 	_count = 0
 	_t = 0.0
 	Save.request()

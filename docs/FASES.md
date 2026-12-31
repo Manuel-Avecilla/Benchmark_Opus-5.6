@@ -11,7 +11,9 @@ Sigue el orden de prioridades del §19 del diseño. Cada fase se cierra cuando p
 | 4. Contenido (§19.4) | 4 zonas, accesos, puente, 4 parcelas, planos, tutorial y objetivos, guardado | Hecha |
 | 5. Pulido y Android | Calidad gráfica en 3 niveles, equilibrio, estrés, APK firmado | Hecha en laboratorio |
 | 5b. Versión 0.6 | Manipulación táctil, relieve, límites rectos, remolques, nubes, ambiente | Hecha |
-| 6. Validación en móvil | Ver lista de abajo | **En curso**: la 0.5.0 funciona con fluidez en el teléfono del usuario; falta repetirlo con la 0.6 |
+| 5c. Versión 0.7 | Botón de cargar en vehículos | Hecha |
+| 5d. Versión 0.8 | Estilo de muñeco blando, salto, desramado directo, rocas y arbustos, menú y pantalla de carga | Hecha |
+| 6. Validación en móvil | Ver lista de abajo | **En curso**: la 0.5.0 funciona con fluidez en el teléfono del usuario; falta repetirlo con la 0.8 |
 | 7. Publicación | Clave definitiva, AAB, ficha de Google Play | Pendiente |
 
 ## Prototipos técnicos obligatorios (§17.3)
@@ -46,6 +48,8 @@ Activa *Pausa → Datos de rendimiento* y anota los FPS:
 7. Cerrar la aplicación a mitad de partida y comprobar que se conserva.
 8. Seleccionar y arrastrar troncos con el dedo: precisión, y que no se confunda con girar la cámara.
 9. Marcha atrás con remolque y enganche en una cuesta.
+10. Saltar mientras se corre con la otra mano en la cámara: que el botón no se pulse sin querer.
+11. Tiempo desde que se toca el icono hasta el menú.
 
 Si va justo: calidad Baja, y después reducir `NEAR` en `wood_manager.gd` y la distancia de sombras en `world.gd`.
 

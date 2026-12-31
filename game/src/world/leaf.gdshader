@@ -1,12 +1,13 @@
 shader_type spatial;
-render_mode diffuse_lambert, specular_disabled;
+render_mode diffuse_lambert_wrap, specular_disabled;
 
 global uniform vec3 player_pos;
 uniform float fade = 0.0;     // 0 visible · 1 desvanecida
 
 varying vec3 wpos;
 
-vec3 to_lin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
+// El renderizador de compatibilidad ilumina en sRGB: ahí el color va tal cual.
+vec3 to_lin(vec3 c, bool srgb) { return srgb ? c : c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -29,7 +30,7 @@ void fragment() {
 		float dith = fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 		if (dith < a) discard;
 	}
-	ALBEDO = to_lin(COLOR.rgb);
+	ALBEDO = to_lin(COLOR.rgb, OUTPUT_IS_SRGB);
 	ROUGHNESS = 1.0;
-	BACKLIGHT = to_lin(COLOR.rgb) * 0.25;
+	EMISSION = to_lin(COLOR.rgb, OUTPUT_IS_SRGB) * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0) * 0.22;     // borde claro
 }

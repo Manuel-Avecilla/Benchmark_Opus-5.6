@@ -10,22 +10,30 @@ var shop: Shop
 var builder: Builder
 var sun: DirectionalLight3D
 var _grass: Array[MultiMeshInstance3D] = []
+var _nature := []                    ## [malla de celda, si es la de lejos]
 var _chunks: Array = []        ## [malla de terreno, es la versión lejana]
 var _tick := 0
 var _bird := 6.0
 var _zone := ""
 
 
-func _ready() -> void:
+## Monta el mundo por pasos. `step(avance)` se llama entre uno y otro para que la pantalla de
+## carga pueda dibujarse; en las pruebas no espera a nada.
+func build(step: Callable) -> void:
 	Game.world = self
+	set_process(false)
 	bake = load("res://assets/world/world.res")
 	GeoMap.heights = bake.heights
+	await step.call(0.25)
 	_sky()
 	_terrain()
 	_limits()
 	_water()
+	await step.call(0.4)
 	_vegetation()
+	await step.call(0.65)
 	_buildings()
+	await step.call(0.75)
 	for id: String in DB.parcels:
 		var p := Parcel.new()
 		p.id = id
@@ -41,6 +49,7 @@ func _ready() -> void:
 	builder = Builder.new()
 	add_child(builder)
 	apply_quality(Game.settings["quality"])
+	set_process(true)
 
 
 func _sky() -> void:
@@ -49,8 +58,8 @@ func _sky() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("d9ecec")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("bcd2e6")
-	env.ambient_light_energy = 0.62
+	env.ambient_light_color = Color("c4d4ea")
+	env.ambient_light_energy = 0.66
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 1.6
@@ -96,7 +105,6 @@ func _sky() -> void:
 func _terrain() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://src/world/ground.gdshader")
-	m.set_shader_parameter("soil", load("res://assets/world/suelo.png"))
 	m.set_shader_parameter("clouds", load("res://assets/world/nubes.png"))
 	for far: bool in [false, true]:
 		for c: ArrayMesh in (bake.chunks_far if far else bake.chunks):
@@ -184,84 +192,83 @@ func _water() -> void:
 	add_child(mi)
 
 
-static func nature_material() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = load("res://assets/models/kaykit/forest_texture.png")
-	m.roughness = 1.0
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	return m
-
-
-static func first_mesh(id: String) -> Array:
-	var n: Node3D = load("res://assets/models/kaykit/%s.glb" % id).instantiate()
-	var mi := Props.meshes(n)[0]
-	var xf := Transform3D.IDENTITY
-	var p: Node = mi
-	while p is Node3D:
-		xf = (p as Node3D).transform * xf
-		p = p.get_parent()
-	var out := [mi.mesh, xf]
-	n.free()
-	return out
-
-
 func _vegetation() -> void:
 	for i in bake.trees.size():
 		var t := ForestTree.new()
 		t.setup(i, bake.trees[i])
 		add_child(t)
 		trees.append(t)
-	var mat := nature_material()
+	var mat := Props.material()
 	var gmat: StandardMaterial3D = mat.duplicate()
 	gmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	gmat.albedo_color = Color(1.08, 1.05, 0.85)
-	var cache := {}
+	gmat.rim_enabled = false
+	# rocas y arbustos se funden en una malla por celda de 32 m, con otra más sencilla para lejos:
+	# una sola llamada de dibujo por celda en vez de una por forma
+	var near := {}
+	var far := {}
+	var put := func(cells: Dictionary, key: Vector2i, m: ArrayMesh, xf: Transform3D) -> void:
+		if not cells.has(key):
+			cells[key] = SurfaceTool.new()
+		(cells[key] as SurfaceTool).append_from(m, 0, xf)
 	for key: Vector2i in bake.grass:
 		for id: String in bake.grass[key]:
-			if not cache.has(id):
-				cache[id] = first_mesh(id)
 			var a: PackedFloat32Array = bake.grass[key][id]
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = cache[id][0]
-			mm.instance_count = a.size() / 5
-			for i in mm.instance_count:
-				var b := Basis(Vector3.UP, a[i * 5 + 3]).scaled(Vector3.ONE * a[i * 5 + 4])
-				mm.set_instance_transform(i, Transform3D(b, Vector3(a[i * 5], a[i * 5 + 1], a[i * 5 + 2])) * cache[id][1])
-			var mi := MultiMeshInstance3D.new()
-			mi.multimesh = mm
-			mi.material_override = gmat if id.begins_with("grass") else mat
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if id.begins_with("grass") else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			mi.set_meta("grass", id.begins_with("grass"))
-			add_child(mi)
-			_grass.append(mi)
-	# rocas agrupadas por malla; las sueltas llevan colisión
-	var groups := {}
+			var xs: Array[Transform3D] = []
+			for i in a.size() / 5:
+				xs.append(Transform3D(Basis(Vector3.UP, a[i * 5 + 3]).scaled(Vector3.ONE * a[i * 5 + 4]), Vector3(a[i * 5], a[i * 5 + 1], a[i * 5 + 2])))
+			if id.begins_with("mata"):
+				_grass.append(_scatter(Nature.mesh(id), xs, gmat))
+				continue
+			for xf in xs:
+				put.call(near, key, Nature.mesh(id), xf)
+				put.call(far, key, Nature.mesh(id, true), xf)
 	var body := StaticBody3D.new()
+	body.name = "Rocas"
 	add_child(body)
+	var low := StaticBody3D.new()
+	low.name = "Piedras"
+	low.collision_layer = WoodPiece.L_STONE
+	low.collision_mask = 0
+	add_child(low)
 	for r: Array in bake.rocks:
-		if not groups.has(r[0]):
-			groups[r[0]] = []
-		groups[r[0]].append(r[1])
+		var o: Vector3 = r[1].origin
+		var big: bool = r[1].basis.get_scale().x > Nature.LOW
+		var key := Vector2i(floori(o.x / 32.0), floori(o.z / 32.0))
+		put.call(near, key, Nature.mesh("roca%d" % r[0], not big), r[1])
+		if big:
+			put.call(far, key, Nature.mesh("roca%d" % r[0], true), r[1])
 		if r[2] > 0.0:
-			var cs := CollisionShape3D.new()
-			var s := SphereShape3D.new()
-			s.radius = r[2]
-			cs.shape = s
-			cs.position = r[1].origin + Vector3(0, r[2] * 0.35, 0)
-			body.add_child(cs)
-	for id: String in groups:
-		var fm := first_mesh(id)
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = fm[0]
-		mm.instance_count = groups[id].size()
-		for i in mm.instance_count:
-			mm.set_instance_transform(i, groups[id][i] * fm[1])
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = mat
-		add_child(mi)
+			for h in Nature.rock_hulls(r[0], r[1].basis.get_scale().x):
+				var cs := CollisionShape3D.new()
+				var s := ConvexPolygonShape3D.new()
+				s.points = h
+				cs.shape = s
+				cs.transform = Transform3D(r[1].basis.orthonormalized(), o)
+				(body if big else low).add_child(cs)
+	for cells: Dictionary in [near, far]:
+		for key: Vector2i in cells:
+			var mi := MeshInstance3D.new()
+			mi.mesh = (cells[key] as SurfaceTool).commit()
+			mi.material_override = mat
+			if cells == far:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			_nature.append([mi, cells == far])
+
+
+func _scatter(mesh: Mesh, xs: Array[Transform3D], mat: Material) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xs.size()
+	for i in xs.size():
+		mm.set_instance_transform(i, xs[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
 
 
 func _place(n: Node3D, x: float, z: float, yaw := 0.0) -> Node3D:
@@ -295,7 +302,14 @@ func apply_quality(q: int) -> void:
 	sun.directional_shadow_max_distance = [26.0, 42.0, 70.0][q]
 	sun.shadow_enabled = true
 	for g in _grass:
-		g.visibility_range_end = [38.0, 58.0, 85.0][q] if g.get_meta("grass") else 120.0
+		g.visibility_range_end = [38.0, 58.0, 85.0][q]
+	for c: Array in _nature:
+		var d: float = [34.0, 42.0, 60.0][q]
+		if c[1]:
+			c[0].visibility_range_begin = d
+			c[0].visibility_range_end = [150.0, 200.0, 0.0][q]
+		else:
+			c[0].visibility_range_end = d
 	var near: float = [56.0, 66.0, 90.0][q]      # al centro del bloque: el detalle cubre siempre 25 m o más
 	for c: Array in _chunks:
 		if c[1]:

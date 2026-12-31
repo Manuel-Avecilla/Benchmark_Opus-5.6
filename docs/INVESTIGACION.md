@@ -11,7 +11,7 @@ Consultado en diciembre de 2026.
 
 ## Assets
 
-Kenney, Quaternius y KayKit son las fuentes CC0 más coherentes para el estilo pedido. Se eligió KayKit para los personajes porque sus animaciones ya incluyen talar y trabajar con herramientas. No había vehículos, sierras ni máquinas madereras del mismo estilo, así que se modelaron por código. Ver [ASSETS.md](ASSETS.md).
+*(Desde la 0.8 los personajes y la vegetación son propios; KayKit ya no se usa.)* Kenney, Quaternius y KayKit son las fuentes CC0 más coherentes para el estilo pedido. Se eligió KayKit para los personajes porque sus animaciones ya incluyen talar y trabajar con herramientas. No había vehículos, sierras ni máquinas madereras del mismo estilo, así que se modelaron por código. Ver [ASSETS.md](ASSETS.md).
 
 ## Asistencia con IA
 

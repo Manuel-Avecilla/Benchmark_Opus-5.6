@@ -10,6 +10,7 @@ const L_TOOL := 16
 const L_BELT := 32
 const L_LIMIT := 64                   ## límites del mundo: chocan los cuerpos, no los rayos
 const L_TREE := 128                   ## árboles en pie (además de L_WORLD): permite buscarlos sin que
+const L_STONE := 256         ## piedras bajas: frenan a pie, pero los vehículos pasan por encima
                                       ## la consulta se llene con los triángulos del terreno
 
 enum Size { TINY, SMALL, MEDIUM, LARGE, GIANT }
@@ -41,7 +42,7 @@ func _ready() -> void:
 		_shared_pm.bounce = 0.02
 	physics_material_override = _shared_pm
 	collision_layer = L_WOOD
-	collision_mask = L_WORLD | L_WOOD | L_PLAYER | L_VEHICLE | L_TOOL | L_LIMIT
+	collision_mask = L_WORLD | L_WOOD | L_PLAYER | L_VEHICLE | L_TOOL | L_LIMIT | L_STONE
 	continuous_cd = false
 	max_contacts_reported = 1
 	contact_monitor = true
@@ -187,7 +188,7 @@ func detach(vel := Vector3.ZERO) -> void:
 	carrier = null
 	freeze = false
 	collision_layer = L_WOOD
-	collision_mask = L_WORLD | L_WOOD | L_PLAYER | L_VEHICLE | L_TOOL | L_LIMIT
+	collision_mask = L_WORLD | L_WOOD | L_PLAYER | L_VEHICLE | L_TOOL | L_LIMIT | L_STONE
 	lod = 0
 	sleeping = false
 	linear_velocity = vel

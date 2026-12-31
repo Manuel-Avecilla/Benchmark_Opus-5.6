@@ -565,6 +565,10 @@ las formas suaves de *Gang Beasts*, sin imitar su textura de plastilina.
 -   Texturas sencillas o superficies con materiales planos.
 -   Diferenciación clara entre especies, herramientas y máquinas.
 
+> **Desde la 0.8:** la referencia visual es *Gang Beasts*. Personajes de
+> una sola masa blanda, sin cara y con los brazos colgando; objetos de
+> pocas piezas gordas; colores lisos, sin texturas.
+
 ### 13.3. Iluminación
 
 La iluminación tendrá prioridad estética. Se buscará: - Luz ambiental

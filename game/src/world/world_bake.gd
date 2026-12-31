@@ -8,4 +8,4 @@ extends Resource
 @export var fence: Array[Transform3D]      ## tramos de valla sobre los límites
 @export var trees: Array          ## [especie, variante, escala, x, z, giro]
 @export var grass: Dictionary     ## Vector2i de bloque -> {malla: PackedFloat32Array de transforms}
-@export var rocks: Array          ## [malla, Transform3D, radio de colisión o 0]
+@export var rocks: Array          ## [forma de Nature, Transform3D, radio ocupado o 0 si no choca]

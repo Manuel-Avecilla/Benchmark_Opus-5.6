@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Genera todos los modelos propios del juego. Uso: python3 tools/modelado/modelos.py [filtro]"""
+"""Genera todos los modelos propios del juego. Uso: python3 tools/modelado/modelos.py [filtro]
+
+Estilo: juguete blando. Pocas piezas, gordas, de color liso y con los cantos muy redondos; si un
+detalle no se distingue a cinco metros en la pantalla de un móvil, sobra.
+"""
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import Part, save
@@ -7,10 +11,11 @@ from kit import Part, save
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../game/assets/models/propios')
 os.makedirs(OUT, exist_ok=True)
 
-WOOD, WOOD_D, WOOD_L = '#b5793f', '#7d4f2a', '#e0ae6c'
-STEEL, STEEL_D, DARK = '#aeb9c4', '#6b7886', '#343b46'
-RED, YEL, GRN, BLU, ORA = '#d9503f', '#f2b134', '#4f9a57', '#3f7fbf', '#ee7d33'
-CREAM, GLASS, RUB, STONE = '#f3e6cf', '#9fd6e8', '#2b2e35', '#9a9ea3'
+WOOD, WOOD_D, WOOD_L = '#c0814a', '#8a5a34', '#e8b878'
+STEEL, STEEL_D, DARK = '#bcc6d2', '#7d8998', '#454d5c'
+RED, YEL, GRN, BLU, ORA = '#e85d4a', '#f7bd3e', '#5bb064', '#4f93dd', '#f28a3c'
+CREAM, GLASS, RUB, STONE = '#f7ecd8', '#a9dff0', '#3a3f4b', '#a8adb6'
+HOLE = '#2a2e38'
 MODELS = {}
 
 
@@ -23,197 +28,247 @@ def model(fn):
 # Origen en la empuñadura, mango hacia +Y, filo hacia -Z.
 def _axe(handle, head, edge, L, hw, hh, double=False):
     p = Part('tool')
-    p.box((0, L * .32, 0), (.055, L, .075), handle, .025)
-    p.box((0, -L * .18, .012), (.065, .10, .10), handle, .03)
+    p.cyl((0, L * .30, 0), .042, L * 1.06, handle, n=12, bevel=.03)
     y = L * .72
-    p.box((0, y, -.005), (.10, hh * .75, .15), head, .02)
+    p.box((0, y, .01), (.13, hh * .9, .19), head, .045)
     def blade(s):
-        p.prism([(s * .05, y - hh * .32), (s * .05, y + hh * .32), (s * hw * .8, y + hh * .62), (s * hw * .8, y - hh * .62)], .055, head, bevel=.012)
-        p.prism([(s * hw * .78, y - hh * .62), (s * hw * .78, y + hh * .62), (s * hw, y + hh * .5), (s * (hw + .03), y), (s * hw, y - hh * .5)], .03, edge, bevel=.008)
+        p.prism([(s * .05, y - hh * .38), (s * .05, y + hh * .38), (s * hw * .82, y + hh * .68), (s * hw * .82, y - hh * .68)], .085, head, bevel=.03)
+        p.prism([(s * hw * .74, y - hh * .68), (s * hw * .74, y + hh * .68), (s * (hw + .03), y + hh * .42), (s * (hw + .03), y - hh * .42)], .06, edge, bevel=.025)
     blade(-1)
     if double:
         blade(1)
-    else:
-        p.box((0, y, .10), (.085, hh * .55, .08), head, .02)
     return [p]
 
 
 @model
-def hacha_vieja(): return _axe('#8a6642', '#8a6f5e', '#a8a096', .82, .20, .17)
+def hacha_vieja(): return _axe('#a07a52', '#9a8072', '#c4bcb0', .82, .20, .17)
 @model
-def hacha_acero(): return _axe('#c98b4a', RED, '#e4ecf2', .92, .25, .21)
+def hacha_acero(): return _axe('#d99a56', RED, '#eef3f7', .92, .25, .21)
 @model
-def hacha_forestal(): return _axe('#3f4654', YEL, '#eef4f8', 1.05, .28, .27, True)
+def hacha_forestal(): return _axe('#4d566a', YEL, '#f4f8fb', 1.05, .28, .27, True)
 
 
 def _saw(body, L, big=False):
     p, k = Part('tool'), 1.22 if big else 1.0
-    p.box((0, .02, .02), (.22 * k, .24 * k, .40 * k), body, .06)
-    p.box((0, .15 * k, .05), (.17 * k, .06, .28 * k), DARK, .025)
-    p.box((0, .10, .30 * k), (.07, .20, .06), DARK, .025)
-    p.box((0, .19, .25 * k), (.07, .06, .16), DARK, .025)
-    p.box((0, -.02, .25 * k), (.07, .06, .16), DARK, .025)
-    p.box((.0, .22 * k, -.10), (.26 * k, .045, .05), DARK, .02)
-    for s in (-1, 1):
-        p.box((s * .115 * k, .14 * k, -.10), (.04, .18, .05), DARK, .015)
-    p.cyl((.115 * k, .03, .05), .075 * k, .03, CREAM, 'x', n=14)
-    p.box((0, .0, -.18 * k - L / 2), (.028, .125 * k, L), STEEL, .012)
-    p.box((0, .0, -.18 * k - L / 2 - .01), (.05, .155 * k, L), '#4a4f58', .02)
-    p.box((0, .0, -.18 * k - L / 2), (.054, .09 * k, L * .96), STEEL, .01)
+    p.box((0, .03, .02), (.25 * k, .27 * k, .42 * k), body, .10)
+    p.box((0, .19 * k, -.10), (.30 * k, .075, .075), DARK, .035)              # asa delantera
+    p.box((0, .08, .32 * k), (.09, .26, .09), DARK, .04)                      # empuñadura
+    p.box((0, .19, .24 * k), (.09, .08, .22), DARK, .04)
+    p.box((0, .0, -.16 * k - L / 2), (.06, .16 * k, L), DARK, .028)           # espada
+    p.box((0, .0, -.14 * k - L / 2), (.075, .085 * k, L * .92), STEEL, .03)
     return [p]
 
 
 @model
 def motosierra(): return _saw(ORA, .62)
 @model
-def motosierra_pro(): return _saw('#2f8f6b', .98, True)
+def motosierra_pro(): return _saw('#38a77d', .98, True)
+
+
+# ---------------------------------------------------------------- gorros
+# Origen en el cuello del muñeco: la cabeza va de y=.0 a y=.52, con radio .25.
+@model
+def gorro():
+    p = Part('hat')
+    p.ball((0, .27, .01), (.305, .285, .305), RED, 3)
+    p.cyl((0, .27, .01), .325, .13, CREAM, n=24, bevel=.06)
+    p.ball((0, .57, .01), .09, CREAM, 2)
+    return [p]
+
+
+@model
+def gorra():
+    p = Part('hat')
+    p.ball((0, .27, 0), (.305, .275, .305), GRN, 3)
+    p.cyl((0, .27, -.20), .23, .055, '#3d8048', n=24, bevel=.025)
+    return [p]
+
+
+@model
+def casco():
+    p = Part('hat')
+    p.ball((0, .26, 0), (.325, .30, .34), YEL, 3)
+    p.cyl((0, .27, -.02), .385, .06, YEL, n=28, bevel=.028)
+    p.box((0, .49, 0), (.11, .12, .50), '#ffc94f', .055)
+    return [p]
 
 
 # ---------------------------------------------------------------- vehículos
 def _wheel(name, pos, r, w, hub):
     p, s = Part(name, pos), math.copysign(1, pos[0])
-    p.cyl(pos, r, w, RUB, 'x', n=20, bevel=.05)
-    p.cyl((pos[0] + s * w * .42, pos[1], pos[2]), r * .58, w * .28, hub, 'x', n=16, bevel=.02)
-    p.cyl((pos[0] + s * w * .58, pos[1], pos[2]), r * .2, w * .12, DARK, 'x', n=10)
+    p.cyl(pos, r, w, RUB, 'x', n=20, bevel=.09)
+    p.cyl((pos[0] + s * w * .42, pos[1], pos[2]), r * .5, w * .26, hub, 'x', n=14, bevel=.03)
     return p
 
 
-def _slats(b, x, z0, z1, ys, h, color=WOOD, t=.05):
-    """Tablas de la caja: a los lados (±x) y en el portón trasero (z1)."""
-    for y in ys:
+def _wall(b, x, z0, z1, y0, y1, t, color, n=1):
+    """Paredes de la caja: laterales (±x) y portón (z1), de una o varias tablas gordas."""
+    h = (y1 - y0) / n
+    for i in range(n):
+        y, hh = y0 + h * (i + .5), h - (.05 if n > 1 else 0)
         for s in (-1, 1):
-            b.box((s * x, y, (z0 + z1) / 2), (t, h, z1 - z0), color, .015)
-        b.box((0, y, z1 - t / 2), (x * 2, h, t), color, .015)
+            b.box((s * x, y, (z0 + z1) / 2), (t, hh, z1 - z0), color, t * .42)
+        b.box((0, y, z1 - t / 2), (x * 2, hh, t), color, t * .42)
 
 
 @model
 def camioneta():
-    b, C, C2 = Part('body'), '#d9583f', '#b8442f'
-    b.box((0, .56, 0), (1.5, .22, 4.4), DARK, .05)
-    b.box((0, .83, -1.55), (1.86, .50, 1.45), C, .13, top=(.96, .97))        # capó
-    b.box((0, .80, -.42), (1.9, .56, 1.15), C, .10)                           # cabina baja
-    b.box((0, 1.40, -.46), (1.74, .78, 1.12), GLASS, .12, top=(.86, .74))
-    b.box((0, 1.80, -.44), (1.58, .13, .92), C, .06)
+    b, C, C2 = Part('body'), RED, '#cc4a39'
+    b.box((0, .60, 0), (1.55, .30, 4.45), DARK, .10)
+    b.box((0, .86, -1.50), (1.92, .60, 1.60), C, .22, top=(.95, .97))         # capó
+    b.box((0, .82, -.42), (1.94, .62, 1.20), C, .16)                          # cabina
+    b.box((0, 1.38, -.44), (1.78, .82, 1.22), GLASS, .20, top=(.88, .78))
+    b.box((0, 1.79, -.42), (1.66, .20, 1.04), C, .09)
+    b.box((0, .75, 1.27), (1.80, .12, 2.42), '#6b7280', .03)                  # suelo, cara superior y=.81
+    b.box((0, 1.10, .10), (1.86, .72, .14), C2, .06)
+    _wall(b, .93, .10, 2.48, .80, 1.49, .14, C)                               # caja cerrada
+    b.box((0, .60, -2.27), (1.86, .28, .26), STEEL, .11)
+    b.box((0, .58, 2.46), (1.74, .22, .18), STEEL, .08)
     for sx in (-1, 1):
-        for z, t in ((-.98, 14), (.08, -9)):
-            b.box((sx * .80, 1.42, z + .02), (.10, .76, .11), C, .03, rot=(t, 0, sx * 5))
-        b.box((sx * .93, 1.03, 1.27), (.12, .42, 2.42), C, .05)               # laterales caja
-        for z in (.22, 1.27, 2.42):
-            b.box((sx * .93, 1.36, z), (.08, .30, .09), C2, .02)
-        b.box((sx * .82, .98, -2.20), (.30, .18, .12), '#fff3c4', .05)
-        b.box((sx * .84, .74, 2.49), (.16, .16, .06), RED, .03)
-        b.box((sx * .90, .62, -1.38), (.20, .30, 1.02), DARK, .09)
-        b.box((sx * .90, .62, 1.38), (.20, .30, 1.02), DARK, .09)
-        b.box((sx * 1.04, 1.18, -.86), (.16, .18, .08), DARK, .04)
-    b.box((0, .76, 1.27), (1.80, .10, 2.42), '#5b616c', .03)                  # suelo, cara superior y=.81
-    for i in range(5):
-        b.box((-.6 + i * .3, .812, 1.27), (.07, .015, 2.2), '#737a86', .005)
-    b.box((0, 1.03, .10), (1.80, .46, .10), C2, .04)
-    b.box((0, .60, -2.28), (1.80, .24, .20), STEEL, .07)
-    b.box((0, .88, -2.24), (.95, .22, .10), DARK, .04)
-    b.box((0, .58, 2.46), (1.70, .18, .14), STEEL, .05)
-    b.box((0, 1.03, 2.43), (1.80, .46, .10), C2, .04)                         # portón cerrado
-    _slats(b, .93, .14, 2.46, (1.42,), .14)
-    b.box((0, .44, 2.52), (.14, .10, .50), DARK, .03)                         # enganche
-    b.ball((0, .52, 2.75), .075, STEEL)
-    return [b] + [_wheel(f'wheel_{n}', (sx * .84, .40, z), .40, .28, CREAM)
+        b.ball((sx * .66, .92, -2.27), (.17, .17, .08), '#fff3c4')
+        b.ball((sx * .74, .98, 2.49), (.10, .10, .05), '#ffb3a6', 1)
+        for z in (-1.38, 1.38):
+            b.box((sx * .90, .66, z), (.24, .36, 1.06), C2, .11)
+    b.box((0, .44, 2.52), (.16, .12, .50), DARK, .05)                         # enganche
+    b.ball((0, .52, 2.75), .09, STEEL, 1)
+    return [b] + [_wheel(f'wheel_{n}', (sx * .84, .40, z), .40, .30, CREAM)
                   for n, sx, z in (('fl', -1, -1.38), ('fr', 1, -1.38), ('rl', -1, 1.38), ('rr', 1, 1.38))]
+
+
+def _bed(b, z0, z1, color, stakes):
+    """Plataforma cerrada con montantes gordos; cara superior del suelo en y=1.12."""
+    L, c = z1 - z0, (z0 + z1) / 2
+    b.box((0, 1.03, c), (2.46, .18, L), '#6b7280', .06)
+    b.box((0, 1.64, z0 + .07), (2.44, 1.12, .16), color, .07)
+    _wall(b, 1.17, z0 + .1, z1 - .01, 1.12, 2.10, .12, WOOD, 2)
+    for sx in (-1, 1):
+        for i in range(stakes):
+            b.box((sx * 1.18, 1.62, z0 + .7 + i * (L - 1.2) / (stakes - 1)), (.16, 1.10, .20), color, .07)
+        b.box((sx * 1.16, 1.62, z1 - .06), (.20, 1.12, .20), color, .08)
+        b.ball((sx * .95, .98, z1), (.13, .09, .06), RED, 1)
 
 
 def _truck(color, z0, z1, crane):
     b = Part('body')
-    b.box((0, .78, (z0 + z1) / 2), (1.1, .26, z1 - z0 - .2), DARK, .05)
+    b.box((0, .76, (z0 + z1) / 2), (1.15, .32, z1 - z0 - .2), DARK, .10)
     cz = z0 + .95
-    b.box((0, 1.22, cz), (2.3, .92, 1.8), color, .14)
-    b.box((0, 2.05, cz + .06), (2.16, .95, 1.6), GLASS, .13, top=(.92, .84))
-    b.box((0, 2.56, cz + .08), (2.06, .18, 1.42), color, .08)
+    b.box((0, 1.22, cz), (2.34, 1.02, 1.88), color, .26)
+    b.box((0, 2.04, cz + .04), (2.18, 1.04, 1.68), GLASS, .24, top=(.93, .86))
+    b.box((0, 2.57, cz + .06), (2.12, .26, 1.52), color, .12)
+    b.box((0, 1.10, z0 + .02), (1.15, .40, .16), DARK, .07)
+    b.box((0, .66, z0 + .02), (2.34, .36, .32), STEEL, .14)
     for sx in (-1, 1):
-        for z, t in ((cz - .70, 9), (cz + .80, -5)):
-            b.box((sx * 1.01, 2.06, z), (.13, .95, .14), color, .04, rot=(t, 0, sx * 4))
-        b.box((sx * .86, 1.05, z0 + .02), (.36, .22, .12), '#fff3c4', .05)
-        b.box((sx * 1.26, 2.0, z0 + .30), (.12, .46, .10), DARK, .04)
-        b.cyl((sx * .92, 2.35, cz + 1.12), .07, 1.6, STEEL, n=12)
-    b.box((0, 1.12, z0 + .02), (1.1, .42, .12), DARK, .05)
-    for i in range(3):
-        b.box((0, .98 + i * .14, z0 - .03), (1.0, .05, .06), STEEL, .02)
-    b.box((0, .66, z0 + .02), (2.3, .30, .26), STEEL, .09)
+        b.ball((sx * .86, 1.10, z0 + .02), (.20, .20, .09), '#fff3c4')
+    b.cyl((.92, 2.30, cz + 1.12), .10, 1.6, STEEL, n=12, bevel=.03)
     bz0 = z0 + (3.55 if crane else 2.2)
-    L = z1 - bz0
-    b.box((0, 1.05, bz0 + L / 2), (2.44, .14, L), '#5b616c', .04)             # suelo, cara superior y=1.12
-    for i in range(7):
-        b.box((-.99 + i * .33, 1.122, bz0 + L / 2), (.09, .015, L - .2), WOOD_D, .005)
-    b.box((0, 1.72, bz0 + .06), (2.44, 1.2, .12), color, .05)
-    k = 3 if L < 6 else 4
-    _slats(b, 1.17, bz0 + .1, z1 - .02, (1.29, 1.62, 1.95), .22)               # caja cerrada
-    for sx in (-1, 1):
-        for i in range(k):
-            b.box((sx * 1.19, 1.62, bz0 + .7 + i * (L - 1.2) / (k - 1)), (.10, 1.05, .14), YEL, .03)
-        b.box((sx * 1.17, 1.62, z1 - .05), (.14, 1.08, .14), YEL, .03)
-        b.box((sx * .40, 1.62, z1 - .01), (.12, 1.02, .06), YEL, .02)
-        b.box((sx * 1.0, .95, z1 + .01), (.22, .14, .08), RED, .03)
-    b.box((0, .66, z1 + .10), (.22, .14, .40), DARK, .04)                     # enganche
-    b.ball((0, .74, z1 + .25), .09, STEEL)
+    _bed(b, bz0, z1, color, 3 if z1 - bz0 < 6 else 4)
+    b.box((0, .66, z1 + .10), (.24, .16, .40), DARK, .06)                     # enganche
+    b.ball((0, .74, z1 + .25), .10, STEEL, 1)
     parts = [b]
-    r = .50
     for n, z in (('f', z0 + 1.15), ('m', z1 - 2.35), ('r', z1 - 1.15)):
         for s, sx in (('l', -1), ('r', 1)):
-            parts.append(_wheel(f'wheel_{n}{s}', (sx * .98, r, z), r, .36, YEL))
+            parts.append(_wheel(f'wheel_{n}{s}', (sx * .98, .50, z), .50, .38, YEL))
     if crane:
         pz = z0 + 2.75
-        b.cyl((0, 1.25, pz), .42, .7, DARK, n=18, bevel=.05)
+        b.cyl((0, 1.25, pz), .46, .7, DARK, n=18, bevel=.12)
         c = Part('crane', (0, 1.6, pz))
-        c.cyl((0, 2.1, pz), .24, 1.1, YEL, n=14, bevel=.04)
-        c.box((0, 2.72, pz), (.5, .42, .6), YEL, .08)
-        c.box((0, 3.32, pz + 1.55), (.28, .32, 3.6), YEL, .06, rot=(-20, 0, 0))
-        c.box((0, 2.75, pz + .95), (.12, .12, 1.7), STEEL, .04, rot=(-32, 0, 0))
-        c.box((0, 3.95, pz + 3.25), (.18, .30, .24), DARK, .05)
+        c.cyl((0, 2.1, pz), .28, 1.2, YEL, n=14, bevel=.08)
+        c.box((0, 2.74, pz), (.60, .54, .70), YEL, .18)
+        c.box((0, 3.32, pz + 1.55), (.36, .40, 3.7), YEL, .13, rot=(-20, 0, 0))
+        c.box((0, 3.93, pz + 3.25), (.26, .38, .32), DARK, .10)
         parts.append(c)
     return parts
 
 
 @model
-def camion(): return _truck('#3f7fbf', -4.0, 4.1, False)
+def camion(): return _truck(BLU, -4.0, 4.1, False)
 @model
-def camion_grua(): return _truck('#3d8f63', -5.0, 5.6, True)
+def camion_grua(): return _truck('#48a877', -5.0, 5.6, True)
+
+
+def _tongue(b, y, z0, z1, w):
+    """Lanza en V desde la caja (z1, semiancho w) hasta el cabezal (z0)."""
+    L, a = math.hypot(z1 - z0, w), math.degrees(math.atan2(w, z1 - z0))
+    for s in (-1, 1):
+        b.box((s * w / 2, y, (z0 + z1) / 2), (.13, .14, L), DARK, .05, rot=(0, s * a, 0))
+    b.box((0, y + .03, z0 + .06), (.24, .20, .38), STEEL, .08)
+
+
+def _leg(y, z):
+    g = Part('leg')
+    g.cyl((0, y / 2 + .02, z), .06, y, STEEL, n=10)
+    g.cyl((0, .05, z), .16, .09, DARK, n=12, bevel=.03)
+    return g
+
+
+@model
+def remolque_ligero():
+    b, C = Part('body'), YEL
+    b.box((0, .60, .35), (1.5, .16, 2.6), DARK, .06)
+    b.box((0, .69, .35), (1.72, .10, 2.7), '#6b7280', .03)                    # suelo, cara superior y=.74
+    b.box((0, 1.05, -.95), (1.76, .66, .12), C, .05)
+    _wall(b, .84, -1.0, 1.72, .72, 1.38, .12, C)
+    for s in (-1, 1):
+        b.box((s * .97, .84, .50), (.26, .14, 1.0), DARK, .06)                # guardabarros
+        b.ball((s * .66, .90, 1.72), (.10, .08, .05), RED, 1)
+    _tongue(b, .50, -2.22, -.95, .55)
+    return [b, _leg(.46, -1.75)] + [_wheel(f'wheel_{n}', (s * .97, .34, .50), .34, .22, CREAM) for n, s in (('l', -1), ('r', 1))]
+
+
+def _logtrailer(color, z0, z1, axles, tongue, stakes):
+    b = Part('body')
+    b.box((0, .80, (z0 + z1) / 2), (1.05, .28, z1 - z0 - .3), DARK, .10)
+    _bed(b, z0, z1, color, stakes)
+    _tongue(b, .72, tongue, z0 + .1, .5)
+    parts = [b, _leg(.70, tongue + .75)]
+    for i, z in enumerate(axles):
+        for n, s in (('l', -1), ('r', 1)):
+            parts.append(_wheel(f'wheel_{i}{n}', (s * .98, .5, z), .50, .38, CREAM))
+    return parts
+
+
+@model
+def remolque_maderero(): return _logtrailer(RED, -2.9, 3.2, (.75, 1.9), -4.35, 3)
+@model
+def remolque_gondola(): return _logtrailer('#9172c9', -4.3, 4.6, (.9, 2.1, 3.3), -5.85, 4)
 
 
 # ---------------------------------------------------------------- máquinas
 # Entrada por +Z, salida por -Z, cinta a y=.75. Celda de 2 m.
-def _mouth(p, z, w=1.5, y0=.72, y1=1.75, color=DARK):
-    p.box((0, (y0 + y1) / 2, z), (w, y1 - y0, .10), '#1d2027', .02)
+def _mouth(p, z, w=1.5, y0=.72, y1=1.75, color=CREAM):
+    """Boca oscura con un marco gordo de una pieza por lado."""
     s = math.copysign(1, z)
+    p.box((0, (y0 + y1) / 2, z), (w, y1 - y0, .10), HOLE, .02)
     for sx in (-1, 1):
-        p.box((sx * (w / 2 + .05), (y0 + y1) / 2, z + s * .05), (.12, y1 - y0 + .16, .22), color, .04)
-    p.box((0, y1 + .05, z + s * .05), (w + .2, .12, .22), color, .04)
+        p.box((sx * (w / 2 + .05), (y0 + y1) / 2, z + s * .05), (.18, y1 - y0 + .22, .28), color, .08)
+    p.box((0, y1 + .05, z + s * .05), (w + .28, .18, .28), color, .08)
 
 
-def _tray(p, z, color=STEEL):
-    p.box((0, .69, z), (1.62, .10, .62), color, .04)
-    for i in range(3):
-        p.cyl((0, .74, z - .2 + i * .2), .045, 1.45, STEEL_D, 'x', n=10)
+def _tray(p, z, l=.62):
+    p.box((0, .68, z), (1.66, .14, l), STEEL_D, .05)
 
 
 def _base(p, w, l, color):
-    p.box((0, .12, 0), (w, .24, l), DARK, .06)
-    p.box((0, .42, 0), (w - .16, .44, l - .16), color, .06)
+    p.box((0, .33, 0), (w, .66, l), color, .12)
+
+
+def _blade(s, x, y, z, r, color=STEEL, teeth=8):
+    s.cyl((x, y, z), r, .08, color, 'x', n=24, bevel=.02)
+    for i in range(teeth):
+        a = 2 * math.pi * i / teeth
+        s.box((x, y + r * math.cos(a), z + r * math.sin(a)), (.08, .18, .18), color, .03, rot=(math.degrees(a) + 30, 0, 0))
 
 
 @model
 def cortadora():
     p = Part('body')
-    _base(p, 1.94, 3.9, BLU)
-    p.box((0, 1.28, 0), (1.86, 1.30, 2.5), BLU, .14)
-    p.box((0, 2.02, 0), (1.5, .24, 1.7), DARK, .08)
+    _base(p, 1.94, 3.9, '#3f7cc0')
+    p.box((0, 1.32, 0), (1.90, 1.44, 2.56), BLU, .30)
     _mouth(p, 1.26, color=YEL); _mouth(p, -1.26, color=YEL)
     _tray(p, 1.62); _tray(p, -1.62)
-    for sx in (-1, 1):
-        p.box((sx * .95, 1.25, 0), (.05, .7, 1.4), YEL, .02)
-    s = Part('spin', (0, 2.12, 0))
-    s.cyl((0, 2.12, 0), .56, .05, STEEL, 'x', n=24)
-    for i in range(12):
-        a = 2 * math.pi * i / 12
-        s.box((0, 2.12 + .57 * math.cos(a), .57 * math.sin(a)), (.05, .12, .12), STEEL, .01, rot=(math.degrees(a) + 30, 0, 0))
-    s.cyl((0, 2.12, 0), .14, .16, RED, 'x', n=12, bevel=.02)
+    s = Part('spin', (0, 2.08, 0))
+    _blade(s, 0, 2.08, 0, .56)
+    s.cyl((0, 2.08, 0), .17, .22, RED, 'x', n=14, bevel=.05)
     return [p, s]
 
 
@@ -221,56 +276,43 @@ def cortadora():
 def cortadora_xl():
     p = Part('body')
     _base(p, 1.96, 5.9, '#c9582f')
-    p.box((0, 1.65, 0), (1.94, 2.05, 3.7), '#e0673a', .16)
-    p.box((0, 2.76, 0), (1.6, .30, 2.7), DARK, .08)
-    _mouth(p, 1.87, 1.72, .72, 2.5, YEL); _mouth(p, -1.87, 1.6, .72, 2.0, YEL)
-    _tray(p, 2.4); _tray(p, -2.4)
-    for sx in (-1, 1):
-        for z in (-1, 0, 1):
-            p.box((sx * .97, 1.6, z), (.06, 1.1, .5), CREAM, .02)
-        p.cyl((sx * .6, 3.1, .9), .12, .7, STEEL, n=12)
-    s = Part('spin', (0, 2.9, 0))
-    for z in (-.55, .55):
-        s.cyl((z * .4, 2.9, 0), .72, .05, STEEL, 'x', n=24)
-        for i in range(12):
-            a = 2 * math.pi * i / 12
-            s.box((z * .4, 2.9 + .73 * math.cos(a), .73 * math.sin(a)), (.05, .13, .13), STEEL, .01, rot=(math.degrees(a) + 30, 0, 0))
-    s.cyl((0, 2.9, 0), .16, .7, DARK, 'x', n=12)
+    p.box((0, 1.70, 0), (1.94, 2.24, 3.8), ORA, .34)
+    _mouth(p, 1.87, 1.66, .72, 2.4, YEL); _mouth(p, -1.87, 1.6, .72, 2.0, YEL)
+    _tray(p, 2.4, 1.0); _tray(p, -2.4, 1.0)
+    p.cyl((.55, 3.05, 1.15), .19, .8, STEEL, n=14, bevel=.06)
+    s = Part('spin', (0, 2.82, 0))
+    for x in (-.24, .24):
+        _blade(s, x, 2.82, 0, .70)
+    s.cyl((0, 2.82, 0), .20, .74, DARK, 'x', n=14, bevel=.05)
     return [p, s]
 
 
 @model
 def refinadora():
     p = Part('body')
-    _base(p, 1.94, 3.9, '#3d8f63')
-    p.box((0, 1.30, 0), (1.86, 1.34, 2.5), '#4fa878', .30, seg=3)
-    _mouth(p, 1.26, color=CREAM); _mouth(p, -1.26, color=CREAM)
+    _base(p, 1.94, 3.9, '#3d9a6b')
+    p.box((0, 1.34, 0), (1.90, 1.44, 2.56), '#62c08e', .42)
+    _mouth(p, 1.26); _mouth(p, -1.26)
     _tray(p, 1.62); _tray(p, -1.62)
-    p.box((0, 2.02, .55), (1.1, .20, .7), DARK, .06)
-    p.cyl((.55, 2.25, -.7), .16, .7, STEEL, n=14, bevel=.03)
-    p.cyl((.55, 2.62, -.7), .22, .10, DARK, n=14, bevel=.02)
-    for sx in (-1, 1):
-        p.cyl((sx * .95, 1.35, 0), .30, .06, CREAM, 'x', n=18, bevel=.01)
-    s = Part('spin', (0, 2.2, .55))
-    s.cyl((0, 2.2, .55), .22, .95, WOOD_L, 'x', n=8, bevel=.02)
+    p.cyl((.5, 2.25, -.65), .20, .8, STEEL, n=14, bevel=.07)
+    s = Part('spin', (0, 2.12, .5))
+    s.cyl((0, 2.12, .5), .30, 1.0, WOOD_L, 'x', n=8, bevel=.07)
     return [p, s]
 
 
 @model
 def trituradora():
     p = Part('body')
-    _base(p, 1.94, 1.94, '#8a4fa0')
-    p.box((0, 1.05, 0), (1.7, .85, 1.5), '#a566bd', .12)
-    p.box((0, 1.86, .10), (1.05, .80, 1.05), YEL, .06, top=(1.62, 1.62))
-    p.box((0, 2.255, .10), (1.48, .03, 1.48), '#1d2027', .01)
-    _mouth(p, -.74, 1.1, .72, 1.25, CREAM)
-    p.box((0, .69, -.86), (1.2, .08, .24), STEEL, .03)
-    _mouth(p, .74, 1.2, .72, 1.4, CREAM)
+    _base(p, 1.94, 1.94, '#8a55a5')
+    p.box((0, 1.05, 0), (1.76, 1.0, 1.56), '#ad72c8', .22)
+    p.box((0, 1.86, .10), (1.05, .80, 1.05), YEL, .14, top=(1.62, 1.62))
+    p.box((0, 2.25, .10), (1.40, .06, 1.40), HOLE, .02)
+    _mouth(p, -.74, 1.1, .72, 1.25)
+    _mouth(p, .74, 1.2, .72, 1.4)
     s = Part('spin', (0, 2.2, .10))
-    for i in range(5):
-        a = i * 72
-        s.box((-.5 + i * .25, 2.2, .10), (.12, .50, .14), STEEL, .03, rot=(a, 0, 0))
-    s.cyl((0, 2.2, .10), .10, 1.3, DARK, 'x', n=10)
+    for i in range(3):
+        s.box((-.42 + i * .42, 2.2, .10), (.22, .56, .22), STEEL, .08, rot=(i * 60, 0, 0))
+    s.cyl((0, 2.2, .10), .13, 1.3, DARK, 'x', n=12)
     return [p, s]
 
 
@@ -278,37 +320,34 @@ def trituradora():
 def prensa():
     p = Part('body')
     _base(p, 1.94, 3.9, '#c94f4f')
-    p.box((0, 1.0, .75), (1.8, .75, 1.6), '#d96a5f', .10)
-    p.box((0, .95, -.7), (1.7, .6, 1.4), DARK, .08)
+    p.box((0, 1.0, .78), (1.86, .90, 1.68), '#e8766a', .24)
+    p.box((0, .95, -.7), (1.7, .6, 1.5), DARK, .14)
     for sx in (-1, 1):
-        for z in (-1.15, -.25):
-            p.cyl((sx * .72, 1.7, z), .09, 1.5, STEEL, n=12)
-    p.box((0, 2.5, -.7), (1.8, .36, 1.4), YEL, .09)
-    p.cyl((0, 2.85, -.7), .30, .5, DARK, n=16, bevel=.05)
-    _mouth(p, 1.56, 1.4, .72, 1.4, CREAM)
-    _mouth(p, -1.42, 1.2, .72, 1.2, CREAM)
-    _tray(p, 1.72); _tray(p, -1.64)
+        p.cyl((sx * .72, 1.7, -.7), .15, 1.6, STEEL, n=14)
+    p.box((0, 2.52, -.7), (1.88, .50, 1.5), YEL, .20)
+    _mouth(p, 1.56, 1.4, .72, 1.4)
+    _mouth(p, -1.42, 1.2, .72, 1.2)
+    _tray(p, 1.76, .5); _tray(p, -1.72, .5)
     s = Part('piston', (0, 1.95, -.7))
-    s.box((0, 1.70, -.7), (1.25, .26, 1.0), STEEL, .05)
-    s.cyl((0, 2.1, -.7), .16, .7, STEEL_D, n=12)
+    s.box((0, 1.70, -.7), (1.25, .34, 1.1), STEEL, .12)
+    s.cyl((0, 2.1, -.7), .20, .7, STEEL_D, n=14)
     return [p, s]
 
 
 @model
 def clasificadora():
     p = Part('body')
-    _base(p, 1.94, 1.94, '#3aa0a8')
-    p.box((0, .67, 0), (1.9, .10, 1.9), STEEL_D, .04)
+    p.box((0, .36, 0), (1.94, .72, 1.94), '#3a9ca4', .12)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            p.box((sx * .86, 1.25, sz * .86), (.18, 1.2, .18), '#3aa0a8', .05)
-    p.box((0, 1.92, 0), (1.94, .30, 1.94), '#46b9c2', .10)
-    for r, col in ((0, YEL), (90, BLU), (-90, GRN)):
+            p.cyl((sx * .84, 1.25, sz * .84), .12, 1.3, '#3a9ca4', n=12)
+    p.box((0, 1.93, 0), (1.96, .40, 1.96), '#5cc7d0', .16)
+    for r, col in ((0, YEL), (90, BLU), (-90, GRN)):                          # color de cada salida
         a = math.radians(r)
-        p.box((-.985 * math.sin(a), 1.92, -.985 * math.cos(a)), (.5, .16, .06), col, .03, rot=(0, r, 0))
+        p.ball((-.96 * math.sin(a), 1.93, -.96 * math.cos(a)), (.13, .13, .13), col)
     s = Part('spin', (0, .74, 0))
-    s.cyl((0, .74, 0), .75, .06, CREAM, n=24)
-    s.box((0, .78, -.35), (.14, .05, .6), ORA, .02)
+    s.cyl((0, .74, 0), .75, .06, CREAM, n=24, bevel=.02)
+    s.box((0, .79, -.35), (.20, .07, .6), ORA, .03)
     return [p, s]
 
 
@@ -316,86 +355,73 @@ def clasificadora():
 def cinta():
     p = Part('body')
     for sx in (-1, 1):
-        p.box((sx * .90, .62, 0), (.14, .30, 2.0), '#7b83b8', .03)
-        for z in (-.72, .72):
-            p.box((sx * .84, .26, z), (.14, .52, .14), DARK, .03)
-    p.box((0, .40, .72), (1.6, .08, .08), DARK, .02)
-    p.box((0, .40, -.72), (1.6, .08, .08), DARK, .02)
+        p.box((sx * .90, .64, 0), (.18, .30, 2.0), '#8d95cf', .07)
+        p.box((sx * .82, .27, 0), (.18, .54, .30), DARK, .06)
     b = Part('belt')
-    b.box((0, .69, 0), (1.66, .12, 2.0), '#4a5061', .0)
+    b.box((0, .69, 0), (1.66, .12, 2.0), '#565d70', .0)
     return [p, b]
 
 
 @model
 def almacen():
     p = Part('body')
-    p.box((0, .10, 0), (5.9, .20, 3.9), STONE, .05)
-    p.box((0, 1.70, 0), (5.6, 3.0, 3.3), '#e08a3c', .08)
-    for i in range(9):
-        for sz in (-1, 1):
-            p.box((-2.5 + i * .625, 1.70, sz * 1.66), (.16, 2.9, .06), '#c97530', .02)
-    p.prism([(-2.05, 3.1), (2.05, 3.1), (0, 4.25)], 6.0, '#5a6270', bevel=.06)
-    _mouth(p, 1.70, 1.9, .30, 2.5, CREAM); _mouth(p, -1.70, 1.9, .30, 2.0, CREAM)
-    _tray(p, 1.72); _tray(p, -1.72)
+    p.box((0, .10, 0), (5.9, .20, 3.9), STONE, .08)
+    p.box((0, 1.70, 0), (5.64, 3.1, 3.36), '#f0a050', .28)
+    p.prism([(-2.10, 3.02), (2.10, 3.02), (0, 4.25)], 6.0, '#66708a', bevel=.16)
+    _mouth(p, 1.70, 1.9, .30, 2.5); _mouth(p, -1.70, 1.9, .30, 2.0)
+    _tray(p, 1.76, .5); _tray(p, -1.76, .5)
     for sz in (-1, 1):
-        p.box((0, 2.95, sz * 1.72), (1.5, .42, .08), CREAM, .04)
-        for i in range(3):
-            p.cyl((-.35 + i * .35, 2.95, sz * 1.76), .13, .05, WOOD, 'z', n=12)
+        p.cyl((0, 3.45, sz * 1.42), .34, .24, WOOD, 'z', n=18, bevel=.07)     # un tronco por emblema
+        p.cyl((0, 3.45, sz * 1.50), .25, .16, WOOD_L, 'z', n=18, bevel=.04)
     return [p]
 
 
 # ---------------------------------------------------------------- construcción (celda 2 m, altura 2.8 m)
-def _planks_wall(p, x0, x1, y0, y1, col=WOOD_L):
-    n = max(1, round((y1 - y0) / .35))
+def _planks(p, x0, x1, y0, y1, n=1):
+    """Tablones anchos, a hueso para que las paredes contiguas casen."""
     h = (y1 - y0) / n
     for i in range(n):
-        k = .94 + .06 * (i % 2)
-        c = tuple(int(col[j:j + 2], 16) / 255 * k for j in (1, 3, 5))
-        p.box(((x0 + x1) / 2, y0 + h * (i + .5), 0), (x1 - x0, h * .97, .12), c, .02, seg=1)
+        p.box(((x0 + x1) / 2, y0 + h * (i + .5), 0), (x1 - x0, h, .15), WOOD_L if i % 2 else '#dfab69', .035)
 
 
 @model
 def suelo():
     p = Part('body')
-    p.box((0, .02, 0), (2, .04, 2), WOOD_D, 0)
-    for i in range(5):
-        p.box((-.8 + i * .4, .045, 0), (.385, .05, 1.985), WOOD_L if i % 2 else '#d6a363', .012, seg=1)
+    for i in range(2):
+        p.box((-.5 + i, .035, 0), (1.0, .07, 2.0), WOOD_L if i else '#dfab69', .02)
     return [p]
 
 
 @model
 def pared():
     p = Part('body')
-    _planks_wall(p, -1, 1, 0, 2.8)
-    p.box((0, 1.4, 0), (.12, 2.8, .17), WOOD, .02)
+    _planks(p, -1, 1, 0, 2.8, 4)
     return [p]
 
 
 @model
 def pared_ventana():
     p = Part('body')
-    _planks_wall(p, -1, 1, 0, 1.0); _planks_wall(p, -1, 1, 2.05, 2.8)
-    _planks_wall(p, -1, -.62, 1.0, 2.05); _planks_wall(p, .62, 1, 1.0, 2.05)
+    _planks(p, -1, 1, 0, 1.0, 2); _planks(p, -1, 1, 2.05, 2.8)
+    _planks(p, -1, -.62, 1.0, 2.05); _planks(p, .62, 1, 1.0, 2.05)
     for y in (1.0, 2.05):
-        p.box((0, y, 0), (1.40, .10, .2), CREAM, .03)
-    for x in (-.65, 0, .65):
-        p.box((x, 1.52, 0), (.09, 1.05, .18), CREAM, .03)
-    p.box((0, 1.52, 0), (1.24, 1.0, .03), GLASS, 0)
+        p.box((0, y, 0), (1.46, .16, .24), CREAM, .06)
+    for x in (-.65, .65):
+        p.box((x, 1.52, 0), (.16, 1.15, .24), CREAM, .06)
+    p.box((0, 1.52, 0), (1.24, 1.0, .04), GLASS, 0)
     return [p]
 
 
 @model
 def pared_puerta():
     p = Part('body')
-    _planks_wall(p, -1, -.66, 0, 2.8); _planks_wall(p, .66, 1, 0, 2.8); _planks_wall(p, -.66, .66, 2.3, 2.8)
+    _planks(p, -1, -.66, 0, 2.8); _planks(p, .66, 1, 0, 2.8); _planks(p, -.66, .66, 2.3, 2.8)
     for x in (-.66, .66):
-        p.box((x, 1.15, 0), (.12, 2.3, .2), CREAM, .03)
-    p.box((0, 2.3, 0), (1.44, .12, .2), CREAM, .03)
+        p.box((x, 1.18, 0), (.17, 2.36, .24), CREAM, .06)
+    p.box((0, 2.32, 0), (1.48, .18, .24), CREAM, .06)
     d = Part('door', (-.60, 0, 0))
-    d.box((0, 1.13, 0), (1.18, 2.2, .08), '#4f8a8b', .03)
-    for y in (.6, 1.65):
-        d.box((0, y, 0), (.86, .8, .11), '#5fa3a4', .03)
-    d.ball((.46, 1.1, -.08), .05, YEL); d.ball((.46, 1.1, .08), .05, YEL)
+    d.box((0, 1.13, 0), (1.18, 2.2, .12), '#5aa9ab', .05)
+    d.ball((.42, 1.1, 0), (.08, .08, .14), YEL)
     return [p, d]
 
 
@@ -404,26 +430,25 @@ def pared_porton():
     """Hueco ancho de 2 m para cintas y vehículos pequeños."""
     p = Part('body')
     for x in (-.93, .93):
-        p.box((x, 1.4, 0), (.14, 2.8, .2), WOOD, .03)
-    _planks_wall(p, -.86, .86, 2.3, 2.8)
-    p.box((0, 2.3, 0), (1.9, .12, .2), YEL, .03)
+        p.box((x, 1.4, 0), (.14, 2.8, .24), WOOD, .05)
+    _planks(p, -.86, .86, 2.3, 2.8)
+    p.box((0, 2.32, 0), (1.9, .18, .24), YEL, .06)
     return [p]
 
 
 @model
 def pilar():
     p = Part('body')
-    p.box((0, 1.4, 0), (.24, 2.8, .24), WOOD, .05)
-    p.box((0, .08, 0), (.34, .16, .34), STONE, .04)
-    p.box((0, 2.70, 0), (.34, .16, .34), WOOD_D, .04)
+    p.cyl((0, 1.4, 0), .15, 2.8, WOOD, n=14)
+    for y, c in ((.10, STONE), (2.70, WOOD_D)):
+        p.cyl((0, y, 0), .21, .20, c, n=14, bevel=.05)
     return [p]
 
 
 @model
 def techo_plano():
     p = Part('body')
-    p.box((0, .06, 0), (2.02, .12, 2.02), '#5a6270', .03)
-    p.box((0, -.02, 0), (1.9, .08, 1.9), WOOD, .02)
+    p.box((0, .05, 0), (2.02, .18, 2.02), '#66708a', .05)
     return [p]
 
 
@@ -431,10 +456,7 @@ def techo_plano():
 def techo_inclinado():
     """Sube 1.1 m hacia -Z. Dos enfrentados forman un tejado a dos aguas."""
     p = Part('body')
-    p.prism([(1.12, -.06), (1.12, .08), (-1.0, 1.18), (-1.0, 1.04)], 2.02, RED, bevel=.02)
-    for i in range(4):
-        z = .95 - i * .52
-        p.box((0, .12 + (1.0 - z) * .52, z), (2.03, .06, .10), '#b8402f', .02, rot=(27.5, 0, 0), seg=1)
+    p.prism([(1.14, -.08), (1.14, .10), (-1.0, 1.20), (-1.0, 1.02)], 2.02, RED, bevel=.04)
     return [p]
 
 
@@ -442,7 +464,7 @@ def techo_inclinado():
 def techo_hastial():
     """Triángulo que cierra el lateral de un techo inclinado (borde de celda)."""
     p = Part('body')
-    p.prism([(-1.0, 0), (1.0, 0), (-1.0, 1.04)], .12, WOOD_L, axis='z', bevel=.015)
+    p.prism([(-1.0, 0), (1.0, 0), (-1.0, 1.04)], .14, WOOD_L, axis='z', bevel=.02)
     return [p]
 
 
@@ -450,93 +472,82 @@ def techo_hastial():
 def escalera():
     p = Part('body')
     for i in range(11):
-        y = (i + 1) * 2.8 / 11
-        z = 2 - (i + .5) * 4 / 11
-        p.box((0, y - .05, z), (1.6, .10, .42), WOOD_L, .02, seg=1)
+        p.box((0, (i + 1) * 2.8 / 11 - .06, 2 - (i + .5) * 4 / 11), (1.6, .12, .44), WOOD_L, .035)
     for sx in (-1, 1):
-        p.prism([(2.0, 0), (1.72, 0), (-2.0, 2.52), (-2.0, 2.8)], .12, WOOD, center=(sx * .84, 0, 0), bevel=.02)
-        p.prism([(2.0, .95), (2.0, 1.05), (-2.0, 3.85), (-2.0, 3.75)], .08, WOOD_D, center=(sx * .84, 0, 0), bevel=.02)
-        for t in (.05, .5, .95):
-            p.box((sx * .84, 2.8 * t + .5, 2 - 4 * t), (.08, 1.0, .08), WOOD_D, .02)
+        p.prism([(2.0, 0), (1.72, 0), (-2.0, 2.52), (-2.0, 2.8)], .14, WOOD, center=(sx * .84, 0, 0), bevel=.04)
+        p.prism([(2.0, .92), (2.0, 1.06), (-2.0, 3.86), (-2.0, 3.72)], .12, WOOD_D, center=(sx * .84, 0, 0), bevel=.04)
+        for t in (.05, .95):
+            p.box((sx * .84, 2.8 * t + .5, 2 - 4 * t), (.13, 1.0, .13), WOOD_D, .05)
     return [p]
 
 
 @model
 def valla():
     p = Part('body')
-    for x in (-.96, 0, .96):
-        p.box((x, .5, 0), (.12, 1.0, .12), WOOD, .03)
-    for y in (.42, .78):
-        p.box((0, y, 0), (2.0, .13, .06), WOOD_L, .02)
+    for x in (-.5, .5):                       # repartidos a 1 m también entre tramos contiguos
+        p.box((x, .5, 0), (.14, 1.0, .16), WOOD, .06)
+    p.box((0, .62, 0), (2.0, .26, .09), WOOD_L, .035)
     return [p]
 
 
 @model
 def farol():
     p = Part('body')
-    p.cyl((0, .08, 0), .2, .16, STONE, n=14, bevel=.03)
-    p.cyl((0, 1.25, 0), .06, 2.3, DARK, n=10)
-    p.box((0, 2.52, 0), (.30, .36, .30), '#ffe6a0', .06)
-    p.box((0, 2.75, 0), (.42, .10, .42), DARK, .04, top=(.5, .5))
+    p.cyl((0, .10, 0), .22, .20, STONE, n=14, bevel=.07)
+    p.cyl((0, 1.25, 0), .075, 2.3, DARK, n=12)
+    p.ball((0, 2.56, 0), .25, '#ffe9ad')
+    p.cyl((0, 2.78, 0), .21, .12, DARK, n=14, bevel=.05)
     return [p]
 
 
 @model
 def banco():
     p = Part('body')
-    for i in range(3):
-        p.box((0, .46, -.16 + i * .16), (1.6, .07, .14), WOOD_L, .02)
-    for i in range(2):
-        p.box((0, .72 + i * .18, .27), (1.6, .14, .06), WOOD_L, .02, rot=(8, 0, 0))
-    for x in (-.65, .65):
-        p.box((x, .22, 0), (.10, .44, .44), DARK, .03)
-        p.box((x, .62, .28), (.10, .6, .08), DARK, .03, rot=(8, 0, 0))
+    p.box((0, .46, 0), (1.6, .13, .50), WOOD_L, .055)
+    p.box((0, .82, .27), (1.6, .34, .12), WOOD_L, .055, rot=(8, 0, 0))
+    for x in (-.6, .6):
+        p.box((x, .22, .02), (.16, .44, .42), DARK, .06)
     return [p]
 
 
 @model
 def maceta():
     p = Part('body')
-    p.box((0, .25, 0), (1.3, .46, .5), WOOD, .05, top=(1.05, 1.05))
-    p.box((0, .47, 0), (1.2, .08, .4), '#5a3d28', .02)
-    for x, c in ((-.42, RED), (-.14, YEL), (.14, '#c77fd0'), (.42, RED)):
-        p.ball((x, .60, 0), (.15, .14, .15), GRN, 1)
-        p.ball((x, .78, .02), .08, c, 1)
+    p.box((0, .24, 0), (1.3, .48, .52), WOOD, .12, top=(1.06, 1.06))
+    for x, c in ((-.38, RED), (0, YEL), (.38, '#d18ae0')):
+        p.ball((x, .56, 0), (.23, .20, .20), GRN)
+        p.ball((x, .78, .0), .11, c, 1)
     return [p]
 
 
 # ---------------------------------------------------------------- edificios del mundo
-def _logwall(p, a, b, h, r=.14, col=WOOD):
+def _logwall(p, a, b, h, n=5):
+    """Pared de troncos gordos."""
     ax, az = a; bx, bz = b
-    L = math.hypot(bx - ax, bz - az)
+    L, r = math.hypot(bx - ax, bz - az), h / n / 1.82
     axis = 'x' if abs(bx - ax) > abs(bz - az) else 'z'
-    n = int(h / (r * 1.75))
     for i in range(n):
-        k = .92 + .08 * ((i * 7) % 3) / 2
-        c = tuple(int(col[j:j + 2], 16) / 255 * k for j in (1, 3, 5))
-        p.cyl(((ax + bx) / 2, r + i * r * 1.75, (az + bz) / 2), r, L, c, axis, n=10)
+        p.cyl(((ax + bx) / 2, .1 + r + i * h / n, (az + bz) / 2), r, L, WOOD if i % 2 else '#b67945', axis, n=12, bevel=.06)
 
 
 @model
 def cabana():
     p, W, D, H = Part('body'), 5.0, 4.2, 2.6
     x, z = W / 2, D / 2
-    p.box((0, .08, 0), (W + .5, .16, D + .5), STONE, .05)
-    p.box((0, .16, 0), (W - .1, .10, D - .1), WOOD_L, .02)
+    p.box((0, .09, 0), (W + .5, .20, D + .5), STONE, .08)
     _logwall(p, (-x - .2, z), (x + .2, z), H)
     _logwall(p, (-x, -z - .2), (-x, z + .2), H); _logwall(p, (x, -z - .2), (x, z + .2), H)
     _logwall(p, (-x - .2, -z), (-.75, -z), H); _logwall(p, (.75, -z), (x + .2, -z), H)
-    p.box((0, 2.42, -z), (1.8, .34, .3), WOOD_D, .05)
+    p.box((0, 2.44, -z), (1.9, .40, .46), WOOD_D, .10)
     for s in (-1, 1):
-        p.box((s * .78, 1.2, -z), (.16, 2.3, .34), WOOD_D, .04)
-        p.box((s * 1.7, 1.45, -z - .13), (.86, .8, .12), CREAM, .04)
-        p.box((s * 1.7, 1.45, -z - .16), (.66, .6, .10), GLASS, .02)
-        p.prism([(-2.6, 2.42), (-2.6, 2.60), (0, 4.42), (0, 4.24)], W + 1.1, '#8f4434', bevel=.04, center=(0, 0, 0), rot=(0, 180 if s > 0 else 0, 0))
-        p.prism([(-z, 2.5), (z, 2.5), (0, 4.15)], .16, WOOD, center=(s * x, 0, 0), bevel=.02)
-    p.box((1.5, 3.9, .9), (.7, 2.0, .7), STONE, .08)
-    p.box((1.5, 4.92, .9), (.86, .16, .86), '#7a7e84', .05)
-    p.box((0, .09, -z - .95), (2.6, .14, 1.4), WOOD_L, .03)
-    p.box((-1.6, .45, 1.2), (1.3, .5, 1.9), WOOD, .06); p.box((-1.6, .74, 1.2), (1.2, .18, 1.8), RED, .08); p.box((-1.6, .86, 1.8), (.9, .16, .45), CREAM, .07)
+        p.box((s * .80, 1.2, -z), (.24, 2.3, .46), WOOD_D, .09)
+        p.box((s * 1.7, 1.45, -z - .22), (.98, .92, .20), CREAM, .09)
+        p.box((s * 1.7, 1.45, -z - .27), (.66, .6, .16), GLASS, .05)
+        p.prism([(-2.7, 2.36), (-2.7, 2.66), (0, 4.50), (0, 4.20)], W + 1.2, RED, bevel=.10, center=(0, 0, 0), rot=(0, 180 if s > 0 else 0, 0))
+        p.prism([(-z, 2.5), (z, 2.5), (0, 4.15)], .24, WOOD_L, center=(s * x, 0, 0), bevel=.02)
+    p.box((1.5, 3.95, .9), (.80, 2.1, .80), STONE, .16)
+    p.box((0, .09, -z - .95), (2.6, .16, 1.4), WOOD_L, .06)
+    p.box((-1.6, .50, 1.2), (1.35, .6, 1.95), CREAM, .14); p.box((-1.6, .76, .98), (1.40, .26, 1.45), BLU, .11)
     return [p]
 
 
@@ -545,22 +556,21 @@ def tienda():
     """Tienda abierta por delante (-Z) con mostrador."""
     p, W, D, H = Part('body'), 8.0, 5.0, 3.2
     x, z = W / 2, D / 2
-    p.box((0, .08, 0), (W + .6, .16, D + .6), STONE, .05)
-    p.box((0, H / 2 + .1, z), (W, H, .2), '#5f9ea0', .05)
+    p.box((0, .06, 0), (W + .6, .20, D + .6), STONE, .08)
+    p.box((0, H / 2 + .1, z), (W, H, .28), '#6fb7bd', .08)
     for s in (-1, 1):
-        p.box((s * x, H / 2 + .1, .6), (.2, H, D - 1.2), '#5f9ea0', .05)
-        p.box((s * x, H / 2 + .1, -z + .1), (.26, H, .26), CREAM, .05)
-    p.box((0, H + .25, 0), (W + .7, .34, D + .9), '#36505a', .10)
-    for i in range(9):
-        p.box((-3.72 + i * .93, H - .02, -z - .55), (.90, .10, 1.1), RED if i % 2 else CREAM, .03, rot=(-22, 0, 0))
-    p.box((0, H + .85, -z - .1), (4.6, 1.0, .22), WOOD, .08)
-    p.box((0, H + .85, -z - .2), (4.3, .76, .10), CREAM, .04)
-    p.box((0, .60, -.55), (6.2, 1.0, .8), WOOD, .06)                          # mostrador, cara y=1.16
-    p.box((0, 1.10, -.55), (6.5, .12, 1.0), WOOD_L, .04)
-    for y in (1.5, 2.3):
-        p.box((0, y, z - .35), (7.0, .08, .5), WOOD, .02)
-    for i, c in enumerate((RED, YEL, BLU, GRN, ORA, STEEL, RED, BLU)):
-        p.box((-3.1 + i * .88, 1.72 + (i % 2) * .8, z - .35), (.42, .36, .32), c, .06)
+        p.box((s * x, H / 2 + .1, .6), (.28, H, D - 1.2), '#6fb7bd', .08)
+        p.cyl((s * x, H / 2 + .1, -z + .1), .17, H, CREAM, n=14)
+    p.box((0, H + .25, 0), (W + .8, .46, D + 1.0), '#4b6a86', .18)
+    for i in range(5):
+        p.box((-3.34 + i * 1.67, H - .02, -z - .55), (1.67, .20, 1.2), CREAM if i % 2 else RED, .08, rot=(-22, 0, 0))
+    p.box((0, H + .85, -z - .12), (4.7, 1.1, .34), WOOD, .14)
+    p.box((0, H + .85, -z - .24), (4.2, .76, .16), CREAM, .06)
+    p.box((0, .60, -.55), (6.3, 1.0, .9), WOOD, .14)                          # mostrador, cara y=1.16
+    p.box((0, 1.09, -.55), (6.6, .15, 1.1), WOOD_L, .06)
+    p.box((0, 1.9, z - .35), (7.0, .14, .6), WOOD, .05)
+    for i, c in enumerate((RED, YEL, BLU, GRN, ORA)):
+        p.box((-2.8 + i * 1.4, 2.24, z - .35), (.62, .54, .46), c, .14)
     return [p]
 
 
@@ -568,16 +578,15 @@ def tienda():
 def puesto_venta():
     """Caseta del comprador. La báscula es una losa aparte."""
     p = Part('body')
-    p.box((0, .08, 0), (3.6, .16, 3.2), STONE, .05)
-    p.box((0, .75, -1.2), (3.0, 1.2, .5), WOOD, .06)
-    p.box((0, 1.38, -1.2), (3.3, .12, .8), WOOD_L, .04)
-    p.box((0, 1.5, 1.3), (3.2, 2.9, .2), GRN, .05)
+    p.box((0, .06, 0), (3.6, .20, 3.2), STONE, .08)
+    p.box((0, .75, -1.2), (3.0, 1.3, .6), WOOD, .12)
+    p.box((0, 1.37, -1.2), (3.3, .15, .85), WOOD_L, .06)
+    p.box((0, 1.5, 1.3), (3.2, 2.9, .28), GRN, .08)
     for s in (-1, 1):
-        p.box((s * 1.5, 1.5, -1.3), (.18, 2.9, .18), CREAM, .04)
-        p.box((s * 1.55, 1.5, .4), (.16, 2.9, 1.7), GRN, .04)
-    p.box((0, 3.05, 0), (4.0, .22, 3.6), '#36505a', .08)
-    p.box((0, 3.62, -1.6), (2.6, .9, .18), YEL, .08)
-    p.cyl((0, 3.62, -1.72), .32, .08, '#fff3c4', 'z', n=20, bevel=.02)
+        p.cyl((s * 1.5, 1.5, -1.3), .13, 2.9, CREAM, n=14)
+        p.box((s * 1.52, 1.5, .4), (.26, 2.9, 1.8), GRN, .08)
+    p.box((0, 3.05, 0), (4.0, .36, 3.6), '#4b6a86', .15)
+    p.box((0, 3.62, -1.58), (2.6, .98, .34), YEL, .15)
     return [p]
 
 
@@ -585,93 +594,23 @@ def puesto_venta():
 def barrera():
     p = Part('body')
     for s in (-1, 1):
-        p.box((s * 3.6, .8, 0), (.5, 1.6, .5), STONE, .08)
-        p.box((s * 3.6, 1.68, 0), (.62, .16, .62), YEL, .05)
+        p.box((s * 3.6, .85, 0), (.60, 1.7, .60), STONE, .18)
+        p.ball((s * 3.6, 1.80, 0), .27, YEL)
     a = Part('arm', (-3.6, 1.1, 0))
-    for i in range(8):
-        a.box((-3.06 + i * .875, 1.1, 0), (.87, .22, .14), RED if i % 2 else CREAM, .03)
-    a.box((-3.6, 1.1, 0), (.3, .34, .34), DARK, .05)
-    a.box((0, .62, 0), (6.6, .10, .08), STEEL, .02)
-    for i in range(7):
-        a.box((-3.0 + i, .85, 0), (.06, .5, .06), STEEL, .01)
+    for i in range(6):
+        a.box((-2.92 + i * 1.167, 1.1, 0), (1.17, .32, .24), RED if i % 2 else CREAM, .09)
+    a.box((0, .55, 0), (6.7, .20, .16), STEEL, .07)
+    for x in (-1.75, 1.75):
+        a.box((x, .82, 0), (.16, .5, .14), STEEL, .05)
     return [p, a]
-
-
-def _tongue(b, y, z0, z1, w):
-    """Lanza en V desde la caja (z1, semiancho w) hasta el cabezal (z0)."""
-    import math
-    L = math.hypot(z1 - z0, w)
-    a = math.degrees(math.atan2(w, z1 - z0))
-    for s in (-1, 1):
-        b.box((s * w / 2, y, (z0 + z1) / 2), (.10, .12, L), DARK, .03, rot=(0, s * a, 0))
-    b.box((0, y + .03, z0 + .06), (.20, .16, .36), STEEL, .05)
-
-
-def _leg(y, z):
-    g = Part('leg')
-    g.cyl((0, y / 2 + .02, z), .045, y, STEEL, n=10)
-    g.box((0, .04, z), (.24, .07, .24), DARK, .02)
-    return g
-
-
-@model
-def remolque_ligero():
-    b, C = Part('body'), '#e0a13a'
-    b.box((0, .60, .35), (1.5, .12, 2.6), DARK, .03)
-    b.box((0, .70, .35), (1.72, .08, 2.7), '#5b616c', .02)                    # suelo, cara superior y=.74
-    for i in range(5):
-        b.box((-.6 + i * .3, .742, .35), (.07, .015, 2.5), '#737a86', .005)
-    for s in (-1, 1):
-        b.box((s * .84, .93, .35), (.07, .38, 2.7), C, .03)
-        b.box((s * .96, .84, .50), (.24, .07, .98), DARK, .03)                # guardabarros
-        b.box((s * .70, .66, 1.72), (.22, .13, .06), RED, .02)
-        for z in (-.95, .35, 1.62):
-            b.box((s * .88, 1.08, z), (.05, .70, .10), '#b97f22', .02)
-    b.box((0, .93, -.98), (1.72, .38, .07), C, .03)
-    b.box((0, .93, 1.67), (1.72, .38, .07), C, .03)                           # portón cerrado
-    b.box((0, 1.31, -.98), (1.68, .14, .05), WOOD, .015)
-    _slats(b, .84, -1.0, 1.70, (1.31,), .14)
-    _tongue(b, .50, -2.22, -.95, .55)
-    return [b, _leg(.46, -1.75)] + [_wheel(f'wheel_{n}', (s * .97, .34, .50), .34, .20, CREAM) for n, s in (('l', -1), ('r', 1))]
-
-
-def _logtrailer(color, z0, z1, axles, tongue, stakes):
-    b = Part('body')
-    b.box((0, .80, (z0 + z1) / 2), (1.0, .24, z1 - z0 - .3), DARK, .05)
-    L, c = z1 - z0, (z0 + z1) / 2
-    b.box((0, 1.05, c), (2.44, .14, L), '#5b616c', .04)                       # suelo, cara superior y=1.12
-    for i in range(7):
-        b.box((-.99 + i * .33, 1.122, c), (.09, .015, L - .2), WOOD_D, .005)
-    b.box((0, 1.62, z0 + .06), (2.44, 1.0, .12), color, .05)
-    for s in (-1, 1):
-        b.box((s * 1.20, 1.02, c), (.08, .20, L), color, .03)
-        for i in range(stakes):
-            b.box((s * 1.19, 1.62, z0 + .7 + i * (L - 1.2) / (stakes - 1)), (.10, 1.05, .14), color, .03)
-        b.box((s * 1.17, 1.62, z1 - .05), (.14, 1.08, .14), color, .03)
-        b.box((s * .40, 1.62, z1 - .01), (.12, 1.02, .06), color, .02)
-        b.box((s * 1.0, .95, z1 + .01), (.22, .14, .08), RED, .03)
-    _slats(b, 1.17, z0 + .1, z1 - .02, (1.29, 1.62, 1.95), .22)
-    _tongue(b, .72, tongue, z0 + .1, .5)
-    parts = [b, _leg(.70, tongue + .75)]
-    for i, z in enumerate(axles):
-        for n, s in (('l', -1), ('r', 1)):
-            parts.append(_wheel(f'wheel_{i}{n}', (s * .98, .5, z), .50, .36, CREAM))
-    return parts
-
-
-@model
-def remolque_maderero(): return _logtrailer('#d9583f', -2.9, 3.2, (.75, 1.9), -4.35, 4)
-@model
-def remolque_gondola(): return _logtrailer('#7a5fb0', -4.3, 4.6, (.9, 2.1, 3.3), -5.85, 5)
 
 
 @model
 def cartel():
     p = Part('body')
-    for s in (-1, 1):
-        p.box((s * .75, .9, 0), (.14, 1.8, .14), WOOD_D, .04)
-    p.box((0, 1.45, -.02), (1.9, 1.05, .12), WOOD, .05)
-    p.box((0, 1.45, -.09), (1.68, .84, .05), CREAM, .03)
+    p.box((0, .9, .02), (.22, 1.8, .18), WOOD_D, .08)
+    p.box((0, 1.45, -.02), (1.96, 1.10, .16), WOOD, .07)
+    p.box((0, 1.45, -.10), (1.66, .82, .08), CREAM, .03)
     return [p]
 
 
@@ -679,23 +618,22 @@ def cartel():
 def puente():
     """Tramo de 4 m de largo (Z) y 6 m de ancho; tablero en y=0."""
     p = Part('body')
-    for i in range(10):
-        p.box((0, -.08, -1.8 + i * .4), (6.0, .16, .385), WOOD_L if i % 2 else '#d6a363', .02, seg=1)
+    for i in range(5):
+        p.box((0, -.09, -1.6 + i * .8), (6.0, .18, .79), WOOD_L if i % 2 else '#dfab69', .035)
     for s in (-1, 1):
-        p.box((s * 2.2, -.32, 0), (.35, .34, 4.0), WOOD_D, .04)
-        p.box((s * 2.9, .85, 0), (.14, .14, 4.0), WOOD, .04)
-        p.box((s * 2.9, .45, 0), (.10, .10, 4.0), WOOD, .03)
+        p.box((s * 2.2, -.32, 0), (.40, .34, 4.0), WOOD_D, .06)
+        p.cyl((s * 2.9, .86, 0), .11, 4.0, WOOD, 'z', n=12)
         for z in (-1.9, 0):
-            p.box((s * 2.9, .4, z), (.18, 1.1, .18), WOOD_D, .04)
-        p.cyl((s * 2.2, -3.2, 0), .28, 6.0, WOOD_D, n=12)
+            p.cyl((s * 2.9, .4, z), .14, 1.2, WOOD_D, n=12, bevel=.05)
+        p.cyl((s * 2.2, -3.2, 0), .30, 6.0, WOOD_D, n=12)
     return [p]
 
 
 @model
 def esquina_parcela():
     p = Part('body')
-    p.box((0, .45, 0), (.18, .9, .18), CREAM, .04)
-    p.box((0, .95, 0), (.24, .16, .24), ORA, .05)
+    p.cyl((0, .45, 0), .11, .9, CREAM, n=12)
+    p.ball((0, .96, 0), .17, ORA)
     return [p]
 
 
@@ -703,4 +641,4 @@ if __name__ == '__main__':
     flt = sys.argv[1:]
     for name, fn in MODELS.items():
         if not flt or any(f in name for f in flt):
-            save(os.path.join(OUT, name + '.glb'), fn(), ground=name not in ('puente',) and 'hacha' not in name and 'moto' not in name)
+            save(os.path.join(OUT, name + '.glb'), fn(), ground=name not in ('puente', 'gorro', 'gorra', 'casco') and 'hacha' not in name and 'moto' not in name)
