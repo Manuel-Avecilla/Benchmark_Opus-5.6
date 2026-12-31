@@ -98,7 +98,8 @@ func refresh_tools() -> void:
 			m.rotation = Vector3(0, PI, 0)
 			m.position = Vector3(0, 0.0, 0.1)
 		else:
-			m.rotation = Vector3(0, PI, 0)
+			# +X de la mano es hacia abajo al andar y hacia donde avanza el golpe al cortar: ahí va el filo
+			m.rotation = Vector3(0, -PI / 2, 0)
 	var other := tools[1 - active] if not hands.is_holding() else tools[active]
 	if other != "":
 		var m := Props.make(other)
@@ -156,7 +157,9 @@ func _animate(sp: float, dt: float) -> void:
 		if tool_def().get("type", "") == "saw":
 			body.play("saw", 1.6, 0.12)
 		else:
-			body.play("chop", hands.anim_speed(), 0.1)
+			# el hacha llega a la madera en el instante en que se aplica el corte
+			var side := hands.side_cut()
+			body.play_synced("swing" if side else "chop", hands.swing_phase() - Hands.HIT + (0.39 if side else 0.31), tool_def()["rate"])
 	elif sp > 3.4:
 		body.play("run", sp / 4.6)
 	elif sp > 0.25:

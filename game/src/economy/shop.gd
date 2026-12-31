@@ -3,6 +3,7 @@ extends Node3D
 ## Tienda física: herramientas, vehículos y planos. Lo comprado aparece en el mundo.
 
 var _clerk: Character
+var _drop_x := 0.6                 ## alterna a los lados para no apilar las compras
 var spawn_pads: Array[Transform3D] = []
 var trailer_pads: Array[Transform3D] = []
 
@@ -46,9 +47,20 @@ func interact() -> void:
 func buy_tool(id: String) -> bool:
 	if not Game.spend(DB.tools[id]["price"]):
 		return false
-	var t := ToolItem.create(id)
-	Game.world.add_child(t)
-	t.global_transform = Transform3D(global_basis * Basis(Vector3.UP, PI * 0.5) * Basis(Vector3.RIGHT, PI * 0.5), to_global(Vector3(randf_range(-1.8, 1.8), 1.45, -0.6)))
+	var p: Player = Game.player
+	var tool_name: String = DB.tools[id]["name"]
+	if "" in p.tools:
+		p.take_tool(id)
+		Game.notify("%s: lista en tu mano" % tool_name, DB.tools[id]["icon"])
+	else:
+		# sin hueco: en el suelo, bien separada del mostrador y ya seleccionada
+		var t := ToolItem.create(id)
+		Game.world.add_child(t)
+		var at := GeoMap.ground(to_global(Vector3(_drop_x, 0, -5.2)))
+		_drop_x = -_drop_x if _drop_x > 0.0 else -_drop_x + 0.9 if _drop_x > -2.5 else 0.6
+		t.global_transform = Transform3D(global_basis * Basis(Vector3.UP, PI * 0.5) * Basis(Vector3.RIGHT, PI * 0.5), at + Vector3(0, 0.35, 0))
+		p.hands.select(t)
+		Game.notify("%s: no te cabe, la tienes en el suelo frente a la tienda" % tool_name, DB.tools[id]["icon"], Color("ffd27a"))
 	_bought()
 	return true
 

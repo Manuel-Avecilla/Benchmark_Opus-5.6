@@ -42,38 +42,60 @@ var tools := {
 }
 
 ## bed: caja útil [centro, tamaño] en local · wheels: [z] por eje
+## Prima por vender mucha madera de una vez: [m³ mínimos, extra]. A pie se llega a los primeros
+## escalones; los altos piden vehículo y remolque.
+var bulk := [[0.4, 0.05], [0.8, 0.10], [1.5, 0.15], [3.0, 0.22], [6.0, 0.30], [10.0, 0.40], [16.0, 0.50], [24.0, 0.60]]
+
+
+func bulk_bonus(volume: float) -> float:
+	var out := 0.0
+	for s: Array in bulk:
+		if volume >= s[0]:
+			out = s[1]
+	return out
+
+
+## Siguiente escalón de la prima, o [] si ya es la máxima.
+func bulk_next(volume: float) -> Array:
+	for s: Array in bulk:
+		if volume < s[0]:
+			return s
+	return []
+
+
+## inner: interior de la caja [semiancho, z delantera, z trasera, altura del borde, altura del suelo].
 var vehicles := {
 	"camioneta": {"name": "Camioneta", "icon": "camion", "price": 360, "mass": 1300.0, "engine": 9500.0, "max_speed": 15.0, "steer": 0.52,
 		"wheel_r": 0.40, "track": 0.84, "axles": [-1.38, 1.38], "names": [["wheel_fl", "wheel_fr"], ["wheel_rl", "wheel_rr"]], "travel": 0.26,
-		"bed": [Vector3(0, 1.4, 1.35), Vector3(1.9, 1.6, 3.0)], "len": 4.8, "cam": 9.0, "hitch": Vector3(0, .52, 2.75), "tows": ["remolque_ligero"],
+		"bed": [Vector3(0, 1.4, 1.35), Vector3(1.9, 1.6, 3.0)], "inner": [.86, .17, 2.36, 1.49, 0.81], "len": 4.8, "cam": 9.0, "hitch": Vector3(0, .52, 2.75), "tows": ["remolque_ligero"],
 		"boxes": [[Vector3(0, .62, 0), Vector3(1.6, .34, 4.4)], [Vector3(0, .9, -1.55), Vector3(1.8, .5, 1.4)], [Vector3(0, 1.3, -.44), Vector3(1.7, 1.1, 1.1)],
-			[Vector3(0, .76, 1.25), Vector3(1.8, .10, 2.5)], [Vector3(-.93, 1.03, 1.18), Vector3(.12, .42, 2.24)], [Vector3(.93, 1.03, 1.18), Vector3(.12, .42, 2.24)], [Vector3(0, 1.03, .10), Vector3(1.8, .46, .1)]]},
+			[Vector3(0, .76, 1.27), Vector3(1.8, .10, 2.42)], [Vector3(-.93, 1.155, 1.27), Vector3(.12, .67, 2.42)], [Vector3(.93, 1.155, 1.27), Vector3(.12, .67, 2.42)], [Vector3(0, 1.03, .10), Vector3(1.8, .46, .1)], [Vector3(0, 1.155, 2.43), Vector3(1.8, .67, .1)]]},
 	"camion": {"name": "Camión maderero", "icon": "camion", "price": 7500, "mass": 3800.0, "engine": 30000.0, "max_speed": 15.0, "steer": 0.46,
 		"wheel_r": 0.50, "track": 0.98, "axles": [-2.85, 1.75, 2.95], "names": [["wheel_fl", "wheel_fr"], ["wheel_ml", "wheel_mr"], ["wheel_rl", "wheel_rr"]], "travel": 0.30,
-		"bed": [Vector3(0, 1.95, 1.2), Vector3(2.4, 2.0, 6.4)], "len": 8.4, "cam": 12.5, "hitch": Vector3(0, .72, 4.35), "tows": ["remolque_ligero", "remolque_maderero"],
+		"bed": [Vector3(0, 1.95, 1.2), Vector3(2.4, 2.0, 6.4)], "inner": [1.13, -1.66, 3.99, 2.15, 1.12], "len": 8.4, "cam": 12.5, "hitch": Vector3(0, .72, 4.35), "tows": ["remolque_ligero", "remolque_maderero"],
 		"boxes": [[Vector3(0, .85, 0), Vector3(1.4, .3, 7.8)], [Vector3(0, 1.7, -3.05), Vector3(2.3, 1.9, 1.8)], [Vector3(0, 1.05, 1.15), Vector3(2.44, .14, 5.9)],
-			[Vector3(0, 1.72, -1.74), Vector3(2.44, 1.2, .12)], [Vector3(-1.19, 1.62, 1.35), Vector3(.10, 1.05, 5.0)], [Vector3(1.19, 1.62, 1.35), Vector3(.10, 1.05, 5.0)]]},
+			[Vector3(0, 1.72, -1.74), Vector3(2.44, 1.2, .12)], [Vector3(-1.19, 1.62, 1.15), Vector3(.10, 1.05, 5.9)], [Vector3(1.19, 1.62, 1.15), Vector3(.10, 1.05, 5.9)], [Vector3(0, 1.62, 4.05), Vector3(2.44, 1.05, .1)]]},
 	"camion_grua": {"name": "Camión grúa", "icon": "grua", "price": 45000, "mass": 5200.0, "engine": 42000.0, "max_speed": 15.0, "steer": 0.44, "crane": 14000.0,
 		"wheel_r": 0.50, "track": 0.98, "axles": [-3.85, 3.25, 4.45], "names": [["wheel_fl", "wheel_fr"], ["wheel_ml", "wheel_mr"], ["wheel_rl", "wheel_rr"]], "travel": 0.30,
-		"bed": [Vector3(0, 2.1, 2.1), Vector3(2.4, 2.4, 7.6)], "len": 10.9, "cam": 14.5, "hitch": Vector3(0, .72, 5.85), "tows": ["remolque_ligero", "remolque_maderero", "remolque_gondola"],
+		"bed": [Vector3(0, 2.1, 2.1), Vector3(2.4, 2.4, 7.6)], "inner": [1.13, -1.31, 5.49, 2.15, 1.12], "len": 10.9, "cam": 14.5, "hitch": Vector3(0, .72, 5.85), "tows": ["remolque_ligero", "remolque_maderero", "remolque_gondola"],
 		"boxes": [[Vector3(0, .85, .3), Vector3(1.4, .3, 10.3)], [Vector3(0, 1.7, -4.05), Vector3(2.3, 1.9, 1.8)], [Vector3(0, 1.05, 2.08), Vector3(2.44, .14, 7.05)], [Vector3(0, 1.7, -2.25), Vector3(.9, 1.5, .9)],
-			[Vector3(0, 1.72, -1.39), Vector3(2.44, 1.2, .12)], [Vector3(-1.19, 1.62, 2.2), Vector3(.10, 1.05, 6.4)], [Vector3(1.19, 1.62, 2.2), Vector3(.10, 1.05, 6.4)]]},
+			[Vector3(0, 1.72, -1.39), Vector3(2.44, 1.2, .12)], [Vector3(-1.19, 1.62, 2.08), Vector3(.10, 1.05, 7.05)], [Vector3(1.19, 1.62, 2.08), Vector3(.10, 1.05, 7.05)], [Vector3(0, 1.62, 5.55), Vector3(2.44, 1.05, .1)]]},
 }
 
 ## Remolques: coupler es el cabezal que se une a "hitch" del vehículo; "tows" dice quién puede con cuál.
 var trailers := {
 	"remolque_ligero": {"name": "Remolque ligero", "icon": "remolque", "price": 160, "mass": 340.0,
 		"wheel_r": 0.34, "track": 0.97, "axles": [0.50], "names": [["wheel_l", "wheel_r"]], "travel": 0.22, "com": Vector3(0, .5, .22),
-		"bed": [Vector3(0, 1.35, .35), Vector3(1.8, 1.6, 3.1)], "len": 4.0, "coupler": Vector3(0, .52, -2.2), "leg": [Vector3(0, .23, -1.75), Vector3(.24, .46, .24)],
-		"boxes": [[Vector3(0, .68, .35), Vector3(1.72, .12, 2.7)], [Vector3(-.84, .93, .35), Vector3(.10, .38, 2.7)], [Vector3(.84, .93, .35), Vector3(.10, .38, 2.7)], [Vector3(0, .93, -.98), Vector3(1.72, .38, .1)], [Vector3(0, .5, -1.6), Vector3(.3, .14, 1.0)]]},
+		"bed": [Vector3(0, 1.35, .35), Vector3(1.8, 1.6, 3.1)], "inner": [.78, -.93, 1.61, 1.38, 0.74], "len": 4.0, "coupler": Vector3(0, .52, -2.2), "leg": [Vector3(0, .23, -1.75), Vector3(.24, .46, .24)],
+		"boxes": [[Vector3(0, .68, .35), Vector3(1.72, .12, 2.7)], [Vector3(-.84, 1.06, .35), Vector3(.10, .64, 2.7)], [Vector3(.84, 1.06, .35), Vector3(.10, .64, 2.7)], [Vector3(0, 1.06, -.98), Vector3(1.72, .64, .1)], [Vector3(0, 1.06, 1.67), Vector3(1.72, .64, .1)], [Vector3(0, .5, -1.6), Vector3(.3, .14, 1.0)]]},
 	"remolque_maderero": {"name": "Remolque maderero", "icon": "remolque", "price": 1200, "mass": 1500.0,
 		"wheel_r": 0.50, "track": 0.98, "axles": [0.75, 1.9], "names": [["wheel_0l", "wheel_0r"], ["wheel_1l", "wheel_1r"]], "travel": 0.28, "com": Vector3(0, .7, .85),
-		"bed": [Vector3(0, 1.95, .15), Vector3(2.4, 2.0, 6.4)], "len": 7.6, "coupler": Vector3(0, .72, -4.35), "leg": [Vector3(0, .35, -3.6), Vector3(.24, .70, .24)],
-		"boxes": [[Vector3(0, .82, .15), Vector3(1.2, .3, 5.9)], [Vector3(0, 1.05, .15), Vector3(2.44, .14, 6.1)], [Vector3(0, 1.62, -2.84), Vector3(2.44, 1.0, .12)], [Vector3(-1.19, 1.62, .25), Vector3(.10, 1.05, 5.2)], [Vector3(1.19, 1.62, .25), Vector3(.10, 1.05, 5.2)], [Vector3(0, .72, -3.6), Vector3(.4, .16, 1.4)]]},
+		"bed": [Vector3(0, 1.95, .15), Vector3(2.4, 2.0, 6.4)], "inner": [1.13, -2.76, 3.09, 2.15, 1.12], "len": 7.6, "coupler": Vector3(0, .72, -4.35), "leg": [Vector3(0, .35, -3.6), Vector3(.24, .70, .24)],
+		"boxes": [[Vector3(0, .82, .15), Vector3(1.2, .3, 5.9)], [Vector3(0, 1.05, .15), Vector3(2.44, .14, 6.1)], [Vector3(0, 1.62, -2.84), Vector3(2.44, 1.0, .12)], [Vector3(-1.19, 1.62, .15), Vector3(.10, 1.05, 6.1)], [Vector3(1.19, 1.62, .15), Vector3(.10, 1.05, 6.1)], [Vector3(0, 1.62, 3.15), Vector3(2.44, 1.05, .1)], [Vector3(0, .72, -3.6), Vector3(.4, .16, 1.4)]]},
 	"remolque_gondola": {"name": "Góndola forestal", "icon": "remolque", "price": 9000, "mass": 2600.0,
 		"wheel_r": 0.50, "track": 0.98, "axles": [0.9, 2.1, 3.3], "names": [["wheel_0l", "wheel_0r"], ["wheel_1l", "wheel_1r"], ["wheel_2l", "wheel_2r"]], "travel": 0.30, "com": Vector3(0, .7, 1.35),
-		"bed": [Vector3(0, 2.1, .15), Vector3(2.4, 2.4, 9.2)], "len": 10.5, "coupler": Vector3(0, .72, -5.85), "leg": [Vector3(0, .35, -5.1), Vector3(.24, .70, .24)],
-		"boxes": [[Vector3(0, .82, .15), Vector3(1.2, .3, 8.7)], [Vector3(0, 1.05, .15), Vector3(2.44, .14, 8.9)], [Vector3(0, 1.62, -4.24), Vector3(2.44, 1.0, .12)], [Vector3(-1.19, 1.62, .25), Vector3(.10, 1.05, 8.0)], [Vector3(1.19, 1.62, .25), Vector3(.10, 1.05, 8.0)], [Vector3(0, .72, -5.0), Vector3(.4, .16, 1.4)]]},
+		"bed": [Vector3(0, 2.1, .15), Vector3(2.4, 2.4, 9.2)], "inner": [1.13, -4.16, 4.49, 2.15, 1.12], "len": 10.5, "coupler": Vector3(0, .72, -5.85), "leg": [Vector3(0, .35, -5.1), Vector3(.24, .70, .24)],
+		"boxes": [[Vector3(0, .82, .15), Vector3(1.2, .3, 8.7)], [Vector3(0, 1.05, .15), Vector3(2.44, .14, 8.9)], [Vector3(0, 1.62, -4.24), Vector3(2.44, 1.0, .12)], [Vector3(-1.19, 1.62, .15), Vector3(.10, 1.05, 8.9)], [Vector3(1.19, 1.62, .15), Vector3(.10, 1.05, 8.9)], [Vector3(0, 1.62, 4.55), Vector3(2.44, 1.05, .1)], [Vector3(0, .72, -5.0), Vector3(.4, .16, 1.4)]]},
 }
 
 ## size: huella en celdas [ancho X, largo Z] mirando a -Z · rate: m³/s · boxes: colisión

@@ -9,6 +9,7 @@ extends Node3D
 signal target_changed
 
 const REACH := 2.7
+const HIT := 0.55                 ## fracción del ciclo del hacha en la que impacta
 const GRAB_REACH := 3.6           ## hasta dónde se alcanza un objeto tocándolo
 const ARM := 4.6                  ## hasta dónde se puede llevar con el dedo
 const ARM_CRANE := 10.0
@@ -39,6 +40,7 @@ var _facing := 0.0
 var _place := Vector3.INF          ## destino fijado tocando el suelo mientras se lleva algo
 var _place_t := 0.0
 var _goal := Vector3.ZERO
+var _fit_axis := Vector3.FORWARD
 var _far_t := 0.0
 var _snag := 0.0                   ## m extra de altura para librar un obstáculo
 var _foot: MeshInstance3D
@@ -125,8 +127,14 @@ func speed_factor() -> float:
 	return 0.25 if working else 1.0
 
 
-func anim_speed() -> float:
-	return 0.8 / float(player.tool_def().get("rate", 0.8)) * 1.25
+## Momento del ciclo del hacha (0..1); el golpe cae en HIT.
+func swing_phase() -> float:
+	return _swing
+
+
+## Lo que está de pie se tala con un tajo lateral; lo tumbado, de arriba abajo.
+func side_cut() -> bool:
+	return target is ForestTree or (target is WoodPiece and absf(target.grab_axis().y) > 0.7)
 
 
 ## ------------------------------------------------------------------ selección
@@ -465,6 +473,11 @@ func _pointed() -> Dictionary:
 	var pp := player.global_position
 	var far := arm()
 	var pt: Vector3 = h["position"] if h else from + dir * SELECT_DIST
+	if h:
+		var into := _bed_under(h)
+		if into.is_finite():
+			pt = into
+			h["normal"] = Vector3.UP
 	var flat := Vector2(pt.x - pp.x, pt.z - pp.z)
 	if h and flat.length() <= far + 0.8 and absf(pt.y - pp.y) < 4.5:
 		var air := 0.0
@@ -568,7 +581,7 @@ func _work(dt: float) -> void:
 			Game.camera.shake(0.08)
 	else:
 		_swing += dt / float(td["rate"])
-		if _swing > 0.55 and not _hit_done:
+		if _swing > HIT and not _hit_done:
 			_hit_done = true
 			_chips(9)
 			Sfx.at("hacha", target_point(), 0.0, 1.05)
@@ -791,7 +804,9 @@ func _hold(dt: float) -> void:
 		_goal = pp + Vector3(-sin(player.facing + _ang), 0, -cos(player.facing + _ang)) * _r
 		grab_goal = pp + player.forward() * 1.25
 		gap = lerpf(0.75, 0.25, clampf(inverse_lerp(0.3, 1.1, Game.camera.pitch), 0.0, 1.0)) if _air <= 0.0 else 0.2
-	var ground := _support_y(_goal, want, p, top)
+	var rim := _fit_bed(p, want)
+	want = _fit_axis
+	var ground := maxf(_support_y(_goal, want, p, top), rim)
 	var lift_h := rad * cos(_pitch) + half * sin(_pitch)
 	# el camino hasta allí también cuenta: pasa por encima de un costado en vez de chocar con él
 	var way := _goal - p.global_position
@@ -850,6 +865,50 @@ func _hold(dt: float) -> void:
 		if crane.global_position.distance_to(player.global_position) > 16.0:
 			Game.notify("Fuera del alcance de la grúa", "grua", Color("ffd27a"))
 			release()
+
+
+## Señalar una caja de carga, aunque sea su costado, significa «ahí dentro». INF si no es una caja.
+func _bed_under(h: Dictionary) -> Vector3:
+	for v: Vehicle in get_tree().get_nodes_in_group("vehicle"):
+		if h["collider"] != v and not (h["collider"] is WoodPiece and v.carries(h["position"])):
+			continue
+		var b: Array = v.def["inner"]
+		var l := v.to_local(h["position"])
+		if l.z > b[1] - 0.05 and l.z < b[2] + 0.35 and l.y > 0.5:
+			return v.global_transform * Vector3(clampf(l.x, -b[0] + 0.1, b[0] - 0.1), maxf(l.y, b[3] - 0.2), clampf(l.z, b[1] + 0.1, b[2] - 0.1))
+	return Vector3.INF
+
+
+## Ayuda a encajar en la caja de un vehículo: alinea la pieza con ella y la separa de las paredes.
+## Deja el eje en _fit_axis y devuelve la altura del borde si aún hay que pasarlo por encima.
+func _fit_bed(p: RigidBody3D, want: Vector3) -> float:
+	_fit_axis = want
+	var rim := -INF
+	var half: float = p.grab_length() * 0.5
+	for v: Vehicle in get_tree().get_nodes_in_group("vehicle"):
+		var b: Array = v.def["inner"]
+		if v.global_position.distance_to(_goal) > float(v.def["len"]) + 2.0:
+			continue
+		var g := v.to_local(Vector3(_goal.x, v.global_position.y, _goal.z))
+		var c := v.to_local(p.global_position)
+		var goes_in: bool = absf(g.x) < b[0] + 0.12 and g.z > b[1] - 0.12 and g.z < b[2] + 0.12
+		var is_in: bool = absf(c.x) < b[0] + 0.3 and c.z > b[1] - 0.3 and c.z < b[2] + 0.3 and c.y > 0.4
+		if goes_in and absf(want.y) < 0.3:
+			var l := v.global_basis.inverse() * want
+			var rad: float = p.grab_radius() + 0.03
+			var across: bool = absf(l.x) > absf(l.z) and half < b[0]
+			if across or half * 2.0 < b[2] - b[1]:
+				_fit_axis = v.global_basis * (Vector3(signf(l.x), 0, 0) if across else Vector3(0, 0, -1.0 if l.z < 0.0 else 1.0))
+				var hx: float = maxf(0.0, b[0] - (half if across else rad))
+				var hz: float = maxf(0.0, (b[2] - b[1]) * 0.5 - (rad if across else half) - 0.02)
+				var mid: float = (b[1] + b[2]) * 0.5
+				var to := v.global_transform * Vector3(clampf(g.x, -hx, hx), g.y, clampf(g.z, mid - hz, mid + hz))
+				_goal.x = to.x
+				_goal.z = to.z
+		var way := Vector2(_goal.x - p.global_position.x, _goal.z - p.global_position.z).length()
+		if (goes_in and way > 0.25) or (is_in and not goes_in):
+			rim = maxf(rim, (v.global_transform * Vector3(0, b[3], 0)).y)
+	return rim
 
 
 ## Altura de lo que hay debajo de la pieza a lo largo de su eje: así se eleva sola sobre la caja

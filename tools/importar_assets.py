@@ -99,7 +99,7 @@ def dequantize(src, dst):
 # ------------------------------------------------------------------ modelos
 src = os.path.join(fetch('modelos'), 'files')
 for f in ['kaykit-adventurers/' + n + e for n in ('engineer', 'ranger', 'rogue') for e in ('.glb', '_texture.png')] + \
-        ['kaykit-animations/rig-medium-' + n + '.glb' for n in ('general', 'movement-basic', 'tools', 'simulation')] + \
+        ['kaykit-animations/rig-medium-' + n + '.glb' for n in ('general', 'movement-basic', 'tools', 'simulation', 'combat-melee')] + \
         ['kaykit-forest/' + n for n in ['forest_texture.png'] + [x + '.glb' for x in (
             'rock-1-j rock-1-k rock-1-m rock-1-n rock-1-p rock-2-a rock-2-d rock-2-g rock-3-a rock-3-g rock-3-k rock-3-r '
             'bush-1-b bush-1-e bush-1-f bush-1-g bush-2-d bush-2-f grass-1-c-singlesided grass-1-d-singlesided '

@@ -517,6 +517,7 @@ func _update_hitch(v: Vehicle) -> void:
 	if v == null or Engine.get_process_frames() % 4 != 0:
 		return
 	b["unstick"].visible = v.is_stuck()
+	_update_load(v)
 	var slow := absf(v.speed_forward()) < 1.6 and not v.is_stuck()
 	var t := v.trailer_near() if slow and v.trailer == null else null
 	b["hitch"].visible = slow and (v.trailer != null or t != null)
@@ -528,8 +529,29 @@ func _update_hitch(v: Vehicle) -> void:
 		_bad_trailer = no
 
 
+## Al conducir, la etiqueta inferior dice cuánta madera se lleva y qué prima daría.
+func _update_load(v: Vehicle) -> void:
+	if Engine.get_process_frames() % 20 != 0:
+		return
+	var ps := v.cargo()
+	if v.trailer:
+		ps.append_array(v.trailer.cargo())
+	var vol := 0.0
+	for p in ps:
+		vol += p.data.volume()
+	_tag.visible = vol > 0.0
+	if vol > 0.0:
+		var bonus := DB.bulk_bonus(vol)
+		var next := DB.bulk_next(vol)
+		_tag_icon.texture = Props.icon("caja")
+		_tag_text.text = "Carga %.1f m³" % vol + ("  ·  +%d %%" % roundi(bonus * 100) if bonus > 0.0 else "")
+		_tag_sub.text = "prima máxima al vender" if next.is_empty() else "+%d %% al vender con %.1f m³" % [roundi(next[1] * 100), next[0]]
+
+
 func _update_tag(h: Hands) -> void:
 	var o: Object = h.held if h.is_holding() else (h.selected if h._alive(h.selected) else (h.target if h.has_target() else null))
+	if mode == "drive":
+		return                # la lleva _update_load
 	_tag.visible = o != null and mode == "walk"
 	if not _tag.visible or Engine.get_process_frames() % 6 != 0:
 		return

@@ -69,8 +69,7 @@ static func _tool_card(id: String, s: Shop, hud: HUD) -> Control:
 		UI.stat_bar("sierra", sqrt(dps / 26.0), UI.ORANGE), UI.hbox(8, [UI.icon("tronco", 22), UI.label("Ø %d cm" % roundi(d["cap"] * 100), 18)])],
 		_price_button(d["price"], func() -> void:
 			if s.buy_tool(id):
-				hud.close_modal()
-				Game.notify("Recógela en el mostrador", d["icon"])))
+				hud.close_modal()))
 
 
 static func _vehicle_card(id: String, s: Shop, hud: HUD) -> Control:
@@ -267,7 +266,7 @@ static func help(hud: HUD) -> Control:
 			["agarrar", "O cógelo en brazos con el botón verde y toca dónde quieres dejarlo."],
 			["girar", "Gira e inclina lo que llevas. Lo muy pesado se arrastra por un extremo."],
 			["remolque", "Da marcha atrás hasta el remolque y pulsa enganchar. Bájate para desengancharlo o hazlo parado."],
-			["vender", "Aparca o deja la madera en la báscula y vende."],
+			["vender", "Aparca o deja la madera en la báscula. Cuanta más vendas de una vez, mayor es el extra: hasta un %d %%." % roundi(DB.bulk[-1][1] * 100)],
 			["martillo", "En tu parcela, construye máquinas y conéctalas con cintas."],
 			["almacen", "El almacén guarda la madera para siempre y aligera el juego."],
 			["tronco", "La madera suelta lejos de tu base desaparece a los 25 minutos de juego."]]:

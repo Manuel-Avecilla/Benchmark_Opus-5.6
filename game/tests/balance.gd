@@ -6,7 +6,8 @@ extends Node
 const WALK := 5.0
 const LOOK := 7.0            ## s entre árbol y árbol (andar, apuntar)
 const HANDLE := 7.0          ## s por pieza: coger, llevar unos metros, soltar en la caja
-const FILL := 0.42           ## aprovechamiento real de la caja
+const FILL := 0.60           ## huecos entre troncos
+const HEAP := 0.30           ## m que la carga asoma por encima del borde
 const SPARE := 1.15          ## imprevistos
 
 var bake: WorldBake
@@ -44,6 +45,12 @@ func _ready() -> void:
 		var b := rate(c[2], c[3], c[0], c[4], c[1])
 		var price: int = DB.trailers[c[1]]["price"]
 		print("| %s + %s | %s | %d | %d | %d | %.0f min |" % [DB.vehicles[c[0]]["name"], DB.trailers[c[1]]["name"], DB.zones[c[2]]["name"], roundi(a), roundi(b), price, price / (b - a)])
+	print("\n| Transporte | Carga típica (m³) | Prima |\n|---|---|---|")
+	for c: Array in [["camioneta"], ["camioneta", "remolque_ligero"], ["camion"], ["camion", "remolque_maderero"], ["camion_grua"], ["camion_grua", "remolque_gondola"]]:
+		var vol := 0.0
+		for id: String in c:
+			vol += box_volume(DB.item(id)) * FILL
+		print("| %s | %.1f | +%d %% |" % [" + ".join(c.map(func(id: String) -> String: return DB.item(id)["name"])), vol, roundi(DB.bulk_bonus(vol) * 100)])
 	get_tree().quit()
 
 
@@ -79,18 +86,22 @@ func rate(zone: String, tool: String, veh: String, proc: String, trailer := "") 
 	if veh == "":
 		time += pieces * (2.0 * dist / WALK * 1.25 + 3.0)
 	else:
-		var bed: Vector3 = DB.vehicles[veh]["bed"][1]
-		var room := bed.x * bed.y * bed.z
+		var room := box_volume(DB.vehicles[veh])
 		var stop := 25.0
 		if trailer != "":
-			var tb: Vector3 = DB.trailers[trailer]["bed"][1]
-			room += tb.x * tb.y * tb.z
+			room += box_volume(DB.trailers[trailer])
 			stop += 15.0              # maniobras
 		var trips := vol / (room * FILL)
+		money *= 1.0 + DB.bulk_bonus(room * FILL)      # se vende cada viaje de una vez
 		time += pieces * HANDLE + trips * (2.0 * dist / 9.0 + stop)
 		if proc != "":
 			time += pieces * HANDLE * 0.8     # meterlas en la línea y recoger el resultado
 	return money / (time * SPARE) * 60.0
+
+
+func box_volume(d: Dictionary) -> float:
+	var b: Array = d["inner"]
+	return b[0] * 2.0 * (b[2] - b[1]) * (b[3] - b[4] + HEAP)
 
 
 func cut(td: Dictionary, sp: String, d: float) -> float:

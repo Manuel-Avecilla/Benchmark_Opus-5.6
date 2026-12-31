@@ -4,7 +4,7 @@ extends Node3D
 
 const CLIPS := {
 	"idle": ["general", "Idle_A", true], "idle_b": ["general", "Idle_B", true], "walk": ["movement-basic", "Walking_A", true], "run": ["movement-basic", "Running_A", true],
-	"chop": ["tools", "Chopping", true], "saw": ["tools", "Working_A", true], "hold": ["tools", "Holding_A", true],
+	"chop": ["tools", "Chopping", true], "saw": ["tools", "Working_A", true], "swing": ["combat-melee", "Melee_2H_Attack_Slice", true], "hold": ["tools", "Holding_A", true],
 	"pickup": ["general", "PickUp", false], "interact": ["general", "Interact", false], "sit": ["simulation", "Sit_Chair_Idle", true], "wave": ["simulation", "Waving", false], "cheer": ["simulation", "Cheering", false],
 }
 static var _lib: AnimationLibrary
@@ -62,6 +62,15 @@ func play(k: String, speed := 1.0, blend := 0.18) -> void:
 		_cur = k
 		anim.play(k, blend)
 	anim.speed_scale = speed
+
+
+## Reproduce un golpe en bucle ajustado a un reloj externo: `phase` 0..1 dentro del ciclo de `period` s.
+func play_synced(k: String, phase: float, period: float) -> void:
+	var l := anim.get_animation(k).length
+	play(k, l / period, 0.1)
+	var off := fposmod(phase * l - anim.current_animation_position + l * 0.5, l) - l * 0.5
+	if absf(off) > l * 0.06:
+		anim.seek(fposmod(phase, 1.0) * l)
 
 
 func slot(bone: String) -> BoneAttachment3D:

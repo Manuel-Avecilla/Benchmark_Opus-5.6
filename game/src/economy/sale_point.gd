@@ -9,6 +9,7 @@ var _clerk: Character
 var _t := 0.0
 var _count := 0
 var _total := 0
+var _bonus: Label3D
 
 
 func _ready() -> void:
@@ -44,6 +45,10 @@ func _ready() -> void:
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.position = Vector3(0, 3.4, 0)
 	add_child(_label)
+	_bonus = Props.label("", 44, Color("b8f0a0"))
+	_bonus.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_bonus.position = Vector3(0, 2.85, 0)
+	add_child(_bonus)
 	_icon = Props.sprite("monedas", Color("ffd24a"), 0.8)
 	_icon.position = Vector3(0, 4.1, 0)
 	add_child(_icon)
@@ -80,11 +85,34 @@ func _process(dt: float) -> void:
 	_t = 0.4
 	var ps := pieces_on_pad()
 	_count = ps.size()
-	_total = 0
-	for p in ps:
-		_total += p.data.value()
+	var q := quote(ps)
+	_total = q["total"]
+	_bonus.text = bulk_text(q["volume"]) if _count > 0 else ""
 	_label.text = Game.fmt(_total) if _count > 0 else ""
 	_icon.visible = _count > 0
+
+
+## Importe de una venta: valor de cada pieza más la prima por volumen.
+func quote(ps: Array[WoodPiece]) -> Dictionary:
+	var base := 0
+	var vol := 0.0
+	for p in ps:
+		base += p.data.value()
+		vol += p.data.volume()
+	var extra := roundi(base * DB.bulk_bonus(vol))
+	return {"base": base, "volume": vol, "extra": extra, "total": base + extra}
+
+
+## «1.6 m³ · +15 %» y lo que falta para el siguiente escalón.
+static func bulk_text(vol: float, sep := "\n") -> String:
+	var t := "%.1f m³" % vol
+	var b := DB.bulk_bonus(vol)
+	if b > 0.0:
+		t += "  ·  +%d %%" % roundi(b * 100)
+	var n := DB.bulk_next(vol)
+	if not n.is_empty():
+		t += "%s+%d %% con %.1f m³" % [sep, roundi(n[1] * 100), n[0]]
+	return t
 
 
 func interact_info() -> Dictionary:
@@ -107,9 +135,9 @@ func sell() -> int:
 	var ps := pieces_on_pad()
 	if ps.is_empty():
 		return 0
-	var total := 0
+	var q := quote(ps)
+	var total: int = q["total"]
 	for p in ps:
-		total += p.data.value()
 		Game.add_stat("sold_volume", p.data.volume())
 		Game.add_stat("sold_" + p.data.kind, 1)
 		Game.add_stat("vol_" + p.data.species, p.data.volume())
@@ -125,6 +153,8 @@ func sell() -> int:
 	Game.add_stat("sales", 1)
 	Game.stats["best_sale"] = maxf(Game.stat("best_sale"), total)
 	Game.add_money(total)
+	if q["extra"] > 0:
+		Game.notify("Venta de %.1f m³: +%d %% (%s monedas extra)" % [q["volume"], roundi(DB.bulk_bonus(q["volume"]) * 100), Game.fmt(q["extra"])], "caja", Color("b8f0a0"))
 	Sfx.at("caja", global_position, 0.0)
 	Sfx.at("monedas", global_position, -2.0)
 	Sfx.at("murmullo", global_position + Vector3(0, 1.5, 6), 2.0)

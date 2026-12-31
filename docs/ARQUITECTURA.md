@@ -40,6 +40,8 @@
 
 Suspensión por rayos con muelles progresivos. La carga son cuerpos reales sobre la caja: su peso comprime la suspensión y alarga la frenada sin fórmulas añadidas. Mientras se conduce, un rozamiento extra con su reacción (`_strap`) hace de cinchas. Un vehículo aparcado pasa a cuerpo estático.
 
+Las cajas están cerradas por los cuatro lados. `inner` en `db.gd` describe su interior: `Hands._fit_bed()` lo usa para pasar la pieza por encima del borde, alinearla y encajarla, y señalar el costado de una caja equivale a señalar dentro.
+
 `Trailer` hereda de `Vehicle` sin motor ni dirección. Enganchado cuelga de una rótula (`PinJoint3D`), frena con su vehículo y resiste a hacer la tijera; suelto se apoya en su pata. `hitch`, `coupler` y `tows` en `db.gd` deciden qué remolque admite cada vehículo. La báscula vende el convoy entero.
 
 ## Fábrica (§9, §10, §11)

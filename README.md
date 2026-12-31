@@ -29,6 +29,7 @@ El APK queda en `build/lumber-simulator.apk` (Android 7+, arm64). También se pu
 - 5 herramientas, 3 vehículos y 3 remolques enganchables con suspensión y carga física real, 6 especies y 4 zonas.
 - Cortadoras, refinadora, trituradora, prensa y clasificadora con filtros, unidas por cintas que mueven piezas físicas, y un almacén que las guarda sin perder datos.
 - 4 parcelas con cuadrícula, 14 piezas modulares y 2 naves prediseñadas pagadas con madera refinada.
+- Prima por volumen: cuanta más madera se vende de una vez, más se cobra (hasta un 60 % extra).
 - Terreno con relieve, cielo con nubes que dan sombra y límites del mundo vallados.
 - Interfaz táctil multidedo, tutorial de 5 pasos y objetivos a largo plazo, autoguardado con copia de seguridad.
 

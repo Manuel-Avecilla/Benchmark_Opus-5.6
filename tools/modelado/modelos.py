@@ -78,6 +78,14 @@ def _wheel(name, pos, r, w, hub):
     return p
 
 
+def _slats(b, x, z0, z1, ys, h, color=WOOD, t=.05):
+    """Tablas de la caja: a los lados (±x) y en el portón trasero (z1)."""
+    for y in ys:
+        for s in (-1, 1):
+            b.box((s * x, y, (z0 + z1) / 2), (t, h, z1 - z0), color, .015)
+        b.box((0, y, z1 - t / 2), (x * 2, h, t), color, .015)
+
+
 @model
 def camioneta():
     b, C, C2 = Part('body'), '#d9583f', '#b8442f'
@@ -89,20 +97,23 @@ def camioneta():
     for sx in (-1, 1):
         for z, t in ((-.98, 14), (.08, -9)):
             b.box((sx * .80, 1.42, z + .02), (.10, .76, .11), C, .03, rot=(t, 0, sx * 5))
-        b.box((sx * .93, 1.03, 1.18), (.12, .42, 2.24), C, .05)               # laterales caja
+        b.box((sx * .93, 1.03, 1.27), (.12, .42, 2.42), C, .05)               # laterales caja
+        for z in (.22, 1.27, 2.42):
+            b.box((sx * .93, 1.36, z), (.08, .30, .09), C2, .02)
         b.box((sx * .82, .98, -2.20), (.30, .18, .12), '#fff3c4', .05)
-        b.box((sx * .84, .82, 2.32), (.16, .22, .08), RED, .03)
+        b.box((sx * .84, .74, 2.49), (.16, .16, .06), RED, .03)
         b.box((sx * .90, .62, -1.38), (.20, .30, 1.02), DARK, .09)
         b.box((sx * .90, .62, 1.38), (.20, .30, 1.02), DARK, .09)
         b.box((sx * 1.04, 1.18, -.86), (.16, .18, .08), DARK, .04)
-    b.box((0, .76, 1.18), (1.80, .10, 2.26), '#5b616c', .03)                  # suelo, cara superior y=.81
+    b.box((0, .76, 1.27), (1.80, .10, 2.42), '#5b616c', .03)                  # suelo, cara superior y=.81
     for i in range(5):
-        b.box((-.6 + i * .3, .812, 1.18), (.07, .015, 2.1), '#737a86', .005)
+        b.box((-.6 + i * .3, .812, 1.27), (.07, .015, 2.2), '#737a86', .005)
     b.box((0, 1.03, .10), (1.80, .46, .10), C2, .04)
     b.box((0, .60, -2.28), (1.80, .24, .20), STEEL, .07)
     b.box((0, .88, -2.24), (.95, .22, .10), DARK, .04)
-    b.box((0, .60, 2.36), (1.70, .20, .14), STEEL, .05)
-    b.box((0, .74, 2.52), (1.70, .07, .38), C2, .03)                          # portón bajado
+    b.box((0, .58, 2.46), (1.70, .18, .14), STEEL, .05)
+    b.box((0, 1.03, 2.43), (1.80, .46, .10), C2, .04)                         # portón cerrado
+    _slats(b, .93, .14, 2.46, (1.42,), .14)
     b.box((0, .44, 2.52), (.14, .10, .50), DARK, .03)                         # enganche
     b.ball((0, .52, 2.75), .075, STEEL)
     return [b] + [_wheel(f'wheel_{n}', (sx * .84, .40, z), .40, .28, CREAM)
@@ -133,9 +144,12 @@ def _truck(color, z0, z1, crane):
         b.box((-.99 + i * .33, 1.122, bz0 + L / 2), (.09, .015, L - .2), WOOD_D, .005)
     b.box((0, 1.72, bz0 + .06), (2.44, 1.2, .12), color, .05)
     k = 3 if L < 6 else 4
+    _slats(b, 1.17, bz0 + .1, z1 - .02, (1.29, 1.62, 1.95), .22)               # caja cerrada
     for sx in (-1, 1):
         for i in range(k):
             b.box((sx * 1.19, 1.62, bz0 + .7 + i * (L - 1.2) / (k - 1)), (.10, 1.05, .14), YEL, .03)
+        b.box((sx * 1.17, 1.62, z1 - .05), (.14, 1.08, .14), YEL, .03)
+        b.box((sx * .40, 1.62, z1 - .01), (.12, 1.02, .06), YEL, .02)
         b.box((sx * 1.0, .95, z1 + .01), (.22, .14, .08), RED, .03)
     b.box((0, .66, z1 + .10), (.22, .14, .40), DARK, .04)                     # enganche
     b.ball((0, .74, z1 + .25), .09, STEEL)
@@ -612,8 +626,11 @@ def remolque_ligero():
         b.box((s * .96, .84, .50), (.24, .07, .98), DARK, .03)                # guardabarros
         b.box((s * .70, .66, 1.72), (.22, .13, .06), RED, .02)
         for z in (-.95, .35, 1.62):
-            b.box((s * .88, .95, z), (.05, .46, .10), '#b97f22', .02)
+            b.box((s * .88, 1.08, z), (.05, .70, .10), '#b97f22', .02)
     b.box((0, .93, -.98), (1.72, .38, .07), C, .03)
+    b.box((0, .93, 1.67), (1.72, .38, .07), C, .03)                           # portón cerrado
+    b.box((0, 1.31, -.98), (1.68, .14, .05), WOOD, .015)
+    _slats(b, .84, -1.0, 1.70, (1.31,), .14)
     _tongue(b, .50, -2.22, -.95, .55)
     return [b, _leg(.46, -1.75)] + [_wheel(f'wheel_{n}', (s * .97, .34, .50), .34, .20, CREAM) for n, s in (('l', -1), ('r', 1))]
 
@@ -630,7 +647,10 @@ def _logtrailer(color, z0, z1, axles, tongue, stakes):
         b.box((s * 1.20, 1.02, c), (.08, .20, L), color, .03)
         for i in range(stakes):
             b.box((s * 1.19, 1.62, z0 + .7 + i * (L - 1.2) / (stakes - 1)), (.10, 1.05, .14), color, .03)
+        b.box((s * 1.17, 1.62, z1 - .05), (.14, 1.08, .14), color, .03)
+        b.box((s * .40, 1.62, z1 - .01), (.12, 1.02, .06), color, .02)
         b.box((s * 1.0, .95, z1 + .01), (.22, .14, .08), RED, .03)
+    _slats(b, 1.17, z0 + .1, z1 - .02, (1.29, 1.62, 1.95), .22)
     _tongue(b, .72, tongue, z0 + .1, .5)
     parts = [b, _leg(.70, tongue + .75)]
     for i, z in enumerate(axles):

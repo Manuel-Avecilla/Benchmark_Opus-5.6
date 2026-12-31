@@ -6,7 +6,7 @@ signal toast(text: String, icon: String, color: Color)
 signal progress_changed
 signal stat_changed(stat: String)
 
-const VERSION := "0.6.0"
+const VERSION := "0.6.1"
 
 var money := 0
 var playtime := 0.0

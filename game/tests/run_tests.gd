@@ -304,13 +304,20 @@ func test_tienda() -> void:
 	await secs(2.0)
 	var v: Vehicle = get_tree().get_first_node_in_group("vehicle")
 	check(v != null and v.global_basis.y.y > 0.95, "el vehículo aparece derecho")
-	var found := false
+	check(Game.player.tool_id() == "hacha_acero", "la herramienta comprada queda equipada")
+	check(Game.world.shop.buy_tool("hacha_forestal") and Game.player.tool_id() == "hacha_forestal", "la segunda ocupa el otro hueco")
+	check(Game.player.tools.has("hacha_acero"), "sin perder la primera")
+	check(Game.world.shop.buy_tool("motosierra"), "con las manos llenas también se puede comprar")
+	await secs(1.0)
+	var shop: Shop = Game.world.shop
+	var saw: ToolItem = null
 	for t: ToolItem in get_tree().get_nodes_in_group("tool_item"):
-		if t.id == "hacha_acero":
-			found = true
-			check(t.global_position.distance_to(Game.world.shop.global_position) < 8.0, "la herramienta está en la tienda")
-			check(t.global_position.y > GeoMap.height(t.global_position.x, t.global_position.z) + 0.1, "sobre el mostrador")
-	check(found, "la herramienta comprada es un objeto físico")
+		if t.id == "motosierra":
+			saw = t
+	check(saw != null and not Game.player.tools.has("motosierra"), "y queda como objeto en el mundo")
+	var l := shop.to_local(saw.global_position)
+	check(l.z < -4.0 and l.z > -7.0 and absf(saw.global_position.y - GeoMap.height(saw.global_position.x, saw.global_position.z)) < 0.5, "en el suelo, separada del mostrador (%.1v)" % l)
+	check(shop.interact_pos().distance_to(saw.global_position) > 2.5 and Game.player.hands.selected == saw, "y ya seleccionada")
 	check(Game.world.shop.buy_pack("taller") and Game.packs.has("taller"), "compra planos")
 	check(not Game.world.shop.buy_pack("taller"), "no se compran dos veces")
 
@@ -912,6 +919,112 @@ func test_cielo_y_sonido() -> void:
 	Game.player.take_tool("motosierra")
 	await secs(1.0)
 	check(AudioServer.get_bus_volume_db(bus) < quiet - 5.0, "y se atenúa al trabajar (%.0f → %.0f dB)" % [quiet, AudioServer.get_bus_volume_db(bus)])
+
+
+## Vender de golpe paga más que vender lo mismo por partes, y nunca hay un escalón que perjudique.
+func test_prima_por_volumen() -> void:
+	var last := -1.0
+	for s: Array in DB.bulk:
+		check(s[1] > last, "la prima crece con el volumen (%.1f m³ → %d %%)" % [s[0], roundi(s[1] * 100)])
+		last = s[1]
+	near(DB.bulk_bonus(0.1), 0.0, 1e-6, "una pieza suelta no tiene prima")
+	check(DB.bulk_next(1e6).is_empty() and DB.bulk_bonus(1e6) == last, "la máxima no se pasa de largo")
+	var sale: SalePoint = Game.world.sale
+	var o := sale.global_position
+	put(o.x, o.z - 7.0)
+	for lot: int in [1, 12]:
+		for i in lot:
+			log_at(o + Vector3(-3.0 + 0.55 * i, 0.5, 0), 2.5, 0.16, "roble")
+		await secs(1.5)
+		var ps := sale.pieces_on_pad()
+		var base := 0
+		var vol := 0.0
+		for p in ps:
+			base += p.data.value()
+			vol += p.data.volume()
+		var m := Game.money
+		var shown: int = sale.interact_info()["price"]
+		var got := sale.sell()
+		check(ps.size() == lot and got == base + roundi(base * DB.bulk_bonus(vol)), "%d troncos (%.1f m³): %d + %d" % [lot, vol, base, got - base])
+		check(Game.money == m + got and shown == got, "cobra lo que anuncia el botón")
+		if lot > 1:
+			check(got > base * 1.1, "y compensa claramente juntar la carga")
+		await secs(0.6)
+
+
+## Las cajas están cerradas por los cuatro lados: frenar y acelerar a tope no tira la carga.
+func test_cajas_cerradas() -> void:
+	for vid: String in DB.vehicles.keys() + DB.trailers.keys():
+		var d: Dictionary = DB.item(vid)
+		var v := Vehicle.create(vid)
+		Game.world.add_child(v)
+		v.global_transform = Transform3D(Basis(), GeoMap.ground(Vector3(20, 0, 82)) + Vector3(0, 0.9, 0))
+		put(27, 82)
+		await secs(2.0)
+		var b: Array = d["inner"]
+		var space := v.get_world_3d().direct_space_state
+		var c := v.global_transform * Vector3(0, b[3] - 0.12, (b[1] + b[2]) * 0.5)
+		for dir: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+			var q := PhysicsRayQueryParameters3D.create(c, c + v.global_basis * dir * 8.0, WoodPiece.L_VEHICLE)
+			var h := space.intersect_ray(q)
+			check(not h.is_empty() and h["collider"] == v, "%s: cerrada hacia %s" % [vid, dir])
+		# sin las cinchas del conductor: solo la caja retiene la madera
+		v.freeze = true
+		var ps: Array[WoodPiece] = []
+		for i in 3:
+			ps.append(Game.wood.spawn(WoodData.make_log("pino", minf(1.9, b[2] - b[1] - 0.2), 0.1, 0.1), v.global_transform * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(-0.45 + 0.45 * i, b[3] + 0.1, (b[1] + b[2]) * 0.5))))
+		await secs(1.2)
+		for push: Vector3 in [Vector3(0, 0, 4.5), Vector3(0, 0, -4.5), Vector3(2.5, 0, 0), Vector3(-2.5, 0, 0)]:
+			for p in ps:
+				p.sleeping = false
+				p.linear_velocity = v.global_basis * push
+			await secs(0.8)
+		check(v.cargo().size() == 3, "%s: retiene la carga suelta (%d/3)" % [vid, v.cargo().size()])
+		Game.wood.clear()
+		v.free()
+
+
+## El filo mira al suelo al andar y va por delante en el golpe: a la derecha en pie, hacia abajo en el suelo.
+func test_hacha_en_la_mano() -> void:
+	var p: Player = Game.player
+	p.take_tool("hacha_acero")
+	put(6, 62)
+	await secs(0.5)
+	var edge := func() -> Vector3: return p.body.global_basis.inverse() * -(p._hand.get_child(p._hand.get_child_count() - 1) as Node3D).global_basis.z.normalized()
+	check(edge.call().y < -0.85, "parado, el filo mira al suelo (%.2v)" % edge.call())
+	Input.action_press("arriba")
+	await secs(0.8)
+	check(edge.call().y < -0.6, "corriendo también (%.2v)" % edge.call())
+	Input.action_release("arriba")
+	for standing: bool in [true, false]:
+		if standing:
+			var tree: ForestTree = null
+			for t: ForestTree in Game.world.trees:
+				if t.species == "pino" and t.can_cut() and t.data.r0 > 0.15 and t.data.r0 < 0.2:
+					tree = t
+			put(tree.global_position.x + 1.1, tree.global_position.z, tree.global_position)
+		else:
+			put(6, 62)
+			log_at(GeoMap.ground(Vector3(6, 0, 60.9)) + Vector3(0, 0.3, 0), 3.0, 0.16)
+			p.face(Vector3(6, 0, 60.9))
+		await secs(0.6)
+		p.hands.set_working(true)
+		var worst := 1.0
+		var hits := 0
+		var prev := 0.0
+		for i in 130:
+			var st: float = p.hands._swing
+			if prev < Hands.HIT - 0.02 and st >= Hands.HIT - 0.02 and i > 60:
+				var e: Vector3 = edge.call()
+				worst = minf(worst, e.x if standing else -e.y)
+				hits += 1
+			prev = st
+			await get_tree().physics_frame
+			if not p.hands.working:
+				break
+		p.hands.set_working(false)
+		check(hits > 0 and worst > 0.6, "%s: en el impacto el filo va %s (%.2f)" % ["árbol" if standing else "tronco", "a la derecha" if standing else "hacia abajo", worst])
+		await secs(0.4)
 
 
 func test_grua() -> void:

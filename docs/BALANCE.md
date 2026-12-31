@@ -1,31 +1,42 @@
 # Equilibrio económico
 
-Todos los valores están en `game/src/core/db.gd`. Esta tabla la genera la simulación `res://tests/balance.tscn` a partir de esos precios y de los árboles reales del mapa. Supone un jugador tranquilo: 7 s entre árboles, 7 s por pieza cargada, 42 % de la caja aprovechado y 15 % de imprevistos. **No está contrastada con jugadores reales.**
+Todos los valores están en `game/src/core/db.gd`. Esta tabla la genera la simulación `res://tests/balance.tscn` a partir de esos precios y de los árboles reales del mapa. Supone un jugador tranquilo: 7 s entre árboles, 7 s por pieza cargada, 60 % de la caja aprovechado (con la carga asomando 30 cm) y 15 % de imprevistos. **No está contrastada con jugadores reales.**
 
 | Etapa | Monedas/min | Objetivo | Coste | Minutos | Acumulado |
 |---|---|---|---|---|---|
 | A pie, hacha vieja | 15 | Hacha de acero | 120 | 8 | 0 h 07 |
 | A pie, hacha de acero | 17 | Camioneta | 360 | 22 | 0 h 29 |
-| Camioneta en el pinar | 29 | Abedular, Parcela del Pinar | 950 | 33 | 1 h 02 |
-| Camioneta en el abedular | 72 | Hacha forestal, Cortadora y 4 cintas | 1860 | 26 | 1 h 27 |
-| Abedular con cortadora | 98 | Motosierra, Robledal, Refinadora, Almacén | 7800 | 80 | 2 h 47 |
-| Robledal, motosierra y refinado | 330 | Camión, Segunda línea, Planos | 13720 | 42 | 3 h 29 |
-| Robledal con camión | 396 | Motosierra pro, Cortadora XL, Secuoyas | 44000 | 111 | 5 h 20 |
-| Secuoyas con camión | 1722 | Camión grúa, Parcela de las Secuoyas | 105000 | 61 | 6 h 21 |
+| Camioneta en el pinar | 33 | Abedular, Parcela del Pinar | 950 | 29 | 0 h 58 |
+| Camioneta en el abedular | 76 | Hacha forestal, Cortadora y 4 cintas | 1860 | 25 | 1 h 23 |
+| Abedular con cortadora | 106 | Motosierra, Robledal, Refinadora, Almacén | 7800 | 74 | 2 h 36 |
+| Robledal, motosierra y refinado | 330 | Camión, Segunda línea, Planos | 13720 | 42 | 3 h 18 |
+| Robledal con camión | 544 | Motosierra pro, Cortadora XL, Secuoyas | 44000 | 81 | 4 h 39 |
+| Secuoyas con camión | 2301 | Camión grúa, Parcela de las Secuoyas | 105000 | 46 | 5 h 24 |
+
+## Prima por volumen
+
+Vender mucha madera de una vez paga un extra sobre el valor de las piezas. Los escalones están en `DB.bulk`: +5 % desde 0,4 m³, +10 % desde 0,8, +15 % desde 1,5, +22 % desde 3, +30 % desde 6, +40 % desde 10, +50 % desde 16 y +60 % desde 24. Cuenta toda la madera de la báscula, incluida la del convoy. Cada mejora de transporte alcanza un escalón mayor:
+
+| Transporte | Carga típica (m³) | Prima |
+|---|---|---|
+| Camioneta | 2.2 | +15 % |
+| Camioneta + Remolque ligero | 4.4 | +22 % |
+| Camión maderero | 10.2 | +40 % |
+| Camión maderero + Remolque maderero | 20.7 | +50 % |
+| Camión grúa | 12.3 | +40 % |
+| Camión grúa + Góndola forestal | 27.9 | +60 % |
 
 ## Remolques
 
 | Convoy | Zona | Monedas/min sin remolque | Con remolque | Precio | Se amortiza en |
 |---|---|---|---|---|---|
-| Camioneta + Remolque ligero | Abedular Dorado | 72 | 76 | 160 | 42 min |
-| Camión maderero + Remolque maderero | Robledal Viejo | 396 | 408 | 1200 | 96 min |
-| Camión grúa + Góndola forestal | Valle de las Secuoyas | 1818 | 1936 | 9000 | 77 min |
-
-Ahorran viajes, no carga: por eso el aumento es moderado y su precio también.
+| Camioneta + Remolque ligero | Abedular Dorado | 76 | 88 | 160 | 14 min |
+| Camión maderero + Remolque maderero | Robledal Viejo | 544 | 606 | 1200 | 19 min |
+| Camión grúa + Góndola forestal | Valle de las Secuoyas | 2388 | 2992 | 9000 | 15 min |
 
 ## Reglas
 
-- **Valor** = volumen × precio de la especie × multiplicador del producto × calidad.
+- **Valor** = volumen × precio de la especie × multiplicador del producto × calidad, más la prima por volumen de la venta.
 - Los trozos de menos de 1,2 m pierden hasta un 45 %: cortar en rodajas no compensa.
 - Cadena completa: cortar (rinde 0,80) y refinar (0,90) multiplica por 3 el valor del tronco.
 - Las ramas valen el 60 % por m³ y, hechas briquetas, casi 2 veces el precio base.
