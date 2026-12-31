@@ -38,10 +38,16 @@ func _ready() -> void:
 		var m := cost / r
 		total += m
 		print("| %s | %d | %s | %d | %.0f | %d h %02d |" % [s[0], roundi(r), ", ".join(PackedStringArray(s[5].keys())), cost, m, int(total) / 60, int(total) % 60])
+	print("\n| Convoy | Zona | Monedas/min sin remolque | Con remolque | Precio | Se amortiza en |\n|---|---|---|---|---|---|")
+	for c: Array in [["camioneta", "remolque_ligero", "abedular", "hacha_acero", ""], ["camion", "remolque_maderero", "robledal", "motosierra", "refinadora"], ["camion_grua", "remolque_gondola", "secuoyas", "motosierra_pro", "xl"]]:
+		var a := rate(c[2], c[3], c[0], c[4])
+		var b := rate(c[2], c[3], c[0], c[4], c[1])
+		var price: int = DB.trailers[c[1]]["price"]
+		print("| %s + %s | %s | %d | %d | %d | %.0f min |" % [DB.vehicles[c[0]]["name"], DB.trailers[c[1]]["name"], DB.zones[c[2]]["name"], roundi(a), roundi(b), price, price / (b - a)])
 	get_tree().quit()
 
 
-func rate(zone: String, tool: String, veh: String, proc: String) -> float:
+func rate(zone: String, tool: String, veh: String, proc: String, trailer := "") -> float:
 	var td: Dictionary = DB.tools[tool]
 	var time := 0.0
 	var money := 0.0
@@ -74,8 +80,14 @@ func rate(zone: String, tool: String, veh: String, proc: String) -> float:
 		time += pieces * (2.0 * dist / WALK * 1.25 + 3.0)
 	else:
 		var bed: Vector3 = DB.vehicles[veh]["bed"][1]
-		var trips := vol / (bed.x * bed.y * bed.z * FILL)
-		time += pieces * HANDLE + trips * (2.0 * dist / 9.0 + 25.0)
+		var room := bed.x * bed.y * bed.z
+		var stop := 25.0
+		if trailer != "":
+			var tb: Vector3 = DB.trailers[trailer]["bed"][1]
+			room += tb.x * tb.y * tb.z
+			stop += 15.0              # maniobras
+		var trips := vol / (room * FILL)
+		time += pieces * HANDLE + trips * (2.0 * dist / 9.0 + stop)
 		if proc != "":
 			time += pieces * HANDLE * 0.8     # meterlas en la línea y recoger el resultado
 	return money / (time * SPARE) * 60.0

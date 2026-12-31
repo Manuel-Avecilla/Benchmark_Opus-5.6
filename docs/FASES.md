@@ -10,7 +10,8 @@ Sigue el orden de prioridades del §19 del diseño. Cada fase se cierra cuando p
 | 3. Fábrica (§19.3) | Parcela, cuadrícula, máquinas, cintas, clasificadora, almacén, construcción | Hecha |
 | 4. Contenido (§19.4) | 4 zonas, accesos, puente, 4 parcelas, planos, tutorial y objetivos, guardado | Hecha |
 | 5. Pulido y Android | Calidad gráfica en 3 niveles, equilibrio, estrés, APK firmado | Hecha en laboratorio |
-| 6. Validación en móvil | Ver lista de abajo | **Pendiente: necesita un teléfono** |
+| 5b. Versión 0.6 | Manipulación táctil, relieve, límites rectos, remolques, nubes, ambiente | Hecha |
+| 6. Validación en móvil | Ver lista de abajo | **En curso**: la 0.5.0 funciona con fluidez en el teléfono del usuario; falta repetirlo con la 0.6 |
 | 7. Publicación | Clave definitiva, AAB, ficha de Google Play | Pendiente |
 
 ## Prototipos técnicos obligatorios (§17.3)
@@ -43,9 +44,11 @@ Activa *Pausa → Datos de rendimiento* y anota los FPS:
 5. 20 minutos seguidos: temperatura y batería.
 6. Tamaño y posición de los botones; tacto del joystick y de la cámara.
 7. Cerrar la aplicación a mitad de partida y comprobar que se conserva.
+8. Seleccionar y arrastrar troncos con el dedo: precisión, y que no se confunda con girar la cámara.
+9. Marcha atrás con remolque y enganche en una cuesta.
 
 Si va justo: calidad Baja, y después reducir `NEAR` en `wood_manager.gd` y la distancia de sombras en `world.gd`.
 
 ## Ideas para después
 
-Más especies y zonas, remolque, muebles como producto final, contratos de pedido, música y opción para zurdos.
+Más especies y zonas, pintura para los vehículos, muebles como producto final, contratos de pedido, música y opción para zurdos.

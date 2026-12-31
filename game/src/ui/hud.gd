@@ -536,6 +536,11 @@ func _update_tag(h: Hands) -> void:
 	var far := "" if h.is_holding() or h.in_reach(o) else "a %d m" % ceili(h._node_dist(o))
 	if not (o is WoodPiece or o is ForestTree):
 		var info: Dictionary = o.interact_info()
+		if o is Trailer and o.tug == null and info.is_empty():
+			_tag_icon.texture = Props.icon("remolque")
+			_tag_text.text = o.def["name"]
+			_tag_sub.text = "acerca un vehículo marcha atrás"
+			return
 		_tag_icon.texture = Props.icon(info.get("icon", "info"))
 		_tag_text.text = info.get("text", "")
 		var hint := "tócalo otra vez para usarlo"

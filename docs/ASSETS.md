@@ -17,8 +17,9 @@ La licencia de los packs se tomó de los metadatos de cada paquete npm. Antes de
 
 ## Hecho para este juego
 
-- 38 modelos (herramientas, vehículos, máquinas, edificios) generados con Blender por código: `tools/modelado/modelos.py`.
+- 41 modelos (herramientas, vehículos, máquinas, edificios) generados con Blender por código: `tools/modelado/modelos.py`.
 - Árboles, troncos, terreno y agua: generados por el propio juego.
+- Texturas de suelo y nubes: ruido generado en `tools/texturas.py`.
 - Motores, sierras, cintas y murmullos de los dependientes: sintetizados en `tools/importar_assets.py`.
 
 ## Otras fuentes gratuitas útiles

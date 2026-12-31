@@ -8,7 +8,7 @@
 |---|---|
 | `DB` | Datos estáticos: especies, herramientas, vehículos, máquinas, piezas, zonas y precios |
 | `Game` | Estado de la partida, señales, estadísticas y ajustes |
-| `Sfx` | Sonidos posicionales, de interfaz y bucles |
+| `Sfx` | Sonidos posicionales, de interfaz y bucles. El ambiente va en un bus propio que baja 8 dB al trabajar o conducir |
 | `Save` | Guardado en JSON |
 
 ## Madera (§4, §5, §20.1)
@@ -22,15 +22,25 @@
 
 - `TreeFactory` genera variantes por especie; cada árbol combina variante, escala y giro. El tronco en pie y el talado salen de los mismos datos.
 - `GeoMap` define el terreno por fórmulas (zonas, crestas, caminos, lago). `bake.gd` lo convierte en `world.res`, que el juego carga directamente.
-- El agua tiene una barrera de colisión en la orilla, así que nada se queda atrapado.
+- El terreno tiene un punto por metro. La malla se divide en bloques con versión lejana (un punto cada 3 m) y faldones que tapan las uniones.
+- **Límites:** `GeoMap.barriers()` y `lake_halves()` los describen una sola vez; de ahí salen las colisiones (`world.gd`), las vallas y `clamp_inside()`. Son cajas verticales de 80 m en su propia capa (`L_LIMIT`): chocan con todos los cuerpos, pero los rayos del dedo y de la cámara las ignoran.
+- **Cielo:** una cúpula con `sky.gdshader` (dos capas de nubes iluminadas desde el sol). `ground.gdshader` dibuja sus sombras sobre el terreno con la misma textura.
 
 ## Jugador
 
-`Player` mueve e intercambia herramientas; `Hands` elige objetivo, corta y agarra. El agarre es una fuerza con límite (1050 N a mano, 14 000 N con grúa): si no alcanza, la pieza se arrastra. Al acercarla a una caja o una pila se eleva sola.
+`Player` mueve e intercambia herramientas; `Hands` selecciona, corta y manipula.
+
+- `selected` es lo último que se tocó, a cualquier distancia; `target` es lo que se puede usar ya. Lo seleccionado manda si está al alcance.
+- `pick()` lanza un rayo y, si falla, dos anillos alrededor: un dedo no es un puntero.
+- Se agarra de dos formas. **Arrastrando**, la pieza va al punto señalado y se suelta al levantar el dedo. **En brazos** (botón), conserva su posición respecto al jugador; tocar un sitio la deja allí.
+- Mover es aplicar una fuerza con límite (1050 N a mano, 14 000 N con grúa): si no alcanza, la pieza se arrastra. La altura se calcula sobre lo que hay debajo y en el camino, así que pasa por encima de un costado o una pila.
+- `WoodPiece` y `ToolItem` comparten la interfaz de agarre (`grab_axis`, `grab_length`, `axis_point`…).
 
 ## Vehículos (§7)
 
-Suspensión por rayos con muelles progresivos. La carga son cuerpos reales sobre la caja: su peso comprime la suspensión y alarga la frenada sin fórmulas añadidas. Un vehículo aparcado pasa a cuerpo estático.
+Suspensión por rayos con muelles progresivos. La carga son cuerpos reales sobre la caja: su peso comprime la suspensión y alarga la frenada sin fórmulas añadidas. Mientras se conduce, un rozamiento extra con su reacción (`_strap`) hace de cinchas. Un vehículo aparcado pasa a cuerpo estático.
+
+`Trailer` hereda de `Vehicle` sin motor ni dirección. Enganchado cuelga de una rótula (`PinJoint3D`), frena con su vehículo y resiste a hacer la tijera; suelto se apoya en su pata. `hitch`, `coupler` y `tows` en `db.gd` deciden qué remolque admite cada vehículo. La báscula vende el convoy entero.
 
 ## Fábrica (§9, §10, §11)
 
@@ -46,7 +56,7 @@ Suspensión por rayos con muelles progresivos. La carga son cuerpos reales sobre
 
 ## Guardado (§15)
 
-JSON con escritura atómica y copia `.bak`. Se guarda cada 30 s, tras cada compra o venta y al salir o minimizar. Incluye piezas sueltas, contenido de máquinas y almacenes, vehículos, árboles y construcciones.
+JSON con escritura atómica y copia `.bak`. Se guarda cada 30 s, tras cada compra o venta y al salir o minimizar. `FORMAT` 2 guarda alturas del terreno de la 0.6; `Save.migrate()` adapta las partidas anteriores con `alturas_v1.res`. Incluye piezas sueltas, contenido de máquinas y almacenes, vehículos, árboles y construcciones.
 
 ## Decisiones
 

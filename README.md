@@ -3,7 +3,7 @@
 Simulador forestal incremental en 3D para Android: tala, trocea, carga, transporta, vende y construye tu propia fábrica. Un jugador, sin conexión, sin anuncios ni compras.
 
 ![Tala en el robledal](docs/img/tala.jpg)
-![Camión grúa cargado de secuoyas](docs/img/transporte.jpg)
+![Camión grúa con góndola, cargados de secuoyas](docs/img/transporte.jpg)
 ![Fábrica con cintas y máquinas](docs/img/fabrica.jpg)
 
 Hecho con **Godot 4.7.2** (GDScript, Jolt Physics, renderizador móvil). El diseño original está en [`docs/DISENO.md`](docs/DISENO.md).
@@ -20,15 +20,16 @@ tools/exportar_apk.sh
 
 El APK queda en `build/lumber-simulator.apk` (Android 7+, arm64). También se puede abrir `game/project.godot` con el editor de Godot y pulsar F5.
 
-**Teclado (escritorio):** WASD mover · ratón cámara · Espacio talar · F coger/soltar · R girar · E interactuar · Q cambiar herramienta · G soltar herramienta · B construir · Esc pausa.
+**Teclado (escritorio):** WASD mover · ratón cámara · Espacio talar · F coger/soltar · R girar · E interactuar · Q cambiar herramienta · G soltar herramienta · T inclinar · R enganchar (conduciendo) · B construir · Esc pausa.
 
 ## Qué incluye
 
 - Madera procedural: cada árbol es distinto y se corta por el punto que elijas, conservando el volumen; las ramas se separan por su unión.
-- Agarre suspendido con fuerza limitada: lo pesado se arrastra o necesita la grúa.
-- 5 herramientas, 3 vehículos con suspensión y carga física real, 6 especies y 4 zonas.
+- Manipulación táctil directa: toca cualquier objeto para elegirlo, arrástralo adonde quieras, gíralo, inclínalo o cárgalo en brazos. La fuerza es limitada: lo pesado se arrastra o necesita la grúa.
+- 5 herramientas, 3 vehículos y 3 remolques enganchables con suspensión y carga física real, 6 especies y 4 zonas.
 - Cortadoras, refinadora, trituradora, prensa y clasificadora con filtros, unidas por cintas que mueven piezas físicas, y un almacén que las guarda sin perder datos.
 - 4 parcelas con cuadrícula, 14 piezas modulares y 2 naves prediseñadas pagadas con madera refinada.
+- Terreno con relieve, cielo con nubes que dan sombra y límites del mundo vallados.
 - Interfaz táctil multidedo, tutorial de 5 pasos y objetivos a largo plazo, autoguardado con copia de seguridad.
 
 ## Carpetas

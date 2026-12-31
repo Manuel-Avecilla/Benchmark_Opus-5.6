@@ -270,11 +270,16 @@ func _physics_process(dt: float) -> void:
 
 
 func _park(dt: float) -> void:
-	var still := linear_velocity.length() < 0.12 and angular_velocity.length() < 0.1 and _grounded > 1
+	var tipped := global_basis.y.y < 0.6
+	var still := linear_velocity.length() < 0.12 and angular_velocity.length() < 0.1 and (_grounded > 1 or tipped)
 	if trailer:
 		still = still and trailer.linear_velocity.length() < 0.12 and trailer._pull <= 0.0
 	_parked = _parked + dt if still else 0.0
-	if _parked > 0.8:
+	if _parked > 0.8 and tipped:
+		_parked = 0.0
+		global_position = GeoMap.clamp_inside(global_position, 3.0)
+		upright()               # volcado y sin nadie dentro: se endereza solo
+	elif _parked > 0.8:
 		freeze = true       # aparcado: cuerpo estático, no gasta simulación
 		_parked = 0.0
 
@@ -355,4 +360,7 @@ func save_data() -> Dictionary:
 func load_data(d: Dictionary) -> void:
 	var a: Array = d["p"]
 	global_transform = Transform3D(Basis(Quaternion(a[3], a[4], a[5], a[6]).normalized()), Vector3(a[0], a[1], a[2]))
-	freeze = true
+	var tipped := global_basis.y.y < 0.6
+	if tipped:
+		upright()
+	freeze = not tipped

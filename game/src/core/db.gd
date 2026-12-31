@@ -43,7 +43,7 @@ var tools := {
 
 ## bed: caja útil [centro, tamaño] en local · wheels: [z] por eje
 var vehicles := {
-	"camioneta": {"name": "Camioneta", "icon": "camion", "price": 380, "mass": 1300.0, "engine": 9500.0, "max_speed": 15.0, "steer": 0.52,
+	"camioneta": {"name": "Camioneta", "icon": "camion", "price": 360, "mass": 1300.0, "engine": 9500.0, "max_speed": 15.0, "steer": 0.52,
 		"wheel_r": 0.40, "track": 0.84, "axles": [-1.38, 1.38], "names": [["wheel_fl", "wheel_fr"], ["wheel_rl", "wheel_rr"]], "travel": 0.26,
 		"bed": [Vector3(0, 1.4, 1.35), Vector3(1.9, 1.6, 3.0)], "len": 4.8, "cam": 9.0, "hitch": Vector3(0, .52, 2.75), "tows": ["remolque_ligero"],
 		"boxes": [[Vector3(0, .62, 0), Vector3(1.6, .34, 4.4)], [Vector3(0, .9, -1.55), Vector3(1.8, .5, 1.4)], [Vector3(0, 1.3, -.44), Vector3(1.7, 1.1, 1.1)],
@@ -62,15 +62,15 @@ var vehicles := {
 
 ## Remolques: coupler es el cabezal que se une a "hitch" del vehículo; "tows" dice quién puede con cuál.
 var trailers := {
-	"remolque_ligero": {"name": "Remolque ligero", "icon": "remolque", "price": 320, "mass": 340.0,
+	"remolque_ligero": {"name": "Remolque ligero", "icon": "remolque", "price": 160, "mass": 340.0,
 		"wheel_r": 0.34, "track": 0.97, "axles": [0.50], "names": [["wheel_l", "wheel_r"]], "travel": 0.22, "com": Vector3(0, .5, .22),
 		"bed": [Vector3(0, 1.35, .35), Vector3(1.8, 1.6, 3.1)], "len": 4.0, "coupler": Vector3(0, .52, -2.2), "leg": [Vector3(0, .23, -1.75), Vector3(.24, .46, .24)],
 		"boxes": [[Vector3(0, .68, .35), Vector3(1.72, .12, 2.7)], [Vector3(-.84, .93, .35), Vector3(.10, .38, 2.7)], [Vector3(.84, .93, .35), Vector3(.10, .38, 2.7)], [Vector3(0, .93, -.98), Vector3(1.72, .38, .1)], [Vector3(0, .5, -1.6), Vector3(.3, .14, 1.0)]]},
-	"remolque_maderero": {"name": "Remolque maderero", "icon": "remolque", "price": 5200, "mass": 1500.0,
+	"remolque_maderero": {"name": "Remolque maderero", "icon": "remolque", "price": 1200, "mass": 1500.0,
 		"wheel_r": 0.50, "track": 0.98, "axles": [0.75, 1.9], "names": [["wheel_0l", "wheel_0r"], ["wheel_1l", "wheel_1r"]], "travel": 0.28, "com": Vector3(0, .7, .85),
 		"bed": [Vector3(0, 1.95, .15), Vector3(2.4, 2.0, 6.4)], "len": 7.6, "coupler": Vector3(0, .72, -4.35), "leg": [Vector3(0, .35, -3.6), Vector3(.24, .70, .24)],
 		"boxes": [[Vector3(0, .82, .15), Vector3(1.2, .3, 5.9)], [Vector3(0, 1.05, .15), Vector3(2.44, .14, 6.1)], [Vector3(0, 1.62, -2.84), Vector3(2.44, 1.0, .12)], [Vector3(-1.19, 1.62, .25), Vector3(.10, 1.05, 5.2)], [Vector3(1.19, 1.62, .25), Vector3(.10, 1.05, 5.2)], [Vector3(0, .72, -3.6), Vector3(.4, .16, 1.4)]]},
-	"remolque_gondola": {"name": "Góndola forestal", "icon": "remolque", "price": 26000, "mass": 2600.0,
+	"remolque_gondola": {"name": "Góndola forestal", "icon": "remolque", "price": 9000, "mass": 2600.0,
 		"wheel_r": 0.50, "track": 0.98, "axles": [0.9, 2.1, 3.3], "names": [["wheel_0l", "wheel_0r"], ["wheel_1l", "wheel_1r"], ["wheel_2l", "wheel_2r"]], "travel": 0.30, "com": Vector3(0, .7, 1.35),
 		"bed": [Vector3(0, 2.1, .15), Vector3(2.4, 2.4, 9.2)], "len": 10.5, "coupler": Vector3(0, .72, -5.85), "leg": [Vector3(0, .35, -5.1), Vector3(.24, .70, .24)],
 		"boxes": [[Vector3(0, .82, .15), Vector3(1.2, .3, 8.7)], [Vector3(0, 1.05, .15), Vector3(2.44, .14, 8.9)], [Vector3(0, 1.62, -4.24), Vector3(2.44, 1.0, .12)], [Vector3(-1.19, 1.62, .25), Vector3(.10, 1.05, 8.0)], [Vector3(1.19, 1.62, .25), Vector3(.10, 1.05, 8.0)], [Vector3(0, .72, -5.0), Vector3(.4, .16, 1.4)]]},

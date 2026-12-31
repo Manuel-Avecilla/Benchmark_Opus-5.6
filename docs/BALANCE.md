@@ -4,14 +4,24 @@ Todos los valores están en `game/src/core/db.gd`. Esta tabla la genera la simul
 
 | Etapa | Monedas/min | Objetivo | Coste | Minutos | Acumulado |
 |---|---|---|---|---|---|
-| A pie, hacha vieja | 17 | Hacha de acero | 120 | 7 | 0 h 07 |
-| A pie, hacha de acero | 18 | Camioneta | 380 | 21 | 0 h 28 |
-| Camioneta en el pinar | 32 | Abedular, Parcela del Pinar | 950 | 30 | 0 h 58 |
-| Camioneta en el abedular | 67 | Hacha forestal, Cortadora y 4 cintas | 1860 | 28 | 1 h 26 |
-| Abedular con cortadora | 91 | Motosierra, Robledal, Refinadora, Almacén | 7800 | 86 | 2 h 52 |
-| Robledal, motosierra y refinado | 328 | Camión, Segunda línea, Planos | 13720 | 42 | 3 h 34 |
-| Robledal con camión | 388 | Motosierra pro, Cortadora XL, Secuoyas | 44000 | 113 | 5 h 27 |
-| Secuoyas con camión | 1826 | Camión grúa, Parcela de las Secuoyas | 105000 | 57 | 6 h 25 |
+| A pie, hacha vieja | 15 | Hacha de acero | 120 | 8 | 0 h 07 |
+| A pie, hacha de acero | 17 | Camioneta | 360 | 22 | 0 h 29 |
+| Camioneta en el pinar | 29 | Abedular, Parcela del Pinar | 950 | 33 | 1 h 02 |
+| Camioneta en el abedular | 72 | Hacha forestal, Cortadora y 4 cintas | 1860 | 26 | 1 h 27 |
+| Abedular con cortadora | 98 | Motosierra, Robledal, Refinadora, Almacén | 7800 | 80 | 2 h 47 |
+| Robledal, motosierra y refinado | 330 | Camión, Segunda línea, Planos | 13720 | 42 | 3 h 29 |
+| Robledal con camión | 396 | Motosierra pro, Cortadora XL, Secuoyas | 44000 | 111 | 5 h 20 |
+| Secuoyas con camión | 1722 | Camión grúa, Parcela de las Secuoyas | 105000 | 61 | 6 h 21 |
+
+## Remolques
+
+| Convoy | Zona | Monedas/min sin remolque | Con remolque | Precio | Se amortiza en |
+|---|---|---|---|---|---|
+| Camioneta + Remolque ligero | Abedular Dorado | 72 | 76 | 160 | 42 min |
+| Camión maderero + Remolque maderero | Robledal Viejo | 396 | 408 | 1200 | 96 min |
+| Camión grúa + Góndola forestal | Valle de las Secuoyas | 1818 | 1936 | 9000 | 77 min |
+
+Ahorran viajes, no carga: por eso el aumento es moderado y su precio también.
 
 ## Reglas
 

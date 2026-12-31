@@ -39,6 +39,14 @@ func tug_near() -> Vehicle:
 	return best
 
 
+func interact_pos() -> Vector3:
+	return coupler()
+
+
+func interact_range() -> float:
+	return 3.2
+
+
 func interact_info() -> Dictionary:
 	if tug:
 		return {"icon": "desenganchar", "text": "Desenganchar"}
