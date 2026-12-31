@@ -63,6 +63,9 @@ func bulk_next(volume: float) -> Array:
 	return []
 
 
+## Peso máximo (kg) que se carga con el botón automático sin una grúa cerca.
+var load_max := 320.0
+
 ## inner: interior de la caja [semiancho, z delantera, z trasera, altura del borde, altura del suelo].
 var vehicles := {
 	"camioneta": {"name": "Camioneta", "icon": "camion", "price": 360, "mass": 1300.0, "engine": 9500.0, "max_speed": 15.0, "steer": 0.52,

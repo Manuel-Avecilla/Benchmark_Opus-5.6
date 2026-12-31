@@ -74,14 +74,20 @@ func rebuild() -> void:
 			_add_shape(s, Transform3D.IDENTITY)
 
 
-## Cilindros simples; los troncos muy cónicos se aproximan con 2-3 tramos.
+## Tronco de cono facetado. Con CylinderShape3D Jolt deja los troncos apilados incrustados unos en
+## otros (hasta 19 cm); con un casco convexo la pila se sostiene y ocupa lo que debe.
 func _add_cone(xf: Transform3D, len_: float, a: float, b: float, thin := false) -> void:
-	var k := 1 if thin or b / a > 0.84 or len_ < 0.8 else (2 if b / a > 0.62 else 3)
-	for i in k:
-		var s := CylinderShape3D.new()
-		s.height = len_ / k
-		s.radius = maxf(0.03, lerpf(a, b, (i + 0.5) / k))
-		_add_shape(s, xf * Transform3D(Basis.IDENTITY, Vector3(0, -len_ * 0.5 + len_ * (i + 0.5) / k, 0)))
+	var n := 6 if thin else 12
+	# el polígono sobresale un poco para que su grosor medio sea el del tronco
+	var k := 2.0 / (1.0 + cos(PI / n))
+	var pts := PackedVector3Array()
+	for i in n:
+		var d := Vector3(cos(i * TAU / n), 0, sin(i * TAU / n)) * k
+		pts.append(d * maxf(0.03, a) + Vector3(0, -len_ * 0.5, 0))
+		pts.append(d * maxf(0.03, b) + Vector3(0, len_ * 0.5, 0))
+	var s := ConvexPolygonShape3D.new()
+	s.points = pts
+	_add_shape(s, xf)
 
 
 func _add_shape(s: Shape3D, xf: Transform3D) -> void:

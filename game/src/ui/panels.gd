@@ -264,6 +264,7 @@ static func help(hud: HUD) -> Control:
 	for r: Array in [["hacha", "Mantén el botón naranja para talar o trocear. Toca el tronco para elegir el punto."],
 			["mano", "Toca cualquier objeto para elegirlo. Arrástralo para moverlo y levanta el dedo para soltarlo."],
 			["agarrar", "O cógelo en brazos con el botón verde y toca dónde quieres dejarlo."],
+			["camion", "Junto a un vehículo, «Cargar» echa la madera a la caja. Mantenlo pulsado para cargar toda la de alrededor."],
 			["girar", "Gira e inclina lo que llevas. Lo muy pesado se arrastra por un extremo."],
 			["remolque", "Da marcha atrás hasta el remolque y pulsa enganchar. Bájate para desengancharlo o hazlo parado."],
 			["vender", "Aparca o deja la madera en la báscula. Cuanta más vendas de una vez, mayor es el extra: hasta un %d %%." % roundi(DB.bulk[-1][1] * 100)],

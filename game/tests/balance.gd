@@ -6,6 +6,7 @@ extends Node
 const WALK := 5.0
 const LOOK := 7.0            ## s entre árbol y árbol (andar, apuntar)
 const HANDLE := 7.0          ## s por pieza: coger, llevar unos metros, soltar en la caja
+const HANDLE_AUTO := 3.0      ## s por pieza con el botón de cargar: acercarse y pulsar
 const FILL := 0.60           ## huecos entre troncos
 const HEAP := 0.30           ## m que la carga asoma por encima del borde
 const SPARE := 1.15          ## imprevistos
@@ -93,7 +94,7 @@ func rate(zone: String, tool: String, veh: String, proc: String, trailer := "") 
 			stop += 15.0              # maniobras
 		var trips := vol / (room * FILL)
 		money *= 1.0 + DB.bulk_bonus(room * FILL)      # se vende cada viaje de una vez
-		time += pieces * HANDLE + trips * (2.0 * dist / 9.0 + stop)
+		time += pieces * (HANDLE if veh == "" else HANDLE_AUTO) + trips * (2.0 * dist / 9.0 + stop)
 		if proc != "":
 			time += pieces * HANDLE * 0.8     # meterlas en la línea y recoger el resultado
 	return money / (time * SPARE) * 60.0

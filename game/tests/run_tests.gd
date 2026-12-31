@@ -71,6 +71,12 @@ func board_at(pos: Vector3, kind := "plank", len_ := 2.0, sp := "pino") -> WoodP
 	return Game.wood.spawn(WoodData.make_board(kind, sp, len_, 0.24, 0.07), Transform3D(Basis(Vector3.RIGHT, PI * 0.5), pos))
 
 
+## Cuánto se meten dos troncos uno dentro del otro.
+func overlap(a: WoodPiece, b: WoodPiece) -> float:
+	var q := Geometry3D.get_closest_points_between_segments(a.axis_point(0.1), a.axis_point(a.data.length - 0.1), b.axis_point(0.1), b.axis_point(b.data.length - 0.1))
+	return a.data.radius_at(a.axis_t(q[0])) + b.data.radius_at(b.axis_t(q[1])) - q[0].distance_to(q[1])
+
+
 func give_parcel(id := "p_pinar") -> Parcel:
 	Game.money = maxi(Game.money, 100000)
 	for p: Parcel in Game.world.parcels:
@@ -950,6 +956,109 @@ func test_prima_por_volumen() -> void:
 		if lot > 1:
 			check(got > base * 1.1, "y compensa claramente juntar la carga")
 		await secs(0.6)
+
+
+## Un toque carga una pieza en el centro; mantener el botón sigue con las de alrededor.
+func test_boton_cargar() -> void:
+	var p: Player = Game.player
+	var l: Loader = p.loader
+	var v := Vehicle.create("camioneta")
+	Game.world.add_child(v)
+	v.global_transform = Transform3D(Basis(Vector3.UP, 0.4), GeoMap.ground(Vector3(20, 0, 82)) + Vector3(0, 0.6, 0))
+	put(23.5, 86.0)
+	await secs(2.0)
+	check(not Game.hud.b["load"].visible, "sin madera cerca no estorba")
+	# en brazos: al centro de la caja
+	var a := log_at(GeoMap.ground(Vector3(24.6, 0, 86.4)) + Vector3(0, 0.3, 0), 1.8, 0.1)
+	await secs(1.0)
+	p.hands.grab(a)
+	await secs(0.6)
+	check(await button("load"), "aparece al llevar madera junto a un vehículo")
+	check(not p.hands.is_holding() and a.carrier == l, "la suelta de los brazos y se la lleva")
+	var peak := 0.0
+	for i in 40:
+		await get_tree().physics_frame
+		peak = maxf(peak, v.to_local(a.global_position).y)
+	check(peak > v.def["inner"][3], "pasa por encima del borde (%.2f m)" % peak)
+	await secs(1.5)
+	var c := v.to_local(a.global_position)
+	check(v.carries(a.global_position) and absf(c.x) < 0.35 and absf(c.z - 1.27) < 0.3, "y cae en el centro de la caja (%.2v)" % c)
+	# manteniendo pulsado carga lo de alrededor
+	var vol := a.data.volume()
+	for i in 9:
+		var w := log_at(GeoMap.ground(Vector3(24.0 + 0.45 * (i % 5), 0, 85.0 + 2.2 * (i / 5))) + Vector3(0, 0.4, 0), 1.9, 0.11)
+		vol += w.data.volume()
+	await secs(1.2)
+	check(await button("load", 6.0), "sigue visible")
+	await secs(2.0)
+	var got := 0.0
+	for w in v.cargo():
+		got += w.data.volume()
+	check(v.cargo().size() == 10, "mantener pulsado carga todas (%d/10)" % v.cargo().size())
+	near(got, vol, 1e-6, "sin crear ni perder madera")
+	for w in Game.wood.pieces:
+		check(w.carrier == null and not w.freeze and w.collision_layer == WoodPiece.L_WOOD, "vuelven a la física")
+	# lo que no puede ir lo explica
+	var long_ := log_at(GeoMap.ground(Vector3(24.5, 0, 86.0)) + Vector3(0, 0.3, 0), 3.5, 0.1)
+	await secs(0.8)
+	check(not l.load_next() and l.why.contains("Mide"), "demasiado larga: «%s»" % l.why)
+	Game.wood.remove(long_)
+	log_at(GeoMap.ground(Vector3(24.5, 0, 86.0)) + Vector3(0, 0.6, 0), 2.0, 0.5, "roble")
+	await secs(0.8)
+	check(not l.load_next() and l.why.contains("Pesa"), "demasiado pesada: «%s»" % l.why)
+
+
+## Llena del todo un convoy: reparte por la caja, sigue en el remolque y para cuando no cabe más.
+func test_boton_cargar_hasta_llenar() -> void:
+	var r := await rig("camioneta", "remolque_ligero", Vector2(20, 76))
+	var v: Vehicle = r[0]
+	var t: Trailer = r[1]
+	t.interact()
+	await secs(1.2)
+	put(23.0, 79.5)
+	await secs(0.3)
+	var l: Loader = Game.player.loader
+	var n := 0
+	var refused := false
+	for i in 90:
+		var w := log_at(Game.player.global_position + Vector3(1.6, 0.6, 0), 1.9, 0.13)
+		await secs(0.12)
+		if not l.load_next():
+			refused = true
+			Game.wood.remove(w)
+			break
+		n += 1
+		await secs(0.25)
+	await secs(3.0)
+	var a := v.cargo().size()
+	var b := t.cargo().size()
+	check(refused and n > 25, "se para al llenarse (%d piezas)" % n)
+	check(a > 10 and b > 8, "llena los dos (%d + %d)" % [a, b])
+	check(a + b >= n - 1, "casi nada se cae (%d de %d dentro)" % [a + b, n])
+	var worst := 0.0
+	for c: Vehicle in [v, t]:
+		var ps := c.cargo()
+		var vol := 0.0
+		for i in ps.size():
+			vol += ps[i].data.volume()
+			for j in i:
+				worst = maxf(worst, overlap(ps[i], ps[j]))
+		print("     %s: %.2f m³ con la caja llena" % [c.id, vol])
+	check(worst < 0.05, "los troncos se apilan sin incrustarse (%.3f m)" % worst)
+
+
+func test_guardar_en_pleno_vuelo() -> void:
+	var v := Vehicle.create("camioneta")
+	Game.world.add_child(v)
+	v.global_transform = Transform3D(Basis(), GeoMap.ground(Vector3(20, 0, 82)) + Vector3(0, 0.6, 0))
+	put(23.0, 84.0)
+	var a := log_at(GeoMap.ground(Vector3(24.0, 0, 84.0)) + Vector3(0, 0.3, 0), 1.8, 0.1)
+	await secs(1.5)
+	check(Game.player.loader.load_next(), "despega")
+	await secs(0.3)
+	var q: Array = Game.wood.save_data()[0]["p"]
+	check(a.global_position.y - GeoMap.height(24, 84) > 0.8, "está en el aire")
+	check(q[1] - GeoMap.height(q[0], q[2]) < 0.4, "y se guarda en el suelo")
 
 
 ## Las cajas están cerradas por los cuatro lados: frenar y acelerar a tope no tira la carga.

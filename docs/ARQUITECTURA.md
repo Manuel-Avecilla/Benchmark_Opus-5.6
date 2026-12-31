@@ -14,7 +14,7 @@
 ## Madera (§4, §5, §20.1)
 
 - `WoodData` describe una pieza: tipo, especie, longitud, radios, calidad y ramas unidas. No tiene física; es lo que se guarda en almacenes, máquinas y partidas.
-- `WoodPiece` es el `RigidBody3D` con malla generada (`WoodMesh`) y colisión de cilindros.
+- `WoodPiece` es el `RigidBody3D` con malla generada (`WoodMesh`) y colisión de cascos convexos facetados: con `CylinderShape3D`, Jolt dejaba los troncos apilados incrustados unos en otros.
 - Cortar es dividir los datos en un punto del eje y crear dos piezas. No hay operaciones booleanas sobre mallas: es barato, estable y conserva el volumen exacto. Cerca de una rama, el corte la separa entera por su unión.
 - `WoodManager` aplica niveles de simulación por distancia: completa hasta 38 m, simplificada hasta 75 m y suspendida más allá. También retira la madera abandonada (25 min de juego, solo fuera de la base, las parcelas y los vehículos). El jugador lo ve en Ayuda y recibe un aviso previo.
 
@@ -41,6 +41,8 @@
 Suspensión por rayos con muelles progresivos. La carga son cuerpos reales sobre la caja: su peso comprime la suspensión y alarga la frenada sin fórmulas añadidas. Mientras se conduce, un rozamiento extra con su reacción (`_strap`) hace de cinchas. Un vehículo aparcado pasa a cuerpo estático.
 
 Las cajas están cerradas por los cuatro lados. `inner` en `db.gd` describe su interior: `Hands._fit_bed()` lo usa para pasar la pieza por encima del borde, alinearla y encajarla, y señalar el costado de una caja equivale a señalar dentro.
+
+`Loader` (hijo del jugador) es el botón «Cargar». Elige la pieza que se lleva, la señalada o la suelta más cercana; busca con rayos el hueco más bajo empezando por el centro, la guía por el aire como haría una cinta (`attach_to`) y la suelta a 22 cm. En cajas largas reparte por filas. El peso máximo sin grúa es `DB.load_max`.
 
 `Trailer` hereda de `Vehicle` sin motor ni dirección. Enganchado cuelga de una rótula (`PinJoint3D`), frena con su vehículo y resiste a hacer la tijera; suelto se apoya en su pata. `hitch`, `coupler` y `tows` en `db.gd` deciden qué remolque admite cada vehículo. La báscula vende el convoy entero.
 

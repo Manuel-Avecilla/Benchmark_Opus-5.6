@@ -8,13 +8,15 @@ Troncos repartidos en un radio de 16 m alrededor del jugador. Presupuesto a 60 F
 
 | Troncos | Cayendo (ms/tic) | En reposo (ms/tic) | Activos en reposo |
 |---|---|---|---|
-| 0 | 0.44 | 0.39 | 0 |
-| 50 | 1.03 | 0.67 | 10 |
-| 100 | 1.40 | 0.75 | 6 |
-| 200 | 1.96 | 1.00 | 12 |
-| 400 | 3.73 | 3.41 | 301 |
+| 0 | 0.40 | 0.40 | 0 |
+| 50 | 0.87 | 0.57 | 4 |
+| 100 | 1.14 | 0.74 | 5 |
+| 200 | 1.67 | 0.69 | 4 |
+| 400 | 3.24 | 2.68 | 252 |
 
-La 0.5.0, medida el mismo día en la misma máquina: 0,40 / 0,80 / 1,20 / 1,79 / 4,75 cayendo y 0,42 / 0,65 / 0,57 / 0,69 / 2,63 en reposo.
+Medido en la 0.7.0, con troncos de casco convexo. Con cilindros (0.6.1), en la misma máquina: 0,44 / 1,03 / 1,40 / 1,96 / 3,73 cayendo y 0,39 / 0,67 / 0,75 / 1,00 / 3,41 en reposo.
+
+La 0.5.0, medida en la misma máquina: 0,40 / 0,80 / 1,20 / 1,79 / 4,75 cayendo y 0,42 / 0,65 / 0,57 / 0,69 / 2,63 en reposo.
 
 Los troncos se duermen al asentarse. Con 400 amontonados una parte sigue activa, y por eso el límite de piezas sueltas es 420: por encima se retiran primero las más antiguas y lejanas.
 

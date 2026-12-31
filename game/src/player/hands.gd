@@ -276,6 +276,13 @@ func select(o: Object) -> void:
 	_paint(o)
 
 
+## Deja de apuntar a un objeto que pasa a manejar otro.
+func forget(o: Object) -> void:
+	if target == o:
+		_set_target(null)
+	_scan = 0.0
+
+
 func _paint(o: Object) -> void:
 	if o != null and is_instance_valid(o) and o.has_method("set_highlight"):
 		o.set_highlight(_hl_sel if o == selected else (_hl if o == target else null))

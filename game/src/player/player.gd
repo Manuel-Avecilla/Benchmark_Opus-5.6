@@ -10,6 +10,7 @@ var tools: Array[String] = ["", ""]
 var active := 0
 var vehicle: Vehicle = null
 var hands: Hands
+var loader: Loader
 var body: Character
 var move_input := Vector2.ZERO       ## lo escribe la interfaz (joystick) o el teclado
 var facing := 0.0
@@ -40,6 +41,9 @@ func _ready() -> void:
 	hands = Hands.new()
 	hands.player = self
 	add_child(hands)
+	loader = Loader.new()
+	loader.player = self
+	add_child(loader)
 	_saw_loop = Sfx.loop("sierra_ralenti", self, -16.0, false)
 	_saw_cut = Sfx.loop("sierra_corte", self, -6.0, false)
 	refresh_tools()

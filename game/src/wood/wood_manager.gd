@@ -117,8 +117,9 @@ func save_data() -> Array:
 	var out := []
 	for p in pieces:
 		if p.held or is_instance_valid(p):
-			var q := p.global_basis.get_rotation_quaternion()
-			var o := p.global_position
+			var xf: Transform3D = p.carrier.saved_transform(p) if p.carrier is Loader else p.global_transform
+			var q := xf.basis.get_rotation_quaternion()
+			var o := xf.origin
 			out.append({"d": p.data.to_dict(), "p": [o.x, o.y, o.z, q.x, q.y, q.z, q.w], "i": Game.playtime - p.idle_since})
 	return out
 

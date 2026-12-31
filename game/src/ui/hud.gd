@@ -21,6 +21,7 @@ var _joy_kind := 0
 var _drag_finger := -1         ## dedo que arrastra un objeto
 var _drag_pos := Vector2.ZERO
 var _rot_t := -1.0
+var _load_t := -1.0            ## s con el botón de cargar pulsado
 var _touch_pos := {}
 var _clock := 0.0
 var _bad_trailer: Trailer = null    ## último remolque incompatible del que ya se avisó
@@ -157,6 +158,7 @@ func _build_buttons() -> void:
 	_btn("use", "hacha", 66, UI.ORANGE, Vector2(-112, -120), func() -> void: h.call().set_working(true)).released.connect(func() -> void: h.call().set_working(false))
 	_btn("grab", "agarrar", 52, UI.GREEN, Vector2(-262, -92), toggle_grab)
 	_btn("ctx", "mano", 50, UI.BLUE, Vector2(-250, -232), context_action)
+	_btn("load", "camion", 46, UI.GOLD.darkened(0.12), Vector2(-372, -312), func() -> void: _load_t = 0.0 if Game.player.loader.load_next() else -1.0).released.connect(func() -> void: _load_t = -1.0)
 	_btn("rot", "girar", 38, UI.DARK, Vector2(-112, -262), func() -> void: _rot_t = 0.0).released.connect(func() -> void:
 		if _rot_t >= 0.0 and _rot_t < 0.25 and h.call().is_holding():
 			h.call().rotate_held()
@@ -193,7 +195,7 @@ func _build_buttons() -> void:
 
 func set_mode(m: String) -> void:
 	mode = m
-	var groups := {"walk": ["use", "grab", "ctx", "rot", "tilt", "slot0", "slot1", "drop", "build"], "drive": ["gas", "brake", "exit", "horn", "hitch", "unstick", "ctx"], "build": ["ok", "turn", "del", "lvl", "done"]}
+	var groups := {"walk": ["use", "grab", "ctx", "load", "rot", "tilt", "slot0", "slot1", "drop", "build"], "drive": ["gas", "brake", "exit", "horn", "hitch", "unstick", "ctx"], "build": ["ok", "turn", "del", "lvl", "done"]}
 	for k: String in b:
 		b[k].visible = Game.running and k in groups[m]
 	_top.visible = Game.running
@@ -202,6 +204,7 @@ func set_mode(m: String) -> void:
 	_joy_finger = -1
 	_joy_vec = Vector2.ZERO
 	_stop_drag()
+	_load_t = -1.0
 	if Game.player:
 		Game.player.move_input = Vector2.ZERO
 		refresh_tools()
@@ -381,6 +384,7 @@ func _key(k: int) -> void:
 		["walk", KEY_SPACE]: Game.player.hands.set_working(true)
 		["walk", KEY_F]: toggle_grab()
 		["walk", KEY_R]: Game.player.hands.rotate_held()
+		["walk", KEY_C]: Game.player.loader.load_next()
 		["walk", KEY_T]: Game.player.hands.tilt_held()
 		["walk", KEY_Q]: Game.player.switch_tool()
 		["walk", KEY_G]: Game.player.drop_tool()
@@ -489,6 +493,7 @@ func _process(dt: float) -> void:
 				t = ("+" if info.get("gain", false) else "") + Game.fmt(info["price"])
 			b["ctx"].update({"icon": info["icon"], "text": t, "tint": info.get("tint", Color.WHITE).lightened(0.2), "color": UI.GOLD.darkened(0.12) if info.get("gain", false) else UI.BLUE})
 	if mode == "walk":
+		_update_loader(dt)
 		var td: Dictionary = Game.player.tool_def()
 		b["use"].visible = h.can_cut()
 		if h.can_cut():
@@ -511,6 +516,28 @@ func _process(dt: float) -> void:
 	if _debug.visible and Engine.get_process_frames() % 15 == 0:
 		_debug.text = "%d FPS · %.1f ms física · %d cuerpos activos / %d piezas\n%d dibujos · %d k triángulos" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			Game.wood.active, Game.wood.pieces.size(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000]
+
+
+## Botón de cargar: un toque carga una pieza; mantenerlo sigue con las que haya alrededor.
+func _update_loader(dt: float) -> void:
+	var l: Loader = Game.player.loader
+	if _load_t >= 0.0:
+		_load_t += dt
+		if _load_t > 0.5:
+			_load_t = 0.22 if l.candidate(l.boxes()) != null and l.load_next() else -1.0
+	if Engine.get_process_frames() % 8 != 0:
+		return
+	var bs := l.boxes()
+	var p := l.candidate(bs)
+	var no := l.why if p == null else l.refusal(p, bs)
+	b["load"].visible = p != null or no != "" or _load_t >= 0.0
+	if not b["load"].visible:
+		return
+	var vol := 0.0
+	for v in bs:
+		for w in v.cargo():
+			vol += w.data.volume()
+	b["load"].update({"text": "Cargar" if vol <= 0.0 else "Cargar · %.1f m³" % vol, "color": UI.GREY if no != "" else UI.GOLD.darkened(0.12)})
 
 
 func _update_hitch(v: Vehicle) -> void:
