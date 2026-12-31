@@ -6,7 +6,7 @@ signal toast(text: String, icon: String, color: Color)
 signal progress_changed
 signal stat_changed(stat: String)
 
-const VERSION := "0.5.0"
+const VERSION := "0.6.0"
 
 var money := 0
 var playtime := 0.0
@@ -15,7 +15,7 @@ var gates := {}
 var parcels := {}
 var packs := {"basico": true}
 var stats := {}
-var settings := {"quality": 1, "sensitivity": 1.0, "volume": 0.8, "vibration": true, "debug": false}
+var settings := {"quality": 1, "sensitivity": 1.0, "volume": 0.8, "ambient": 1.0, "vibration": true, "debug": false}
 var tutorial := 0
 var seen := {}
 

@@ -57,7 +57,20 @@ func pieces_on_pad() -> Array[WoodPiece]:
 		var l := to_local(p.global_position)
 		if absf(l.x) < PAD.x * 0.5 + 0.3 and absf(l.z) < PAD.z * 0.5 + 0.3 and l.y < PAD.y and l.y > -1.0:
 			out.append(p)
+	# un convoy cuenta entero aunque solo quepa una parte en la báscula
+	for v: Vehicle in get_tree().get_nodes_in_group("vehicle"):
+		var pair: Vehicle = v.trailer if not v is Trailer else (v as Trailer).tug
+		if pair == null or not (_on_pad(v) or _on_pad(pair)):
+			continue
+		for p in v.cargo():
+			if not p.held and not p in out:
+				out.append(p)
 	return out
+
+
+func _on_pad(v: Vehicle) -> bool:
+	var l := to_local(v.global_position)
+	return absf(l.x) < PAD.x * 0.5 + 0.5 and absf(l.z) < PAD.z * 0.5 + 0.5
 
 
 func _process(dt: float) -> void:

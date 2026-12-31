@@ -2,7 +2,8 @@ extends Node
 ## Hornea el mundo a res://assets/world/world.res
 ## Uso: godot --headless --path game res://src/world/bake.tscn
 
-const CHUNK := 24  ## celdas por bloque
+const CHUNK := 48  ## celdas por bloque
+const SKIRT := 0.7  ## faldón que tapa la junta entre bloques con distinto detalle
 
 
 func _ready() -> void:
@@ -11,18 +12,22 @@ func _ready() -> void:
 	var n := GeoMap.N
 	var info := []
 	bake.heights.resize(n * n)
-	bake.collision.resize(n * n)
 	info.resize(n * n)
+	for id in DB.parcels:
+		GeoMap.pad_height(DB.parcels[id]["center"])
+	GeoMap.ridges()
+	GeoMap.pad_height(GeoMap.PADS[0][0])
 	for j in n:
 		for i in n:
 			var s := GeoMap.sample(i * GeoMap.STEP - GeoMap.HALF, j * GeoMap.STEP - GeoMap.HALF)
 			bake.heights[j * n + i] = s[0]
-			bake.collision[j * n + i] = s[1]
 			info[j * n + i] = s
 	GeoMap.heights = bake.heights
 	for cj in (n - 1) / CHUNK:
 		for ci in (n - 1) / CHUNK:
-			bake.chunks.append(_chunk(ci, cj, info))
+			bake.chunks.append(_chunk(ci, cj, info, 1))
+			bake.chunks_far.append(_chunk(ci, cj, info, 3))
+	_fences(bake)
 	_trees(bake, info)
 	_decor(bake)
 	DirAccess.make_dir_recursive_absolute("res://assets/world")
@@ -48,7 +53,7 @@ func _color(x: float, z: float, s: Array, nrm: Vector3) -> Color:
 	var col := Color(acc.r / wt, acc.g / wt, acc.b / wt)
 	if zn == "secuoyas":
 		col = col.lerp(Color("a8764f"), smoothstep(0.62, 0.95, v) * 0.45)
-	var road: float = smoothstep(3.6, 2.2, s[3] + (v - 0.5) * 1.4)
+	var road: float = smoothstep(3.6, 2.2, s[2] + (v - 0.5) * 1.4)
 	col = col.lerp(Color("c9a26b").lerp(Color("b98f5a"), v), road * 0.92)
 	for pad in GeoMap.PADS:
 		col = col.lerp(Color("cdb07c"), smoothstep(1.5, -1.5, GeoMap.pad_dist(p, pad) + (v - 0.5) * 2.0) * 0.75)
@@ -57,20 +62,25 @@ func _color(x: float, z: float, s: Array, nrm: Vector3) -> Color:
 	var rock := smoothstep(0.84, 0.70, nrm.y)
 	col = col.lerp(Color("8f8f92").lerp(Color("a5a29b"), v), rock)
 	col = col.lerp(Color("eef3f5"), smoothstep(25.0, 31.0, h + v * 4.0))
-	var ao := 0.9 + 0.1 * v
+	# las hondonadas quedan algo más oscuras y las lomas más secas
+	var bump := h - (GeoMap.height(x - 5, z) + GeoMap.height(x + 5, z) + GeoMap.height(x, z - 5) + GeoMap.height(x, z + 5)) * 0.25
+	col = col.lerp(Color("c3bd74"), clampf(bump * 0.55, 0.0, 0.28) * (1.0 - road) * (1.0 - rock))
+	var ao := 0.88 + 0.12 * v + clampf(bump * 0.28, -0.15, 0.05)
 	return Color(col.r * ao, col.g * ao, col.b * ao)
 
 
-func _chunk(ci: int, cj: int, info: Array) -> ArrayMesh:
+func _chunk(ci: int, cj: int, info: Array, k: int) -> ArrayMesh:
 	var n := GeoMap.N
 	var v := PackedVector3Array()
 	var nn := PackedVector3Array()
 	var c := PackedColorArray()
 	var idx := PackedInt32Array()
-	for j in CHUNK + 1:
-		for i in CHUNK + 1:
-			var gi := ci * CHUNK + i
-			var gj := cj * CHUNK + j
+	var m := CHUNK / k
+	var w := m + 1
+	for j in w:
+		for i in w:
+			var gi := ci * CHUNK + i * k
+			var gj := cj * CHUNK + j * k
 			var x := gi * GeoMap.STEP - GeoMap.HALF
 			var z := gj * GeoMap.STEP - GeoMap.HALF
 			var s: Array = info[gj * n + gi]
@@ -78,27 +88,71 @@ func _chunk(ci: int, cj: int, info: Array) -> ArrayMesh:
 			v.append(Vector3(x, s[0], z))
 			nn.append(nrm)
 			c.append(_color(x, z, s, nrm))
-	var w := CHUNK + 1
-	for j in CHUNK:
-		for i in CHUNK:
+	for j in m:
+		for i in m:
 			var a := j * w + i
 			idx.append_array([a, a + 1, a + w, a + 1, a + w + 1, a + w])
+	# faldón por los cuatro lados
+	for side in 4:
+		for i in m:
+			var q: Array = [[i, i + 1], [m * w + i + 1, m * w + i], [(i + 1) * w, i * w], [i * w + m, (i + 1) * w + m]][side]
+			var b := v.size()
+			for e in 2:
+				v.append(v[q[e]] - Vector3(0, SKIRT, 0))
+				nn.append(nn[q[e]])
+				c.append(c[q[e]])
+			idx.append_array([q[0], b, q[1], q[1], b, b + 1])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v
 	arr[Mesh.ARRAY_NORMAL] = nn
 	arr[Mesh.ARRAY_COLOR] = c
 	arr[Mesh.ARRAY_INDEX] = idx
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return m
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return mesh
+
+
+## Valla de madera justo en el límite: el muro invisible siempre coincide con algo visible.
+## Se omite donde ya manda el agua.
+func _fences(bake: WorldBake) -> void:
+	for b: Array in GeoMap.barriers():
+		var hs: Vector2 = b[1]
+		if hs.y < 1.0:
+			continue
+		var u: Vector2 = b[2]
+		var v := u.orthogonal()
+		var runs := []
+		for sg: float in [-1.0, 1.0]:                      # caras largas
+			runs.append([b[0] + v * sg * (hs.y - 0.12) - u * hs.x, u, hs.x * 2.0])
+		if hs.y == GeoMap.RIDGE_W:                          # y testeros junto a las puertas
+			for sg: float in [-1.0, 1.0]:
+				runs.append([b[0] + u * sg * (hs.x - 0.12) - v * (hs.y - 0.12), v, hs.y * 2.0 - 0.24])
+		for r: Array in runs:
+			var cnt := roundi(r[2] / 2.0)
+			var l: float = r[2] / cnt
+			for i in cnt:
+				var p0: Vector2 = r[0] + r[1] * l * i
+				var p1: Vector2 = p0 + r[1] * l
+				var mid := (p0 + p1) * 0.5
+				var out := false
+				for e: Vector2 in [p0.lerp(p1, 0.1), mid, p0.lerp(p1, 0.9)]:
+					var d: float = GeoMap.limit_dist(e)[0]
+					out = out or d < -0.3 or GeoMap.sample(e.x, e.y)[0] < 0.5
+				if out or absf(mid.x) > GeoMap.LIMIT + 0.5 or mid.y < -GeoMap.LIMIT - 0.5 or mid.y > GeoMap.SEA_Z - 1.0:
+					continue
+				var h0 := GeoMap.height(p0.x, p0.y)
+				var h1 := GeoMap.height(p1.x, p1.y)
+				var x := Vector3(p1.x - p0.x, h1 - h0, p1.y - p0.y) / 2.0
+				var zz := Vector3(-r[1].y, 0, r[1].x)
+				bake.fence.append(Transform3D(Basis(x, Vector3.UP, zz), Vector3(mid.x, (h0 + h1) * 0.5 - 0.04, mid.y)))
 
 
 func _free_spot(p: Vector2, margin: float) -> bool:
-	if absf(p.x) > 156.0 or p.y < -156.0 or p.y > 148.0:
+	if absf(p.x) > 159.0 or p.y < -159.0 or p.y > 146.0:
 		return false
 	var s := GeoMap.sample(p.x, p.y)
-	if s[0] < 1.0 or s[2] > 0.04 or s[3] < 3.4 + margin:
+	if s[0] < 1.0 or s[1] > 0.02 or s[2] < 3.4 + margin or GeoMap.limit_dist(p)[0] < 0.8 + maxf(margin, 0.0):
 		return false
 	for pad in GeoMap.all_pads():
 		if GeoMap.pad_dist(p, pad) < 1.5 + margin:
@@ -141,7 +195,9 @@ func _trees(bake: WorldBake, _info: Array) -> void:
 				if r <= 0.0:
 					break
 			pts.append(p)
-			bake.trees.append([sp, rng.randi() % TreeFactory.VARIANTS, snappedf(rng.randf_range(0.0, 1.0), 0.01), snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(rng.randf() * TAU, 0.01)])
+			# una de cada cuatro secuoyas es joven: así siempre hay faena con la herramienta de entrada
+			var size := rng.randf_range(0.0, 1.0) * (0.1 if sp == "secuoya" and placed % 4 == 0 else 1.0)
+			bake.trees.append([sp, rng.randi() % TreeFactory.VARIANTS, snappedf(size, 0.01), snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(rng.randf() * TAU, 0.01)])
 			placed += 1
 	# siempre hay árboles fáciles junto a la cabaña
 	for q: Array in [[-36, 112, 0.1], [-33, 104, 0.35], [-40, 119, 0.2], [-34, 129, 0.5]]:
@@ -180,15 +236,15 @@ func _decor(bake: WorldBake) -> void:
 	# rocas: grandes en crestas (decorativas) y sueltas en las zonas (obstáculos)
 	var big := ["rock-1-j", "rock-1-k", "rock-1-m", "rock-1-n", "rock-1-p"]
 	var small := ["rock-2-a", "rock-2-d", "rock-2-g", "rock-3-a", "rock-3-g", "rock-3-k", "rock-3-r"]
-	for i in 5200:
+	for i in 7000:
 		var p := Vector2(rng.randf_range(-172, 172), rng.randf_range(-172, 146))
 		var s := GeoMap.sample(p.x, p.y)
 		var y: float = s[0]
-		if s[2] > 0.10 and s[2] < 0.62 and y > 0.6 and s[3] > 7.5 and rng.randf() < 0.42:
-			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.0, 2.1))
-			bake.rocks.append([big[rng.randi() % big.size()], Transform3D(b, Vector3(p.x, y - 0.6, p.y)), 0.0])
-		elif s[2] < 0.02 and rng.randf() < 0.035 and _free_spot(p, 1.5):
-			var ok := true
+		if s[1] > 0.02 and s[1] < 0.35 and y > 0.6 and absf(GeoMap.limit_dist(p)[0] + 2.6) < 1.0 and rng.randf() < 0.55:
+			var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.55, 1.15))
+			bake.rocks.append([big[rng.randi() % big.size()], Transform3D(b, Vector3(p.x, y - 0.5, p.y)), 0.0])
+		elif s[1] < 0.02 and rng.randf() < 0.035 and _free_spot(p, 1.5):
+			var ok := not (absf(p.x) < 42.0 and p.y > 70.0)      # el pueblo y sus alrededores, despejados
 			for t in bake.trees:
 				if Vector2(t[3], t[4]).distance_to(p) < 3.5:
 					ok = false

@@ -118,7 +118,8 @@ SFX = {  # nombre en el juego: (origen, segundos máx.)
     **{f'pajaro_{i}': (f'opengameart/bird-{i + 1}', 5) for i in range(5)},
     **{f'martillo_{i}': (f'opengameart/hammer-{i + 1}', 1.2) for i in range(3)},
     'crujido_0': ('opengameart/twig_snap-1', 1), 'crujido_1': ('opengameart/twig_snap-2', 1),
-    'bosque': ('opengameart/forest-1', 15), 'caja': ('opengameart/cash-1', 2), 'monedas': ('rpg-audio/handleCoins', 2),
+    **{f'cadena_{i}': (f'opengameart/chain-{i + 2}', 1) for i in range(3)},
+    'bosque': ('opengameart/forest-1', 15), 'viento': ('opengameart/wind-4', 15), 'caja': ('opengameart/cash-1', 2), 'monedas': ('rpg-audio/handleCoins', 2),
     'arranque': ('opengameart/car_start-1', 3), 'claxon': ('opengameart/car_horn-1', 1.5),
     'clic': ('interface-sounds/click_002', 1), 'coger': ('interface-sounds/pluck_001', 1), 'soltar': ('interface-sounds/drop_002', 1),
     'error': ('interface-sounds/error_004', 1), 'ok': ('interface-sounds/confirmation_002', 1),
@@ -126,9 +127,18 @@ SFX = {  # nombre en el juego: (origen, segundos máx.)
     'desbloqueo': ('music-jingles/jingles_PIZZI07', 3), 'logro': ('music-jingles/jingles_PIZZI10', 3), 'silbido': ('opengameart/whoosh-1', .6),
     'puerta': ('opengameart/lever-1', 1),
 }
+LOOP = 1.5   # s de fundido cruzado para que los bucles de ambiente no tengan costura
+OGG = ['-ac', '1', '-ar', '44100', '-c:a', 'libvorbis', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-map_metadata', '-1', '-q:a', '3']
 for name, (p, mx) in SFX.items():
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', f'{snd}/{p}.mp3', '-t', str(mx), '-ac', '1', '-ar', '44100', '-c:a', 'libvorbis', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-map_metadata', '-1', '-q:a', '3',
-                    out('audio', name + '.ogg')], check=True)
+    src, dst = f'{snd}/{p}.mp3', out('audio', name + '.ogg')
+    if name not in ('bosque', 'viento'):
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-t', str(mx), *OGG, dst], check=True)
+        continue
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', src, '-t', str(mx), '-ac', '1', '-ar', '44100', '-f', 'f32le', '-'], check=True, capture_output=True).stdout
+    a, n = np.frombuffer(raw, '<f4').copy(), int(44100 * LOOP)
+    k = np.linspace(0, np.pi / 2, n)
+    a[:n] = a[:n] * np.sin(k) + a[-n:] * np.cos(k)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', '44100', '-ac', '1', '-i', '-', *OGG, dst], input=a[:-n].astype('<f4').tobytes(), check=True)
 
 # ---- bucles sintetizados (propios, sin costuras: todo armónico entero del periodo)
 SR, rng = 22050, np.random.default_rng(3)
@@ -184,7 +194,7 @@ ICON = dict(hacha='wood-axe', motosierra='chainsaw', tronco='log', tablon='plank
             abierto='padlock-open', fabrica='factory', almacen='warehouse', martillo='claw-hammer', engranaje='cog', sierra='circular-sawblade', prensa='anvil-impact',
             casa='wood-cabin', puerta='wooden-door', pared='brick-wall', ventana='window', escalera='stairs', valla='wooden-fence', farol='street-light',
             suelo='floor-hatch', techo='family-house', pilar='ionic-column', brote='tree-growth', saco='swap-bag', peso='weight', estrella='round-star', bandera='flying-flag', puente='wooden-pier',
-            claxon='bugle-call', caja='wooden-crate', maceta='flower-pot', banco='park-bench', roble='oak', parcela='field', plano='scroll-unfurled', briqueta='brick-pile')
+            claxon='bugle-call', caja='wooden-crate', maceta='flower-pot', banco='park-bench', roble='oak', parcela='field', plano='scroll-unfurled', briqueta='brick-pile', remolque='old-wagon', pajaro='hummingbird')
 missing = []
 for k, v in ICON.items():
     ic = gi['icons'].get(v)
@@ -197,7 +207,7 @@ TAB = dict(ok='check', cancelar='x', girar='rotate-clockwise', pausa='player-pau
            arriba='chevron-up', abajo='chevron-down', izquierda='chevron-left', derecha='chevron-right', sonido='volume', silencio='volume-off', camara='camera-rotate',
            flecha='filled/arrow-big-down-line', info='info-circle', guardar='device-floppy', filtro='filter', regla='ruler-measure', enderezar='refresh-alert', capas='stack-2',
            salir='door-exit', freno='filled/arrow-big-down', gas='filled/arrow-big-up', grafico='sparkles', reiniciar='restore', soltar='arrow-bar-to-down', intercambio='switch-3',
-           rumbo='filled/navigation')
+           rumbo='filled/navigation', inclinar='angle', enganchar='link', desenganchar='unlink')
 for k, v in TAB.items():
     p = f"{tb}/{v if '/' in v else 'outline/' + v}.svg"
     if not os.path.exists(p):

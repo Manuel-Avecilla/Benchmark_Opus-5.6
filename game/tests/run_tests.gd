@@ -397,6 +397,10 @@ func test_conducir_y_carga() -> void:
 
 ## Un camión cargado recorre cada camino con piloto automático: valida pendientes, puertas y puente.
 func test_rutas_en_camion() -> void:
+	await _routes("camion")
+
+
+func _routes(vid: String, tid := "") -> void:
 	for z: String in DB.zones:
 		Game.zones[z] = true
 	for g: ZoneGate in get_tree().get_nodes_in_group("gate"):
@@ -404,7 +408,7 @@ func test_rutas_en_camion() -> void:
 		g.refresh(false)
 	for road: Array in GeoMap.ROADS:
 		var pts: Array = road.slice(2) if road.size() > 10 else road
-		var v := Vehicle.create("camion")
+		var v := Vehicle.create(vid)
 		Game.world.add_child(v)
 		var d: Vector2 = (pts[1] - pts[0]).normalized()
 		var s: Vector2 = pts[0] + d * 2.0
@@ -413,6 +417,16 @@ func test_rutas_en_camion() -> void:
 		v.global_transform = Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.y)), GeoMap.ground(Vector3(s.x, 0, s.y)) + Vector3(0, 0.6, 0))
 		for i in 6:
 			Game.wood.spawn(WoodData.make_log("roble", 4.4, 0.18, 0.16), v.global_transform * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), v.def["bed"][0] + Vector3(-0.5 + 0.5 * (i % 3), 0.1 + 0.42 * (i / 3), 0)))
+		var tr: Trailer = null
+		if tid != "":
+			tr = Vehicle.create(tid)
+			Game.world.add_child(tr)
+			tr.global_transform = v.global_transform
+			tr.global_position += v.hitch_point() - tr.coupler()
+			tr.hitch(v, true)
+			await secs(0.3)
+			for i in 6:
+				Game.wood.spawn(WoodData.make_log("roble", 4.4, 0.18, 0.16), tr.global_transform * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), tr.def["bed"][0] + Vector3(-0.5 + 0.5 * (i % 3), 0.0 + 0.42 * (i / 3), 0)))
 		await secs(1.5)
 		v.enter(Game.player)
 		var k := 1
@@ -431,6 +445,9 @@ func test_rutas_en_camion() -> void:
 			t += 1.0 / 60.0
 		check(k == pts.size(), "ruta %s → %s: llega al punto %d de %d (en %.0v)" % [pts[0], pts[-1], k, pts.size(), v.global_position])
 		check(v.cargo().size() >= 5, "ruta %s → %s: conserva %d/6 troncos" % [pts[0], pts[-1], v.cargo().size()])
+		if tr:
+			check(tr.tug == v and tr.cargo().size() >= 5, "ruta %s → %s: el remolque conserva %d/6 troncos" % [pts[0], pts[-1], tr.cargo().size()])
+			tr.queue_free()
 		v.exit()
 		Game.wood.clear()
 		v.queue_free()
@@ -465,6 +482,436 @@ func test_agua() -> void:
 		v.exit()
 		v.queue_free()
 		await secs(0.1)
+
+
+func walls() -> StaticBody3D:
+	return Game.world.get_node("Limites")
+
+
+## Empuja contra cada límite, a pie y en vehículo, en muchos puntos y en diagonal: ni se cruza ni se sube.
+func test_limites_a_pie() -> void:
+	var p: Player = Game.player
+	seed(3)
+	var spots := limit_spots(26)
+	for q: Array in spots:
+		put(q[0].x, q[0].y)
+		var d: Vector2 = -(q[1] as Vector2)
+		d = d.rotated(randf_range(-0.7, 0.7))
+		Game.camera.yaw = atan2(-d.x, -d.y)
+		await secs(0.1)
+		Input.action_press("arriba")
+		var up := 0.0
+		for i in 150:
+			await get_tree().physics_frame
+			up = maxf(up, p.global_position.y - GeoMap.height(p.global_position.x, p.global_position.z))
+		Input.action_release("arriba")
+		var l: float = GeoMap.limit_dist(Vector2(p.global_position.x, p.global_position.z))[0]
+		check(l > 0.2, "límite junto a %.0v: queda a %.2f m" % [q[0], l])
+		check(up < 0.75, "límite junto a %.0v: se eleva %.2f m" % [q[0], up])
+
+
+## [punto a 2,5 m del límite, dirección de salida]
+func limit_spots(n: int) -> Array:
+	var out := []
+	var bs := GeoMap.barriers()
+	while out.size() < n:
+		var p: Vector2
+		var k := out.size() % (bs.size() + 1)
+		if k == bs.size():
+			p = GeoMap.LAKE + Vector2.from_angle(randf() * TAU) * (GeoMap.LAKE_R + 1.0)
+		else:
+			var b: Array = bs[k]
+			var v: Vector2 = (b[2] as Vector2).orthogonal() * (1.0 if randf() < 0.5 else -1.0)
+			p = b[0] + b[2] * b[1].x * randf_range(-0.95, 0.95) + v * (b[1].y + 1.0)
+		var l := GeoMap.limit_dist(p)
+		if absf(p.x) > GeoMap.LIMIT or p.y < -GeoMap.LIMIT or p.y > GeoMap.SEA_Z or l[0] < 0.8 or absf(p.x) < 4.0:
+			if k < bs.size() and bs[k][1].y < 1.0:
+				bs.remove_at(k)           # las barandillas del puente tienen su propia prueba
+			continue
+		out.append([p + l[1] * 1.5, l[1]])
+	return out
+
+
+func test_limites_en_vehiculo() -> void:
+	seed(9)
+	for q: Array in limit_spots(9):
+		var ids := ["camioneta", "camion"]
+		var v := Vehicle.create(ids[randi() % 2])
+		Game.world.add_child(v)
+		var c: Vector2 = q[0] + q[1] * 9.0
+		var d: Vector2 = -(q[1] as Vector2)
+		put(c.x + 3.0, c.y)
+		await secs(0.05)
+		v.global_transform = Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.y)), GeoMap.ground(Vector3(c.x, 0, c.y)) + Vector3(0, 0.7, 0))
+		await secs(0.6)
+		v.enter(Game.player)
+		Input.action_press("arriba")
+		await secs(3.5)
+		Input.action_release("arriba")
+		var l: float = GeoMap.limit_dist(Vector2(v.global_position.x, v.global_position.z))[0]
+		check(l > 0.3 and v.global_basis.y.y > 0.7, "%s contra el límite en %.0v: a %.1f m, vertical %.2f" % [v.id, q[0], l, v.global_basis.y.y])
+		v.exit()
+		check(GeoMap.is_inside(Game.player.global_position), "y al bajar se queda dentro")
+		v.queue_free()
+		await secs(0.05)
+
+
+## Ni trepando por una pila de troncos pegada al muro se pasa al otro lado.
+func test_limites_rectos_y_altos() -> void:
+	for cs: CollisionShape3D in walls().get_children():
+		var up := cs.global_basis.y
+		check(up.is_equal_approx(Vector3.UP), "los muros son verticales")
+		if cs.shape is BoxShape3D:
+			check(cs.global_position.y + cs.shape.size.y * 0.5 > 60.0, "y mucho más altos que cualquier pila")
+	var x := GeoMap.LIMIT - 1.2
+	put(x - 6.0, 0)
+	for i in 6:
+		var w := log_at(GeoMap.ground(Vector3(x, 0, -2.0)) + Vector3(-1.4 + 0.5 * i, 0.05 + 0.32 * i, 0), 4.0, 0.25)
+		w.freeze = true
+	await secs(0.3)
+	put(x - 3.5, -2)
+	Game.camera.yaw = -PI * 0.5
+	Input.action_press("arriba")
+	for i in 18:
+		await secs(0.17)
+	Input.action_release("arriba")
+	var p: Vector3 = Game.player.global_position
+	check(p.y > GeoMap.height(p.x, p.z) + 1.0, "sube por la pila (%.1f m)" % (p.y - GeoMap.height(p.x, p.z)))
+	check(p.x < GeoMap.LIMIT, "pero no pasa por encima del muro (x=%.2f)" % p.x)
+	# un tronco lanzado contra el muro tampoco sale
+	var w := log_at(Vector3(x - 1.0, p.y + 6.0, 6.0), 1.5, 0.1)
+	w.linear_velocity = Vector3(25, 3, 0)
+	await secs(2.0)
+	check(w.global_position.x < GeoMap.LIMIT + 0.3, "la madera tampoco sale (x=%.2f)" % w.global_position.x)
+
+
+func test_relieve() -> void:
+	var sl := []
+	var road := []
+	for z in range(-158, 148, 2):
+		for x in range(-158, 159, 2):
+			var p := Vector2(x, z)
+			if GeoMap.limit_dist(p)[0] < 1.0:
+				continue
+			var a := rad_to_deg(GeoMap.normal(x, z).angle_to(Vector3.UP))
+			sl.append(a)
+			if GeoMap.road_dist(p) < 2.0:
+				road.append(a)
+	sl.sort()
+	road.sort()
+	check(sl[sl.size() / 2] > 5.0, "hay relieve: pendiente mediana %.1f°" % sl[sl.size() / 2])
+	check(sl[int(sl.size() * 0.995)] < 38.0, "todo se puede andar: 99,5 %% por debajo de %.1f°" % sl[int(sl.size() * 0.995)])
+	check(road[int(road.size() * 0.98)] < 13.0, "caminos suaves: 98 %% por debajo de %.1f°" % road[int(road.size() * 0.98)])
+
+
+## ------------------------------------------------------------- manipular con el dedo
+
+func at_screen(p: Vector3) -> Vector2:
+	return Game.camera.cam.unproject_position(p)
+
+
+func drag(i: int, pos: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = i
+	e.position = pos
+	e.relative = pos - Game.hud._touch_pos.get(i, pos)
+	Game.hud._input(e)
+
+
+func view(yaw := 0.0, pitch := 0.75, dist := 8.0) -> void:
+	Game.camera.yaw = yaw
+	Game.camera.pitch = pitch
+	Game.camera.distance = dist
+	Game.camera._dist = dist
+	Game.camera.snap()
+	await secs(0.4)
+
+
+func test_tocar_y_arrastrar() -> void:
+	var h: Hands = Game.player.hands
+	put(6, 62)
+	await view()
+	var a := log_at(GeoMap.ground(Vector3(7.6, 0, 60.4)) + Vector3(0, 0.3, 0), 1.8, 0.1)
+	await secs(1.0)
+	# tocar selecciona
+	touch(3, at_screen(a.global_position), true)
+	await secs(0.05)
+	touch(3, at_screen(a.global_position), false)
+	await secs(0.2)
+	check(h.selected == a and not h.is_holding(), "un toque lo selecciona sin cogerlo")
+	# arrastrar lo mueve adonde va el dedo y lo suelta allí
+	for goal: Vector3 in [Vector3(3.6, 0, 60.0), Vector3(8.6, 0, 63.4), Vector3(5.0, 0, 58.6)]:
+		var from := at_screen(a.global_position)
+		touch(3, from, true)
+		var to := at_screen(GeoMap.ground(goal))
+		for k in 20:
+			drag(3, from.lerp(to, (k + 1) / 20.0))
+			await secs(0.03)
+		check(h.is_holding() and h.dragging, "al arrastrar lo coge")
+		await secs(0.7)
+		var y := a.global_position.y - GeoMap.height(a.global_position.x, a.global_position.z)
+		check(y > 0.1 and y < 1.2, "queda sobre el suelo, no flotando delante (%.2f m)" % y)
+		touch(3, to, false)
+		check(not h.is_holding(), "al levantar el dedo lo suelta")
+		await secs(1.0)
+		var e := Vector2(a.global_position.x - goal.x, a.global_position.z - goal.z).length()
+		check(e < 0.9, "queda donde se señaló (error %.2f m)" % e)
+		check(h.selected == a, "y sigue seleccionado")
+	# en zona vacía el mismo gesto mueve la cámara
+	var yaw := Game.camera.yaw as float
+	touch(3, Vector2(1000, 200), true)
+	for k in 10:
+		drag(3, Vector2(1000 + 8 * k, 200))
+	touch(3, Vector2(1080, 200), false)
+	check(absf(Game.camera.yaw - yaw) > 0.2 and not h.is_holding(), "fuera de los objetos se gira la cámara")
+
+
+func test_llevar_y_colocar() -> void:
+	var h: Hands = Game.player.hands
+	var v := Vehicle.create("camioneta")
+	Game.world.add_child(v)
+	v.global_transform = Transform3D(Basis(Vector3.UP, 0.0), GeoMap.ground(Vector3(20, 0, 82)) + Vector3(0, 0.6, 0))
+	put(23.2, 84.0)
+	await secs(1.5)
+	await view(PI * 0.35, 0.8, 8.0)
+	var a := log_at(GeoMap.ground(Vector3(24.0, 0, 85.5)) + Vector3(0, 0.3, 0), 1.7, 0.1)
+	await secs(1.0)
+	h.select(a)
+	check(h.grab(a), "lo coge en brazos")
+	await secs(0.8)
+	h.rotate_held()
+	var ax0 := a.global_basis.y
+	await secs(0.8)
+	check(ax0.angle_to(a.global_basis.y) > 0.4, "gira al pulsar")
+	h.tilt_held()
+	h.tilt_held()
+	await secs(1.0)
+	check(absf(a.global_basis.y.y) > 0.85, "se puede poner de pie (%.2f)" % absf(a.global_basis.y.y))
+	h.tilt_held()
+	h._yaw = 0.0
+	await secs(0.8)
+	# tocar la caja del vehículo lo deja dentro
+	h.tap(at_screen(v.global_transform * Vector3(0.1, 0.82, 1.2)))
+	await secs(2.5)
+	check(not h.is_holding() and v.carries(a.global_position), "tocar la caja lo coloca dentro (%.1v)" % v.to_local(a.global_position))
+	# y se puede volver a sacar arrastrándolo
+	touch(4, at_screen(a.global_position), true)
+	await secs(0.4)
+	check(h.is_holding(), "mantener pulsado lo coge de la caja")
+	var to := at_screen(GeoMap.ground(Vector3(24.2, 0, 82.0)))
+	for k in 20:
+		drag(4, at_screen(a.global_position).lerp(to, (k + 1) / 20.0))
+		await secs(0.05)
+	await secs(0.8)
+	touch(4, to, false)
+	await secs(1.0)
+	check(not v.carries(a.global_position), "y vuelve al suelo (%.1v)" % v.to_local(a.global_position))
+
+
+func test_herramientas_tactil() -> void:
+	var h: Hands = Game.player.hands
+	put(6, 62)
+	await view()
+	Game.player.take_tool("hacha_acero")
+	Game.player.drop_tool()
+	await secs(1.2)
+	var t: ToolItem = null
+	for x: ToolItem in get_tree().get_nodes_in_group("tool_item"):
+		if x.id == "hacha_acero":
+			t = x
+	check(t != null and Game.player.tool_id() == "", "soltar deja la herramienta en el suelo")
+	var s := at_screen(t.global_position + t.grab_axis() * 0.3)
+	touch(3, s, true)
+	await secs(0.05)
+	touch(3, s, false)
+	await secs(0.2)
+	check(h.selected == t, "se selecciona tocándola")
+	var to := at_screen(GeoMap.ground(Vector3(8.0, 0, 60.5)))
+	touch(3, s, true)
+	for k in 15:
+		drag(3, s.lerp(to, (k + 1) / 15.0))
+		await secs(0.04)
+	await secs(0.6)
+	touch(3, to, false)
+	await secs(0.8)
+	check(Vector2(t.global_position.x - 8.0, t.global_position.z - 60.5).length() < 1.2, "se mueve como cualquier objeto (%.1v)" % t.global_position)
+	h.tap(at_screen(t.global_position))
+	await secs(0.2)
+	if Game.player.tool_id() == "":
+		h.tap(at_screen(t.global_position))
+	await secs(0.2)
+	check(Game.player.tool_id() == "hacha_acero", "otro toque la equipa")
+
+
+func test_seleccion_a_distancia() -> void:
+	var h: Hands = Game.player.hands
+	put(0, 70)
+	await view(0.0, 0.5, 9.0)
+	var a := log_at(GeoMap.ground(Vector3(2, 0, 58)) + Vector3(0, 0.3, 0), 2.0, 0.15)
+	await secs(0.8)
+	h.tap(at_screen(a.global_position))
+	check(h.selected == a and not h.in_reach(a), "se puede seleccionar algo lejano")
+	touch(3, at_screen(a.global_position), true)
+	await secs(0.4)
+	touch(3, at_screen(a.global_position), false)
+	check(not h.is_holding(), "pero no cogerlo desde lejos")
+	await walk_to(a.global_position, 1.3, 8.0)
+	await secs(0.3)
+	check(h.target == a and h.can_grab(), "al llegar junto a él ya se puede coger")
+	# un dedo impreciso (a 20 px) también acierta
+	h.select(null)
+	await secs(0.2)
+	h.tap(at_screen(a.global_position) + Vector2(0, 26))
+	check(h.selected == a, "tolera un toque impreciso")
+	# la copa de un árbol lo selecciona
+	var tree: ForestTree = null
+	for t: ForestTree in Game.world.trees:
+		if t.global_position.distance_to(Game.player.global_position) < 22.0 and Game.camera.cam.is_position_in_frustum(t.global_position + Vector3(0, t.data.length * 0.6, 0)):
+			tree = t
+	if tree:
+		h.tap(at_screen(tree.global_position + Vector3(0, tree.data.length * 0.6, 0)))
+		check(h.selected is ForestTree, "tocar la copa selecciona el árbol")
+
+
+## ------------------------------------------------------------- remolques
+
+func rig(vid: String, tid: String, pos: Vector2, yaw := 0.0) -> Array:
+	var v := Vehicle.create(vid)
+	var t: Trailer = Vehicle.create(tid)
+	Game.world.add_child(v)
+	Game.world.add_child(t)
+	var b := Basis(Vector3.UP, yaw)
+	v.global_transform = Transform3D(b, GeoMap.ground(Vector3(pos.x, 0, pos.y)) + Vector3(0, 0.5, 0))
+	var back := b * Vector3(0, 0, v.def["hitch"].z - t.def["coupler"].z + 0.7)
+	var g := GeoMap.ground(v.global_position + back)
+	t.global_transform = Transform3D(b, g + Vector3(0, 0.4, 0))
+	await secs(2.0)
+	return [v, t]
+
+
+func test_remolque_enganchar() -> void:
+	Game.money = 100000
+	var shop: Shop = Game.world.shop
+	check(shop.buy_vehicle("remolque_ligero") and shop.buy_vehicle("camioneta"), "se compran en la tienda")
+	await secs(1.5)
+	var t: Trailer = null
+	for v: Vehicle in get_tree().get_nodes_in_group("vehicle"):
+		if v is Trailer:
+			t = v
+	check(t != null and t.global_basis.y.y > 0.98 and t.freeze, "suelto se sostiene en su pata (%.3f)" % t.global_basis.y.y)
+	t.queue_free()
+	await secs(0.1)
+	for q: Array in [["camioneta", "remolque_ligero"], ["camion", "remolque_maderero"], ["camion_grua", "remolque_gondola"]]:
+		put(27, 78)
+		var r := await rig(q[0], q[1], Vector2(20, 76))
+		var v: Vehicle = r[0]
+		t = r[1]
+		check(v.trailer_near() == t, "%s detecta %s (a %.2f m)" % [q[0], q[1], v.hitch_point().distance_to(t.coupler())])
+		v.enter(Game.player)
+		await secs(0.2)
+		check(Game.hud.b["hitch"].visible, "aparece el botón de enganchar")
+		await button("hitch")
+		await secs(1.0)
+		check(v.trailer == t and t.tug == v, "queda enganchado")
+		var worst := 0.0
+		var p0 := v.global_position
+		for i in 300:
+			Input.action_press("arriba")
+			Game.hud._joy_vec = Vector2(0.5 * sin(i * 0.03), 0)
+			await get_tree().physics_frame
+			worst = maxf(worst, v.hitch_point().distance_to(t.coupler()))
+		Input.action_release("arriba")
+		Game.hud._joy_vec = Vector2.ZERO
+		check(worst < 0.12, "%s: la rótula no se separa (%.3f m)" % [q[1], worst])
+		check(v.global_position.distance_to(p0) > 12.0, "%s: avanza %.0f m con el remolque" % [q[0], v.global_position.distance_to(p0)])
+		check(t.global_basis.y.y > 0.9 and v.global_basis.y.y > 0.9, "sin volcar")
+		Input.action_press("abajo")
+		await secs(4.0)
+		Input.action_release("abajo")
+		await secs(3.0)
+		var ang := v.global_basis.z.angle_to(t.global_basis.z)
+		check(ang < 1.45, "%s: marcha atrás sin doblarse sobre sí mismo (%.2f rad)" % [q[1], ang])
+		await button("hitch")
+		check(v.trailer == null and t.tug == null, "se desengancha")
+		var tp := t.global_position
+		Input.action_press("arriba")
+		await secs(2.0)
+		Input.action_release("arriba")
+		check(t.global_position.distance_to(tp) < 0.6 and v.hitch_point().distance_to(t.coupler()) > 2.0, "el remolque se queda y el vehículo se va")
+		v.exit()
+		v.queue_free()
+		t.queue_free()
+		await secs(0.1)
+	# incompatibles
+	var r := await rig("camioneta", "remolque_gondola", Vector2(20, 76))
+	check((r[0] as Vehicle).trailer_near() == null and (r[1] as Trailer).interact_info().is_empty(), "la camioneta no puede con la góndola")
+
+
+func test_remolque_guardado_y_venta() -> void:
+	var r := await rig("camion", "remolque_maderero", Vector2(17, 107), PI * 0.5)
+	var v: Vehicle = r[0]
+	var t: Trailer = r[1]
+	put(22, 101)
+	t.interact()
+	await secs(1.0)
+	check(t.tug == v, "se engancha también a pie")
+	for i in 3:
+		for x: Vehicle in [v, t]:
+			Game.wood.spawn(WoodData.make_log("roble", 4.0, 0.16, 0.15), x.global_transform * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), x.def["bed"][0] + Vector3(-0.5 + 0.5 * i, -0.3, 0)))
+	await secs(2.0)
+	check(t.cargo().size() == 3 and v.cargo().size() == 3, "ambos llevan carga (%d + %d)" % [v.cargo().size(), t.cargo().size()])
+	check(Save.save_game(), "guarda")
+	await fresh(true)
+	await secs(1.0)
+	v = null
+	for x: Vehicle in get_tree().get_nodes_in_group("vehicle"):
+		if x is Trailer:
+			t = x
+		else:
+			v = x
+	check(v != null and t.tug == v and v.trailer == t, "al cargar sigue enganchado")
+	check(t.cargo().size() == 3 and v.cargo().size() == 3, "y con su carga (%d + %d)" % [v.cargo().size(), t.cargo().size()])
+	check(Game.world.sale.pieces_on_pad().size() == 6, "la báscula cuenta el convoy entero (%d)" % Game.world.sale.pieces_on_pad().size())
+	Game.world.sale.sell()
+	check(Game.wood.pieces.is_empty(), "y lo vende todo")
+
+
+func test_rutas_con_remolque() -> void:
+	await _routes("camion", "remolque_maderero")
+
+
+## Una partida de la versión 0.5 se adapta al terreno nuevo sin enterrar ni perder nada.
+func test_migracion() -> void:
+	var old: Image = load("res://assets/world/alturas_v1.res")
+	var h := func(x: float, z: float) -> float: return old.get_pixel(roundi((x + 192.0) / 2.0), roundi((z + 192.0) / 2.0)).r
+	log_at(GeoMap.ground(Vector3(0, 0, 60)) + Vector3(0, 0.4, 0))
+	var v := Vehicle.create("camioneta")
+	Game.world.add_child(v)
+	v.global_position = GeoMap.ground(Vector3(-100, 0, -10)) + Vector3(0, 0.4, 0)
+	await secs(1.0)
+	var d: Dictionary = JSON.parse_string(JSON.stringify(Save.snapshot()))
+	d["format"] = 1.0
+	for q: Array in [[d["player"]["p"], 0.0], [d["vehicles"][0]["p"], 0.05], [d["pieces"][0]["p"], 0.2]]:
+		q[0][1] = h.call(q[0][0], q[0][2]) + q[1]
+	d["pieces"].append(d["pieces"][0].duplicate(true))
+	d["pieces"][1]["p"][0] = -59.0 - 0.635 * 40.0      # dentro de lo que ahora es una cresta
+	d["pieces"][1]["p"][2] = 43.5 + 0.773 * 40.0
+	Save.migrate(d)
+	for q: Array in [d["player"]["p"], d["vehicles"][0]["p"], d["pieces"][0]["p"], d["pieces"][1]["p"]]:
+		var g := GeoMap.height(q[0], q[2])
+		check(q[1] >= g + 0.05 and q[1] < g + 1.5, "queda sobre el suelo nuevo (%.2f m)" % (q[1] - g))
+		check(GeoMap.is_inside(Vector3(q[0], 0, q[2])), "y dentro de los límites")
+	check(int(d["format"]) == Save.FORMAT, "formato actualizado")
+
+
+func test_cielo_y_sonido() -> void:
+	var bus := AudioServer.get_bus_index("Ambiente")
+	check(bus > 0, "el ambiente tiene su propio bus")
+	await secs(1.0)
+	var quiet := AudioServer.get_bus_volume_db(bus)
+	Game.player.take_tool("motosierra")
+	await secs(1.0)
+	check(AudioServer.get_bus_volume_db(bus) < quiet - 5.0, "y se atenúa al trabajar (%.0f → %.0f dB)" % [quiet, AudioServer.get_bus_volume_db(bus)])
 
 
 func test_grua() -> void:
@@ -764,7 +1211,7 @@ func test_paneles() -> void:
 		h.close_modal()
 		await get_tree().process_frame
 	check(not get_tree().paused, "al cerrar no queda en pausa")
-	for i in 3:
+	for i in 4:
 		h._open(Panels.shop(Game.world.shop, h, i))
 		await get_tree().process_frame
 	h.close_modal()

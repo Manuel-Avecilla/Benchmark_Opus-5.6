@@ -10,6 +10,7 @@ var shop: Shop
 var builder: Builder
 var sun: DirectionalLight3D
 var _grass: Array[MultiMeshInstance3D] = []
+var _chunks: Array = []        ## [malla de terreno, es la versión lejana]
 var _tick := 0
 var _bird := 6.0
 var _zone := ""
@@ -21,6 +22,7 @@ func _ready() -> void:
 	GeoMap.heights = bake.heights
 	_sky()
 	_terrain()
+	_limits()
 	_water()
 	_vegetation()
 	_buildings()
@@ -43,18 +45,9 @@ func _ready() -> void:
 
 func _sky() -> void:
 	var env := Environment.new()
-	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color("5fa8d8")
-	sm.sky_horizon_color = Color("d9ecec")
-	sm.ground_horizon_color = Color("d9ecec")
-	sm.ground_bottom_color = Color("9fb99a")
-	sm.sky_curve = 0.12
-	sm.sun_angle_max = 0.0
-	sky.sky_material = sm
-	sky.radiance_size = Sky.RADIANCE_SIZE_64
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
+	# el cielo visible es una malla (sky.gdshader); de fondo basta un color liso
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("d9ecec")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("bcd2e6")
 	env.ambient_light_energy = 0.62
@@ -84,37 +77,98 @@ func _sky() -> void:
 	sun.directional_shadow_split_1 = 0.28
 	sun.directional_shadow_blend_splits = false
 	add_child(sun)
+	var dome := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radial_segments = 32
+	sph.rings = 16
+	dome.mesh = sph
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://src/world/sky.gdshader")
+	sm.render_priority = 100        # tras el resto de opacos: solo pinta el cielo que se ve
+	sm.set_shader_parameter("clouds", load("res://assets/world/nubes.png"))
+	sm.set_shader_parameter("sun_dir", sun.basis.z)
+	dome.material_override = sm
+	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dome.custom_aabb = AABB(Vector3.ONE * -500, Vector3.ONE * 1000)
+	add_child(dome)
 
 
 func _terrain() -> void:
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.roughness = 1.0
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	for c in bake.chunks:
-		var mi := MeshInstance3D.new()
-		mi.mesh = c
-		mi.material_override = m
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://src/world/ground.gdshader")
+	m.set_shader_parameter("soil", load("res://assets/world/suelo.png"))
+	m.set_shader_parameter("clouds", load("res://assets/world/nubes.png"))
+	for far: bool in [false, true]:
+		for c: ArrayMesh in (bake.chunks_far if far else bake.chunks):
+			var mi := MeshInstance3D.new()
+			mi.mesh = c
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			_chunks.append([mi, far])
 	var b := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var hs := HeightMapShape3D.new()
 	hs.map_width = GeoMap.N
 	hs.map_depth = GeoMap.N
-	# escala uniforme = STEP: las alturas se guardan divididas
-	var h := bake.collision.duplicate()
-	for i in h.size():
-		h[i] /= GeoMap.STEP
-	hs.map_data = h
+	hs.map_data = bake.heights
 	cs.shape = hs
-	cs.scale = Vector3.ONE * GeoMap.STEP
 	b.add_child(cs)
 	var pm := PhysicsMaterial.new()
 	pm.friction = 0.9
 	b.physics_material_override = pm
 	add_child(b)
+
+
+## Límites del mundo: volúmenes macizos de caras rectas y verticales en su propia capa.
+## Al no estar en la capa del terreno, la cámara, las ruedas y el dedo los ignoran.
+func _limits() -> void:
+	var b := StaticBody3D.new()
+	b.name = "Limites"
+	b.collision_layer = WoodPiece.L_LIMIT
+	b.collision_mask = 0
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.0
+	b.physics_material_override = pm
+	var hy := (GeoMap.WALL_TOP + 20.0) * 0.5
+	for q: Array in GeoMap.barriers():
+		var cs := Props.box_shape(Vector3(q[0].x, GeoMap.WALL_TOP - hy, q[0].y), Vector3(q[1].x, hy, q[1].y) * 2.0)
+		cs.rotation.y = -(q[2] as Vector2).angle()
+		b.add_child(cs)
+	for half in GeoMap.lake_halves():
+		var pts := PackedVector3Array()
+		for v in half:
+			pts.append(Vector3(v.x, -20.0, v.y))
+			pts.append(Vector3(v.x, GeoMap.WALL_TOP, v.y))
+		var cs := CollisionShape3D.new()
+		var s := ConvexPolygonShape3D.new()
+		s.points = pts
+		cs.shape = s
+		b.add_child(cs)
+	add_child(b)
+	# valla visible, en grupos de unos 40 m para que se descarte por distancia
+	var groups := {}
+	for x in bake.fence:
+		var k := Vector2i((Vector2(x.origin.x, x.origin.z) / 40.0).floor())
+		if not groups.has(k):
+			groups[k] = []
+		groups[k].append(x)
+	var n := Props.make("valla")
+	var mesh: Mesh = Props.meshes(n)[0].mesh
+	n.free()
+	for k: Vector2i in groups:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = groups[k].size()
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, groups[k][i])
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.material_override = Props.material()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 95.0
+		add_child(mi)
 
 
 func _water() -> void:
@@ -225,6 +279,7 @@ func _buildings() -> void:
 	for x in 3:
 		var px := -9.0 + x * 5.6
 		shop.spawn_pads.append(Transform3D(Basis(Vector3.UP, 0.0), Vector3(px, GeoMap.height(px, 118), 118)))
+		shop.trailer_pads.append(Transform3D(Basis(), Vector3(px - 0.6, GeoMap.height(px, 132), 132)))
 	sale = _place(SalePoint.new(), 17, 110) as SalePoint
 	# puente
 	for i in 18:
@@ -241,6 +296,12 @@ func apply_quality(q: int) -> void:
 	sun.shadow_enabled = true
 	for g in _grass:
 		g.visibility_range_end = [38.0, 58.0, 85.0][q] if g.get_meta("grass") else 120.0
+	var near: float = [56.0, 66.0, 90.0][q]      # al centro del bloque: el detalle cubre siempre 25 m o más
+	for c: Array in _chunks:
+		if c[1]:
+			c[0].visibility_range_begin = near
+		else:
+			c[0].visibility_range_end = near
 	for t in trees:
 		var r: float = [26.0, 40.0, 60.0][q]
 		t._leaf.visibility_range_end = r
@@ -263,8 +324,9 @@ func _process(dt: float) -> void:
 		return
 	_bird -= dt
 	if _bird < 0.0:
-		_bird = randf_range(5.0, 14.0)
-		Sfx.at("pajaro", Game.player.global_position + Vector3(randf_range(-14, 14), 7, randf_range(-14, 14)), -10.0)
+		_bird = randf_range(9.0, 22.0)
+		var dir := Vector2.from_angle(randf() * TAU) * randf_range(14.0, 26.0)
+		Sfx.at("pajaro", Game.player.global_position + Vector3(dir.x, 8, dir.y), -14.0, 1.0, 0.05, Sfx.AMBIENT)
 	var pp := Game.player.global_position
 	var z := GeoMap.zone_at(Vector2(pp.x, pp.z))
 	if z != _zone and Game.zones.has(z) and pp.distance_to(Vector3(DB.zones[z]["center"].x, pp.y, DB.zones[z]["center"].y)) < 72.0:

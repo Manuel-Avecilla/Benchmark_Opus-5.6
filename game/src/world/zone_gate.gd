@@ -18,7 +18,8 @@ func _ready() -> void:
 	add_child(b)
 	_arm = b.find_child("arm", true, false)
 	_block = StaticBody3D.new()
-	_block.add_child(Props.box_shape(Vector3(0, 3, 0), Vector3(14, 8, 0.5)))
+	_block.collision_layer = WoodPiece.L_LIMIT
+	_block.add_child(Props.box_shape(Vector3(0, 30, 0), Vector3(14, 80, 1.0)))      # tan alta como los demás límites
 	add_child(_block)
 	_info = Node3D.new()
 	_info.position = Vector3(0, 3.1, 0)

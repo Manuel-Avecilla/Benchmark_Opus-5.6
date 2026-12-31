@@ -103,6 +103,8 @@ def camioneta():
     b.box((0, .88, -2.24), (.95, .22, .10), DARK, .04)
     b.box((0, .60, 2.36), (1.70, .20, .14), STEEL, .05)
     b.box((0, .74, 2.52), (1.70, .07, .38), C2, .03)                          # portón bajado
+    b.box((0, .44, 2.52), (.14, .10, .50), DARK, .03)                         # enganche
+    b.ball((0, .52, 2.75), .075, STEEL)
     return [b] + [_wheel(f'wheel_{n}', (sx * .84, .40, z), .40, .28, CREAM)
                   for n, sx, z in (('fl', -1, -1.38), ('fr', 1, -1.38), ('rl', -1, 1.38), ('rr', 1, 1.38))]
 
@@ -135,6 +137,8 @@ def _truck(color, z0, z1, crane):
         for i in range(k):
             b.box((sx * 1.19, 1.62, bz0 + .7 + i * (L - 1.2) / (k - 1)), (.10, 1.05, .14), YEL, .03)
         b.box((sx * 1.0, .95, z1 + .01), (.22, .14, .08), RED, .03)
+    b.box((0, .66, z1 + .10), (.22, .14, .40), DARK, .04)                     # enganche
+    b.ball((0, .74, z1 + .25), .09, STEEL)
     parts = [b]
     r = .50
     for n, z in (('f', z0 + 1.15), ('m', z1 - 2.35), ('r', z1 - 1.15)):
@@ -577,6 +581,68 @@ def barrera():
     for i in range(7):
         a.box((-3.0 + i, .85, 0), (.06, .5, .06), STEEL, .01)
     return [p, a]
+
+
+def _tongue(b, y, z0, z1, w):
+    """Lanza en V desde la caja (z1, semiancho w) hasta el cabezal (z0)."""
+    import math
+    L = math.hypot(z1 - z0, w)
+    a = math.degrees(math.atan2(w, z1 - z0))
+    for s in (-1, 1):
+        b.box((s * w / 2, y, (z0 + z1) / 2), (.10, .12, L), DARK, .03, rot=(0, s * a, 0))
+    b.box((0, y + .03, z0 + .06), (.20, .16, .36), STEEL, .05)
+
+
+def _leg(y, z):
+    g = Part('leg')
+    g.cyl((0, y / 2 + .02, z), .045, y, STEEL, n=10)
+    g.box((0, .04, z), (.24, .07, .24), DARK, .02)
+    return g
+
+
+@model
+def remolque_ligero():
+    b, C = Part('body'), '#e0a13a'
+    b.box((0, .60, .35), (1.5, .12, 2.6), DARK, .03)
+    b.box((0, .70, .35), (1.72, .08, 2.7), '#5b616c', .02)                    # suelo, cara superior y=.74
+    for i in range(5):
+        b.box((-.6 + i * .3, .742, .35), (.07, .015, 2.5), '#737a86', .005)
+    for s in (-1, 1):
+        b.box((s * .84, .93, .35), (.07, .38, 2.7), C, .03)
+        b.box((s * .96, .84, .50), (.24, .07, .98), DARK, .03)                # guardabarros
+        b.box((s * .70, .66, 1.72), (.22, .13, .06), RED, .02)
+        for z in (-.95, .35, 1.62):
+            b.box((s * .88, .95, z), (.05, .46, .10), '#b97f22', .02)
+    b.box((0, .93, -.98), (1.72, .38, .07), C, .03)
+    _tongue(b, .50, -2.22, -.95, .55)
+    return [b, _leg(.46, -1.75)] + [_wheel(f'wheel_{n}', (s * .97, .34, .50), .34, .20, CREAM) for n, s in (('l', -1), ('r', 1))]
+
+
+def _logtrailer(color, z0, z1, axles, tongue, stakes):
+    b = Part('body')
+    b.box((0, .80, (z0 + z1) / 2), (1.0, .24, z1 - z0 - .3), DARK, .05)
+    L, c = z1 - z0, (z0 + z1) / 2
+    b.box((0, 1.05, c), (2.44, .14, L), '#5b616c', .04)                       # suelo, cara superior y=1.12
+    for i in range(7):
+        b.box((-.99 + i * .33, 1.122, c), (.09, .015, L - .2), WOOD_D, .005)
+    b.box((0, 1.62, z0 + .06), (2.44, 1.0, .12), color, .05)
+    for s in (-1, 1):
+        b.box((s * 1.20, 1.02, c), (.08, .20, L), color, .03)
+        for i in range(stakes):
+            b.box((s * 1.19, 1.62, z0 + .7 + i * (L - 1.2) / (stakes - 1)), (.10, 1.05, .14), color, .03)
+        b.box((s * 1.0, .95, z1 + .01), (.22, .14, .08), RED, .03)
+    _tongue(b, .72, tongue, z0 + .1, .5)
+    parts = [b, _leg(.70, tongue + .75)]
+    for i, z in enumerate(axles):
+        for n, s in (('l', -1), ('r', 1)):
+            parts.append(_wheel(f'wheel_{i}{n}', (s * .98, .5, z), .50, .36, CREAM))
+    return parts
+
+
+@model
+def remolque_maderero(): return _logtrailer('#d9583f', -2.9, 3.2, (.75, 1.9), -4.35, 4)
+@model
+def remolque_gondola(): return _logtrailer('#7a5fb0', -4.3, 4.6, (.9, 2.1, 3.3), -5.85, 5)
 
 
 @model

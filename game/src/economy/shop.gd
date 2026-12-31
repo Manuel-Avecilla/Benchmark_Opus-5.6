@@ -4,6 +4,7 @@ extends Node3D
 
 var _clerk: Character
 var spawn_pads: Array[Transform3D] = []
+var trailer_pads: Array[Transform3D] = []
 
 
 func _ready() -> void:
@@ -53,17 +54,19 @@ func buy_tool(id: String) -> bool:
 
 
 func buy_vehicle(id: String) -> bool:
-	var spot := _free_pad()
+	var tr := DB.trailers.has(id)
+	var pads := trailer_pads if tr else spawn_pads
+	var spot := _free_pad(pads)
 	if spot < 0:
-		Game.notify("El aparcamiento está lleno: retira algún vehículo", "camion", Color("ffd27a"))
+		Game.notify("No queda sitio: retira algún remolque" if tr else "El aparcamiento está lleno: retira algún vehículo", "camion", Color("ffd27a"))
 		Sfx.ui("error")
 		return false
-	if not Game.spend(DB.vehicles[id]["price"]):
+	if not Game.spend(DB.item(id)["price"]):
 		return false
 	var v := Vehicle.create(id)
 	Game.world.add_child(v)
-	v.global_transform = spawn_pads[spot].translated(Vector3(0, 0.35, 0))
-	Game.add_stat("vehicles", 1)
+	v.global_transform = pads[spot].translated(Vector3(0, 0.35, 0))
+	Game.add_stat("trailers" if tr else "vehicles", 1)
 	_bought()
 	return true
 
@@ -77,11 +80,11 @@ func buy_pack(id: String) -> bool:
 	return true
 
 
-func _free_pad() -> int:
-	for i in spawn_pads.size():
+func _free_pad(pads: Array[Transform3D]) -> int:
+	for i in pads.size():
 		var ok := true
 		for v: Node3D in get_tree().get_nodes_in_group("vehicle"):
-			if v.global_position.distance_to(spawn_pads[i].origin) < 4.5:
+			if v.global_position.distance_to(pads[i].origin) < 4.5:
 				ok = false
 		if ok:
 			return i

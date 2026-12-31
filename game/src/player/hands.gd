@@ -1,22 +1,49 @@
 class_name Hands
 extends Node3D
-## Selección de objetivos, corte (hacha y motosierra) y agarre suspendido.
+## Selección de objetivos, corte (hacha y motosierra) y manipulación de objetos.
+##
+## Hay dos formas de mover algo. Con el dedo encima, la pieza va adonde se señala (suelo, caja,
+## pila o aire) y se suelta al levantarlo. Con el botón de coger se lleva en brazos: conserva la
+## posición relativa al jugador y se puede recolocar arrastrándola o tocando dónde dejarla.
 
 signal target_changed
 
 const REACH := 2.7
+const GRAB_REACH := 3.6           ## hasta dónde se alcanza un objeto tocándolo
+const ARM := 4.6                  ## hasta dónde se puede llevar con el dedo
+const ARM_CRANE := 10.0
 const LIFT_FORCE := 1050.0        ## N que puede ejercer el jugador
 const HOLD_DIST := 1.75
+const SELECT_DIST := 60.0
+const PICK := WoodPiece.L_WOOD | WoodPiece.L_WORLD | WoodPiece.L_BELT | WoodPiece.L_TOOL | WoodPiece.L_VEHICLE
 
 var player: Player
-var target: Object = null          ## WoodPiece o ForestTree enfocado
+var target: Object = null          ## WoodPiece, ToolItem o ForestTree al alcance
+var selected: Object = null        ## lo último que se tocó, esté cerca o lejos
 var cut_pos := 0.0                 ## m desde la base (pieza) o altura (árbol)
 var working := false
-var held: WoodPiece = null
-var hold_side := false             ## pieza cruzada (true) o alineada con la marcha
+var held: RigidBody3D = null       ## WoodPiece o ToolItem
+var dragging := false              ## el dedo está guiando la pieza
 var crane: Vehicle = null
-var _grab_t := 0.0
-var _manual: Object = null         ## objetivo fijado con el dedo
+var _grab_t := 0.0                 ## punto agarrado, en m desde la base
+var _finger := Vector2.ZERO
+var _by_finger := false            ## se cogió arrastrando: al levantar el dedo se suelta
+var _off := Vector3.ZERO           ## del punto señalado al punto agarrado
+var _yaw := 0.0                    ## rumbo del eje de la pieza
+var _pitch := 0.0                  ## 0 tumbada · PI/2 de pie
+var _own_yaw := false              ## el jugador ha elegido el giro: no se realinea sola
+var _r := HOLD_DIST                ## posición en brazos: distancia y ángulo respecto a la marcha
+var _ang := 0.0
+var _air := 0.0                    ## altura extra elegida con el dedo
+var _facing := 0.0
+var _place := Vector3.INF          ## destino fijado tocando el suelo mientras se lleva algo
+var _place_t := 0.0
+var _goal := Vector3.ZERO
+var _far_t := 0.0
+var _snag := 0.0                   ## m extra de altura para librar un obstáculo
+var _foot: MeshInstance3D
+var _foot_mat: ShaderMaterial
+var _hl_sel: StandardMaterial3D
 var _manual_t := -1.0
 var _manual_from := Vector3.ZERO
 var _swing := 0.0
@@ -35,6 +62,17 @@ func _ready() -> void:
 	_hl.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_hl.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_hl.albedo_color = Color(1, 0.95, 0.7, 0.16)
+	_hl_sel = _hl.duplicate()
+	_hl_sel.albedo_color = Color(1, 0.78, 0.25, 0.34)
+	_foot = MeshInstance3D.new()
+	_foot.mesh = PlaneMesh.new()
+	(_foot.mesh as PlaneMesh).size = Vector2.ONE
+	_foot_mat = ShaderMaterial.new()
+	_foot_mat.shader = load("res://src/player/footprint.gdshader")
+	_foot.material_override = _foot_mat
+	_foot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_foot.visible = false
+	add_child(_foot)
 	_marker = MeshInstance3D.new()
 	var cy := CylinderMesh.new()
 	cy.cap_top = false
@@ -76,7 +114,7 @@ func has_target() -> bool:
 func target_point() -> Vector3:
 	if target is WoodPiece:
 		return target.axis_point(cut_pos)
-	return target.global_position + Vector3(0, cut_pos, 0)
+	return target.global_position + (Vector3(0, cut_pos, 0) if target is ForestTree else Vector3.ZERO)
 
 
 func speed_factor() -> float:
@@ -95,9 +133,13 @@ func anim_speed() -> float:
 
 func _physics_process(dt: float) -> void:
 	_warn = maxf(0.0, _warn - dt)
+	if selected != null and not _alive(selected):
+		selected = null
 	if player.vehicle:
 		_set_target(null)
+		select(null)
 		_marker.visible = false
+		_foot.visible = false
 		return
 	if held:
 		_hold(dt)
@@ -112,15 +154,21 @@ func _physics_process(dt: float) -> void:
 		if working:
 			_work(dt)
 	_update_marker()
+	_update_foot()
+
+
+func _alive(o: Object) -> bool:
+	return o != null and is_instance_valid(o) and not o.is_queued_for_deletion()
 
 
 func _find_target() -> void:
 	var pp := player.global_position + Vector3(0, 0.7, 0)
-	if _manual != null:
-		if is_instance_valid(_manual) and not _manual.is_queued_for_deletion() and _dist_to(_manual, pp) < REACH + 0.9 and _selectable(_manual):
-			_set_target(_manual)
+	if selected != null:
+		if _node_dist(selected) > SELECT_DIST + 10.0:
+			select(null)
+		elif _handy(selected) and _selectable(selected) and in_reach(selected):
+			_set_target(selected)
 			return
-		_manual = null
 	if working and has_target() and _dist_to(target, pp) < REACH + 0.4 and _selectable(target):
 		return
 	var q := PhysicsShapeQueryParameters3D.new()
@@ -128,7 +176,7 @@ func _find_target() -> void:
 	s.radius = REACH
 	q.shape = s
 	q.transform.origin = pp + player.forward() * 0.6
-	q.collision_mask = WoodPiece.L_WOOD | WoodPiece.L_WORLD | WoodPiece.L_BELT
+	q.collision_mask = WoodPiece.L_WOOD | WoodPiece.L_TREE | WoodPiece.L_BELT | WoodPiece.L_TOOL
 	var best: Object = null
 	var bs := INF
 	for h in get_world_3d().direct_space_state.intersect_shape(q, 48):
@@ -137,7 +185,7 @@ func _find_target() -> void:
 			if not o.has_meta("tree"):
 				continue
 			o = o.get_meta("tree")
-		if not (o is WoodPiece or o is ForestTree) or not _selectable(o):
+		if not _handy(o) or not _selectable(o):
 			continue
 		var c := _closest(o, pp + player.forward() * 0.5)
 		var d := c - pp
@@ -145,12 +193,19 @@ func _find_target() -> void:
 		var score := flat.length() + absf(d.y) * 0.35 - 1.1 * player.forward().dot(flat.normalized())
 		if o is ForestTree:
 			score += 0.25
+		elif o is ToolItem:
+			score += 0.5
 		if o == target:
 			score -= 0.3
 		if flat.length() < REACH and score < bs:
 			bs = score
 			best = o
 	_set_target(best)
+
+
+## Cosas que se manejan con las manos (el resto se usa con el botón de acción).
+func _handy(o: Object) -> bool:
+	return o is WoodPiece or o is ForestTree or o is ToolItem
 
 
 func _selectable(o: Object) -> bool:
@@ -160,54 +215,281 @@ func _selectable(o: Object) -> bool:
 
 
 func _closest(o: Object, p: Vector3) -> Vector3:
-	if o is WoodPiece:
-		return o.axis_point(o.axis_t(p)) if o.data.is_round() else o.global_position
+	if o is WoodPiece or o is ToolItem:
+		return o.axis_point(o.axis_t(p))
 	return o.global_position + Vector3(0, 0.7, 0)
 
 
 func _dist_to(o: Object, p: Vector3) -> float:
 	var d := _closest(o, p) - p
-	var r: float = o.data.r0 if o is ForestTree or o.data.is_round() else 0.0
+	var r: float = o.data.r0 if o is ForestTree else o.grab_radius()
 	return maxf(0.0, Vector2(d.x, d.z).length() - r)
+
+
+func _node_dist(o: Object) -> float:
+	var n: Node3D = o
+	var p: Vector3 = n.interact_pos() if n.has_method("interact_pos") else n.global_position
+	return Vector2(p.x - player.global_position.x, p.z - player.global_position.z).length()
+
+
+## ¿Se puede actuar ya sobre este objeto, o hay que acercarse?
+func in_reach(o: Object) -> bool:
+	if not _alive(o):
+		return false
+	if _handy(o):
+		var far := GRAB_REACH
+		if o is WoodPiece and _crane_near():
+			far = ARM_CRANE - 1.0
+		return _dist_to(o, player.global_position + Vector3(0, 0.7, 0)) < far
+	return _node_dist(o) < (float(o.interact_range()) if o.has_method("interact_range") else 3.0) + 0.4
+
+
+func can_hold(o: Object) -> bool:
+	return o is WoodPiece or o is ToolItem
 
 
 func _set_target(o: Object) -> void:
 	if o == target and (o == null or is_instance_valid(target)):
 		return
-	if target != null and is_instance_valid(target) and target is WoodPiece:
-		target.set_highlight(null)
+	var old: Object = target if target != null and is_instance_valid(target) else null
 	target = o
-	if o is WoodPiece:
-		o.set_highlight(_hl)
+	_paint(old)
+	_paint(o)
 	target_changed.emit()
 
 
-## El jugador toca un punto de la pantalla: fija objetivo y punto de corte.
-func tap(screen: Vector2) -> bool:
+func select(o: Object) -> void:
+	if o == selected:
+		return
+	var old: Object = selected if selected != null and is_instance_valid(selected) else null
+	selected = o
+	_manual_t = -1.0
+	_paint(old)
+	_paint(o)
+
+
+func _paint(o: Object) -> void:
+	if o != null and is_instance_valid(o) and o.has_method("set_highlight"):
+		o.set_highlight(_hl_sel if o == selected else (_hl if o == target else null))
+
+
+## ------------------------------------------------------------------ dedo
+
+func _ray(screen: Vector2, mask: int, exclude: Array[RID] = []) -> Dictionary:
 	var cam: Camera3D = Game.camera.cam
 	var from := cam.project_ray_origin(screen)
-	var q := PhysicsRayQueryParameters3D.create(from, from + cam.project_ray_normal(screen) * 60.0, WoodPiece.L_WOOD | WoodPiece.L_WORLD | WoodPiece.L_BELT)
-	var h := get_world_3d().direct_space_state.intersect_ray(q)
+	var q := PhysicsRayQueryParameters3D.create(from, from + cam.project_ray_normal(screen) * SELECT_DIST * 1.3, mask)
+	q.exclude = exclude
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+## De un cuerpo físico al objeto de juego al que pertenece.
+func _owner_of(c: Object) -> Object:
+	if c is WoodPiece or c is ToolItem or c is Vehicle:
+		return c
+	if c is StaticBody3D and c.has_meta("tree"):
+		return c.get_meta("tree") if _selectable(c.get_meta("tree")) else null
+	var n: Node = c
+	while n != null and n != Game.world:
+		if n.is_in_group("interact"):
+			return n if not n.interact_info().is_empty() else null
+		n = n.get_parent()
+	return null
+
+
+## Objeto bajo el dedo. Un dedo tapa bastante pantalla: si el centro no acierta se prueba
+## alrededor, y los árboles también responden al tocar la copa.
+func pick(screen: Vector2) -> Dictionary:
+	var k: float = Game.hud.root.size.y / 720.0
+	for ring: Array in [[0.0, 1], [16.0, 6], [34.0, 10]]:
+		var best := {}
+		var bd := INF
+		for i: int in ring[1]:
+			var s: Vector2 = screen + Vector2.from_angle(TAU * i / ring[1] + 0.3) * ring[0] * k
+			var h := _ray(s, PICK, [player.get_rid()])
+			if h.is_empty():
+				continue
+			var o := _owner_of(h["collider"])
+			if o is Vehicle:
+				# la carga asoma tras el costado de la caja: si el dedo cae sobre ella, es lo que se quiere
+				var w := _ray(s, WoodPiece.L_WOOD)
+				if w and w["position"].distance_to(h["position"]) < 1.6 and o.carries(w["position"]):
+					h = w
+					o = w["collider"]
+			if o == null:
+				continue
+			# en los anillos gana lo que se maneja con las manos frente al mobiliario
+			var d: float = h["position"].distance_to(player.global_position) + (0.0 if _handy(o) else 6.0)
+			if d < bd:
+				bd = d
+				best = {"o": o, "p": h["position"]}
+		if not best.is_empty():
+			return best
+	return _pick_crown(screen)
+
+
+func _pick_crown(screen: Vector2) -> Dictionary:
+	var cam: Camera3D = Game.camera.cam
+	var a := cam.project_ray_origin(screen)
+	var b := a + cam.project_ray_normal(screen) * SELECT_DIST
+	var wall := _ray(screen, WoodPiece.L_WORLD | WoodPiece.L_VEHICLE)
+	var limit: float = a.distance_to(wall["position"]) if wall else INF
+	var best := {}
+	for t: ForestTree in Game.world.trees:
+		if not t.can_cut() or t.global_position.distance_squared_to(player.global_position) > SELECT_DIST * SELECT_DIST:
+			continue
+		var foot := t.global_position
+		var c := Geometry3D.get_closest_points_between_segments(a, b, foot + Vector3(0, t.data.length * 0.3, 0), foot + Vector3(0, t.data.length, 0))
+		var d := a.distance_to(c[0])
+		if c[0].distance_to(c[1]) < t.data.length * 0.15 and d < limit:
+			limit = d
+			best = {"o": t, "p": foot + Vector3(0, 0.55, 0)}
+	return best
+
+
+## Toque corto. Devuelve true si ha servido para algo.
+func tap(screen: Vector2) -> bool:
+	if held:
+		return _place_at(screen)
+	var h := pick(screen)
 	if h.is_empty():
+		select(null)
 		return false
-	var o: Object = h["collider"]
-	if o is StaticBody3D and o.has_meta("tree"):
-		o = o.get_meta("tree")
-	if not (o is WoodPiece or o is ForestTree) or not _selectable(o):
-		_manual = null
-		return false
-	if _dist_to(o, player.global_position + Vector3(0, 0.7, 0)) > REACH + 0.9:
-		return false
-	_manual = o
-	_manual_t = o.axis_t(h["position"]) if o is WoodPiece else h["position"].y - o.global_position.y
-	_manual_from = player.global_position
-	_set_target(o)
+	var o: Object = h["o"]
+	var again := o == selected
+	select(o)
+	if o is WoodPiece or o is ForestTree:
+		_manual_t = o.axis_t(h["p"]) if o is WoodPiece else h["p"].y - o.global_position.y
+		_manual_from = player.global_position
+		_scan = 0.0
+	elif again:
+		# segundo toque: usar (equipar, subir, abrir la tienda…)
+		if in_reach(o):
+			o.interact()
+			return true
+		Game.notify("Acércate más", "mano", Color("ffd27a"))
 	Sfx.ui("clic", -14.0)
 	return true
 
 
+## 2: arrastrar ya mueve el objeto · 1: hace falta mantener pulsado · 0: no hay nada que coger
+func drag_kind(screen: Vector2) -> int:
+	if held:
+		var h := _ray(screen, PICK, [player.get_rid()])
+		if h and h["collider"] == held:
+			return 2
+		var cam: Camera3D = Game.camera.cam
+		return 2 if cam.unproject_position(held.global_position).distance_to(screen) < 90.0 * Game.hud.root.size.y / 720.0 else 0
+	var q := pick(screen)
+	if q.is_empty() or not can_hold(q["o"]) or not in_reach(q["o"]):
+		return 0
+	return 2 if q["o"] == selected else 1
+
+
+func begin_drag(screen: Vector2) -> bool:
+	_finger = screen
+	_place = Vector3.INF
+	if held:
+		_off = Vector3.ZERO
+		_by_finger = false
+	else:
+		var q := pick(screen)
+		if q.is_empty() or not can_hold(q["o"]) or not in_reach(q["o"]) or player.vehicle:
+			return false
+		select(q["o"])
+		if not grab(q["o"]):
+			return false
+		_grab_t = held.axis_t(q["p"])
+		_by_finger = true
+		_own_yaw = true
+	dragging = true
+	# lo que se toca queda bajo el dedo, sin saltos al empezar
+	var a: Vector3 = held.axis_point(_grab_t)
+	var g: Vector3 = _pointed()["p"]
+	_off = Vector3(a.x - g.x, 0, a.z - g.z).limit_length(1.4)
+	return true
+
+
+func drag_to(screen: Vector2) -> void:
+	_finger = screen
+
+
+func end_drag() -> void:
+	if not dragging:
+		return
+	dragging = false
+	if held == null:
+		return
+	if _by_finger:
+		release()
+	else:
+		_keep_here()
+
+
+## Pasa la posición actual a coordenadas relativas al jugador.
+func _keep_here() -> void:
+	var d := _goal - player.global_position
+	_r = clampf(Vector2(d.x, d.z).length(), 0.6, arm() + held.grab_length() * 0.5)
+	_ang = wrapf(atan2(-d.x, -d.z) - player.facing, -PI, PI)
+	_facing = player.facing
+	_own_yaw = true
+
+
+## Llevando algo en brazos, tocar un sitio lo deja allí.
+func _place_at(screen: Vector2) -> bool:
+	_finger = screen
+	_off = Vector3.ZERO
+	var g := _pointed()
+	if not g["near"]:
+		Game.notify("Acércate más para dejarlo ahí", "mano", Color("ffd27a"))
+		return false
+	_place = g["p"]
+	_place_t = 0.0
+	_grab_t = held.grab_length() * 0.5
+	Sfx.ui("clic", -14.0)
+	return true
+
+
+func arm() -> float:
+	return ARM_CRANE if crane else ARM
+
+
+## Punto del mundo señalado por el dedo, limitado a lo que alcanzan los brazos. Más allá del
+## alcance la pieza se eleva siguiendo el dedo: así se elige también la altura.
+func _pointed() -> Dictionary:
+	var cam: Camera3D = Game.camera.cam
+	var from := cam.project_ray_origin(_finger)
+	var dir := cam.project_ray_normal(_finger)
+	var ex: Array[RID] = [player.get_rid(), held.get_rid()]
+	var h := _ray(_finger, PICK, ex)
+	var pp := player.global_position
+	var far := arm()
+	var pt: Vector3 = h["position"] if h else from + dir * SELECT_DIST
+	var flat := Vector2(pt.x - pp.x, pt.z - pp.z)
+	if h and flat.length() <= far + 0.8 and absf(pt.y - pp.y) < 4.5:
+		var air := 0.0
+		if h["normal"].y < 0.4:                       # un lateral: junto a él y a la altura del dedo
+			pt += h["normal"] * (held.grab_radius() + 0.05)
+			air = maxf(0.0, pt.y - pp.y)
+		if flat.length() > far:
+			pt = Vector3(pp.x, pt.y, pp.z) + Vector3(flat.x, 0, flat.y).normalized() * far
+		return {"p": pt, "near": true, "air": air, "top": pt.y}
+	# el rayo sale del cilindro de alcance: se toma el punto de salida
+	var o2 := Vector2(from.x - pp.x, from.z - pp.z)
+	var d2 := Vector2(dir.x, dir.z)
+	var a := d2.length_squared()
+	var t := 0.0
+	if a > 1e-5:
+		var b := o2.dot(d2)
+		var disc := b * b - a * (o2.length_squared() - far * far)
+		t = (-b + sqrt(disc)) / a if disc > 0.0 else -b / a
+	var e := from + dir * maxf(t, 0.0)
+	var ef := Vector2(e.x - pp.x, e.z - pp.z).limit_length(far)
+	return {"p": Vector3(pp.x + ef.x, pp.y, pp.z + ef.y), "near": false, "air": clampf(e.y - pp.y, 0.0, 3.0), "top": e.y}
+
+
 func _aim() -> void:
-	var manual := _manual == target and _manual_t >= 0.0
+	var manual := selected == target and _manual_t >= 0.0
 	if manual and player.global_position.distance_to(_manual_from) > 0.9:
 		_manual_t = -1.0
 		manual = false
@@ -218,9 +500,9 @@ func _aim() -> void:
 		else:
 			cut_pos = clampf(_manual_t if manual else 0.55, 0.25, 1.5)
 		return
-	var p: WoodPiece = target
-	if not p.data.is_round():
+	if not target is WoodPiece or not target.data.is_round():
 		return
+	var p: WoodPiece = target
 	var pp := player.global_position + player.forward() * 0.8
 	var t := _manual_t if manual else p.axis_t(pp)
 	if p.cut_done > 0.0 and absf(p.cut_t - t) < 0.35:
@@ -315,7 +597,7 @@ func _apply(work: float) -> void:
 		t.cut_done += work
 		if t.cut_done >= need:
 			working = false
-			_manual = null
+			select(null)
 			var p := t.fell(cut_pos, player.global_position)
 			Game.camera.shake(0.7)
 			Game.buzz(60)
@@ -329,7 +611,7 @@ func _apply(work: float) -> void:
 		p.touch()
 		if p.cut_done >= need:
 			working = false
-			_manual = null
+			select(null)
 			var at := target_point()
 			_set_target(null)
 			p.cut_at(cut_pos)
@@ -377,35 +659,58 @@ func _update_marker() -> void:
 ## ------------------------------------------------------------------ agarre
 
 func can_grab() -> bool:
-	return held == null and has_target() and target is WoodPiece and not player.vehicle
+	return held == null and has_target() and can_hold(target) and not player.vehicle
 
 
-func grab() -> void:
-	if not can_grab():
-		return
-	var p: WoodPiece = target
-	crane = _crane_near()
-	var limit := 100000.0 if crane else 650.0
-	if p.mass > limit:
+func grab(o: Object = null) -> bool:
+	if o == null:
+		if not can_grab():
+			return false
+		o = target
+	var p: RigidBody3D = o
+	crane = _crane_near() if p is WoodPiece else null
+	if p.mass > (100000.0 if crane else 650.0):
+		crane = null
 		Game.notify("Demasiado pesado: trocéalo o usa una grúa", "peso", Color("ff8a70"))
 		Sfx.ui("error")
-		return
+		return false
 	if p.carrier:
 		p.carrier.release_piece(p)
+	set_working(false)
+	_set_target(null)
 	_grab_t = p.axis_t(player.global_position + player.forward())
 	held = p
 	p.held = true
 	p.freeze = false
-	p.lod = 0
 	p.sleeping = false
 	p.can_sleep = false
+	p.continuous_cd = true          # a mano se mueve rápido: que no atraviese nada
 	p.touch()
 	p.add_collision_exception_with(player)
-	working = false
-	hold_side = p.data.length < 1.3
+	if p is WoodPiece:
+		p.lod = 0
+		Game.wood.wake_near(p.global_position, p.grab_length() * 0.5 + 0.8)
+	dragging = false
+	_by_finger = false
+	_place = Vector3.INF
+	_air = 0.0
+	_ang = 0.0
+	_far_t = 0.0
+	_snag = 0.0
+	_facing = player.facing
+	# conserva la postura que tenía; en brazos, lo largo se alinea con la marcha
+	var ax: Vector3 = p.grab_axis()
+	_pitch = PI * 0.5 if absf(ax.y) > 0.8 and p is WoodPiece and p.data.kind != "chips" else 0.0
+	_yaw = atan2(-ax.x, -ax.z) if Vector2(ax.x, ax.z).length() > 0.2 else player.facing
+	_own_yaw = false
+	var side: bool = p.grab_length() < 1.3
+	if side:
+		_yaw = player.facing + PI * 0.5
+	_r = HOLD_DIST + (p.grab_radius() + 0.35 if side else minf(p.grab_length() * 0.5, 2.4 if not crane else 4.0) + 0.2)
 	Game.add_stat("grabs", 1)
 	Sfx.at("coger", p.global_position, -4.0)
 	player.refresh_tools()
+	return true
 
 
 func _crane_near() -> Vehicle:
@@ -421,17 +726,21 @@ func release() -> void:
 	var p := held
 	held = null
 	crane = null
+	dragging = false
+	_place = Vector3.INF
 	_cable.visible = false
 	if is_instance_valid(p):
 		p.held = false
 		p.can_sleep = true
 		p.touch()
-		p.linear_velocity = p.linear_velocity.limit_length(3.0)
+		p.linear_velocity = p.linear_velocity.limit_length(2.5)
 		p.angular_velocity *= 0.3
+		select(p)                   # sigue a mano para volver a moverla
 		# devuelve la colisión con el jugador cuando ya no se tocan
 		var t := get_tree().create_timer(0.6)
 		t.timeout.connect(func() -> void:
 			if is_instance_valid(p) and p != held:
+				p.continuous_cd = false
 				p.remove_collision_exception_with(player))
 		Sfx.at("soltar", p.global_position, -4.0)
 	player.refresh_tools()
@@ -440,53 +749,100 @@ func release() -> void:
 ## Ni siquiera la grúa ni los brazos ignoran el peso: la fuerza está limitada y
 ## los troncos pesados se arrastran por un extremo en lugar de levantarse.
 func _hold(dt: float) -> void:
-	if not is_instance_valid(held) or held.is_queued_for_deletion():
+	if not _alive(held):
 		held = null
+		dragging = false
 		player.refresh_tools()
 		return
 	var p := held
+	var half: float = p.grab_length() * 0.5
+	var rad: float = p.grab_radius()
 	var fmax: float = crane.def["crane"] if crane else LIFT_FORCE
 	var weight := p.mass * 9.8
-	var liftable := weight < fmax * 0.72 and (p.data.length < 5.6 or crane != null)
-	var fwd := player.forward()
-	var r := p.data.max_diameter() * 0.5
-	var dist := HOLD_DIST + (r + 0.35 if hold_side else minf(p.data.length * 0.5, 2.4 if not crane else 4.0) + 0.2)
-	var goal := player.global_position + fwd * dist
-	var pitch: float = Game.camera.pitch
-	goal.y = _support_y(goal, fwd, p) + r + lerpf(0.75, 0.25, clampf(inverse_lerp(0.3, 1.1, pitch), 0.0, 1.0))
+	var liftable: bool = weight < fmax * 0.72 and (half < 2.8 or crane != null)
+	var pp := player.global_position
+	# en brazos la pieza gira con el jugador; con el dedo, el giro es del mundo
+	var turn := wrapf(player.facing - _facing, -PI, PI)
+	_facing = player.facing
+	if not dragging and not _place.is_finite():
+		_yaw += turn
+		if not _own_yaw and half >= 0.65:
+			var fw := player.facing if absf(wrapf(_yaw - player.facing, -PI, PI)) < PI * 0.5 else player.facing + PI
+			_yaw = lerp_angle(_yaw, fw, 1.0 - exp(-dt * 6.0))
+	var want := Vector3(-sin(_yaw), 0, -cos(_yaw)) * cos(_pitch) + Vector3.UP * sin(_pitch)
+	if p is WoodPiece and p.data.kind == "chips":
+		want = Vector3.UP
+	var gap := 0.14
+	var top := INF                 # altura señalada: evita apoyarse en lo que hay por encima
+	var grab_goal: Vector3
+	if dragging:
+		var g := _pointed()
+		grab_goal = g["p"] + _off
+		_air = g["air"]
+		top = g["top"]
+		_goal = grab_goal - want * Vector3(1, 0, 1) * (_grab_t - half)
+	elif _place.is_finite():
+		grab_goal = _place
+		_goal = _place
+		_air = 0.0
+		top = _place.y
+		gap = 0.05
+	else:
+		_goal = pp + Vector3(-sin(player.facing + _ang), 0, -cos(player.facing + _ang)) * _r
+		grab_goal = pp + player.forward() * 1.25
+		gap = lerpf(0.75, 0.25, clampf(inverse_lerp(0.3, 1.1, Game.camera.pitch), 0.0, 1.0)) if _air <= 0.0 else 0.2
+	var ground := _support_y(_goal, want, p, top)
+	var lift_h := rad * cos(_pitch) + half * sin(_pitch)
+	# el camino hasta allí también cuenta: pasa por encima de un costado en vez de chocar con él
+	var way := _goal - p.global_position
+	way.y = 0.0
+	if way.length() > 0.45:
+		for k: float in [0.0, 0.5]:
+			ground = maxf(ground, _support_y(p.global_position + way * k, p.grab_axis(), p, INF))
+	# si se engancha con algo, sube para librarlo
+	_snag = clampf(_snag + (dt * 2.0 if liftable and way.length() > 1.0 and p.linear_velocity.length() < 0.6 else -dt), 0.0, 1.4)
+	_goal.y = maxf(ground + lift_h + gap, pp.y + _air) + _snag
 	if liftable:
-		var err := goal - p.global_position
-		var vt := (err * 8.0).limit_length(7.5)
+		var err := _goal - p.global_position
+		# lo ligero responde al momento y lo pesado con más inercia
+		var agile := clampf(1.15 - p.mass / 160.0, 0.55, 1.0) if not crane else 0.7
+		var vt := (err * 9.0 * agile).limit_length(8.0 * agile)
+		# primero sube y luego avanza
+		var rise := clampf(1.25 - err.y / 0.45, 0.12, 1.0)
+		vt = Vector3(vt.x * rise, vt.y, vt.z * rise)
+		vt += player.velocity * Vector3(1, 0, 1) * (0.5 if err.length() < 1.5 else 0.0)
 		var f := (vt - p.linear_velocity) * p.mass / dt * 0.30 + Vector3(0, weight, 0)
 		p.apply_central_force(f.limit_length(fmax * 1.6))
-		# orientación: eje de la pieza a lo largo de la marcha o cruzado
-		var axis := p.global_basis.y
-		var want := (fwd.rotated(Vector3.UP, PI * 0.5) if hold_side else fwd)
-		if p.data.kind == "chips":
-			want = Vector3.UP
-		elif axis.dot(want) < 0.0:
-			want = -want
+		var axis: Vector3 = p.grab_axis()
 		var rot := axis.cross(want)
 		var ang := axis.angle_to(want)
-		var wv := rot.normalized() * minf(ang * 7.0, 5.0) if rot.length() > 0.001 else Vector3.ZERO
-		p.angular_velocity = p.angular_velocity.lerp(wv, 0.35)
+		var wv := rot.normalized() * minf(ang * 8.0, 6.0 * agile) if rot.length() > 0.001 else (p.global_basis.x * 2.0 if ang > 1.0 else Vector3.ZERO)
+		p.angular_velocity = p.angular_velocity.lerp(wv, 0.35 * agile)
+		_far_t = _far_t + dt if err.length() > 3.2 else 0.0
 	else:
 		# arrastre por el punto agarrado
-		var gp := p.axis_point(_grab_t)
-		var err := player.global_position + fwd * 1.25 + Vector3(0, 0.85, 0) - gp
+		var gp: Vector3 = p.axis_point(_grab_t)
+		var d := grab_goal - pp
+		d = Vector3(d.x, 0, d.z).limit_length(3.2)
+		var err := pp + d + Vector3(0, 0.85, 0) - gp
 		var vt := (err * 6.0).limit_length(5.0)
 		var pv := p.linear_velocity + p.angular_velocity.cross(gp - p.global_position)
 		var f := (vt - pv) * p.mass * 9.0 + Vector3(0, weight * 0.55, 0)
 		p.apply_force(f.limit_length(fmax * 1.5), gp - p.global_position)
-		if err.length() > 2.6:
-			release()
-			return
-	if p.global_position.distance_to(player.global_position) > 5.5 + p.data.length * 0.5:
+		_far_t = _far_t + dt if err.length() > 2.6 and not dragging else 0.0
+	if _far_t > 2.0 or _dist_to(p, pp + Vector3(0, 0.7, 0)) > arm() + 1.6:
+		Game.notify("Se te ha escapado", "mano", Color("ffd27a"))
 		release()
 		return
+	if _place.is_finite():
+		_place_t += dt
+		var e := _goal - p.global_position
+		if (e.length() < 0.10 and p.linear_velocity.length() < 0.5) or _place_t > (1.6 if liftable else 2.5):
+			release()
+			return
 	if crane:
 		var a: Vector3 = crane.crane_tip(p.global_position)
-		var b := p.global_position + Vector3(0, r, 0)
+		var b := p.global_position + Vector3(0, rad, 0)
 		_cable.visible = true
 		var y := (a - b).normalized()
 		var x := y.cross(Vector3.RIGHT if absf(y.x) < 0.9 else Vector3.FORWARD).normalized()
@@ -496,22 +852,70 @@ func _hold(dt: float) -> void:
 			release()
 
 
-## Altura de lo que hay debajo del objetivo: así la pieza se eleva sola sobre la caja del camión.
-func _support_y(goal: Vector3, fwd: Vector3, p: WoodPiece) -> float:
+## Altura de lo que hay debajo de la pieza a lo largo de su eje: así se eleva sola sobre la caja
+## del camión o una pila. No cuenta lo que quede por encima del techo o del punto señalado.
+func _support_y(goal: Vector3, axis: Vector3, p: RigidBody3D, pointed: float) -> float:
 	var space := get_world_3d().direct_space_state
+	var py := player.global_position.y
+	var from := py + 4.2
+	var ex: Array[RID] = [p.get_rid(), player.get_rid()]
+	if is_finite(pointed) and pointed < from - 1.0:
+		from = maxf(pointed + 0.9, py + 0.5)
+	else:
+		var up := PhysicsRayQueryParameters3D.create(player.global_position + Vector3(0, 1.2, 0), Vector3(player.global_position.x, from, player.global_position.z), WoodPiece.L_WORLD)
+		var roof := space.intersect_ray(up)
+		if roof:
+			from = roof["position"].y - 0.1
 	var top := GeoMap.height(goal.x, goal.z)
-	var half := 0.0 if hold_side else minf(p.data.length * 0.5, 2.5)
-	for k: float in [-0.85, 0.0, 0.85]:
-		var c := goal + fwd * half * k
-		var q := PhysicsRayQueryParameters3D.create(Vector3(c.x, player.global_position.y + 4.2, c.z), Vector3(c.x, player.global_position.y - 2.0, c.z),
-			WoodPiece.L_WORLD | WoodPiece.L_VEHICLE | WoodPiece.L_WOOD)
-		q.exclude = [p.get_rid(), player.get_rid()]
+	var half: Vector3 = axis * Vector3(1, 0, 1) * minf(p.grab_length() * 0.5, 2.6)
+	for k: float in [-0.92, -0.46, 0.0, 0.46, 0.92]:
+		var c := goal + half * k
+		var q := PhysicsRayQueryParameters3D.create(Vector3(c.x, from, c.z), Vector3(c.x, py - 3.0, c.z), PICK)
+		q.exclude = ex
 		var h := space.intersect_ray(q)
 		if h:
 			top = maxf(top, h["position"].y)
-	return minf(top, player.global_position.y + 2.9)
+	return minf(top, py + 2.9)
 
 
-func rotate_held() -> void:
-	hold_side = not hold_side
+## Un toque gira 45°; manteniendo pulsado gira de seguido (lo llama la interfaz).
+func rotate_held(a := PI * 0.25) -> void:
+	_yaw = wrapf(_yaw + a, -PI, PI)
+	_own_yaw = true
+
+
+## Tumbada ↔ inclinada ↔ de pie.
+func tilt_held() -> void:
+	_pitch = 0.0 if _pitch > 1.4 else _pitch + PI * 0.25
+	_own_yaw = true
 	Sfx.ui("clic", -10.0)
+
+
+## Huella en el suelo: dónde caerá lo que se lleva, o qué edificio o vehículo está elegido.
+func _update_foot() -> void:
+	var xf := Transform3D.IDENTITY
+	var hs := Vector2.ZERO
+	var col := Color(1, 0.85, 0.4, 0.75)
+	if held:
+		var ax: Vector3 = held.grab_axis()
+		var flat := Vector3(ax.x, 0, ax.z)
+		var half: float = held.grab_length() * 0.5
+		var rad: float = held.grab_radius()
+		hs = Vector2(rad + 0.06, maxf(rad, half * flat.length()) + 0.06)
+		var y := _support_y(held.global_position, ax, held, held.global_position.y)
+		var fw := flat.normalized() if flat.length() > 0.1 else Vector3.FORWARD
+		var n := GeoMap.normal(held.global_position.x, held.global_position.z) if y < GeoMap.height(held.global_position.x, held.global_position.z) + 0.1 else Vector3.UP
+		var x := fw.cross(n).normalized()
+		xf = Transform3D(Basis(x, n, x.cross(n)), Vector3(held.global_position.x, y + 0.05, held.global_position.z))
+		if held.global_position.y - y > half + 1.2:
+			col = Color(1, 0.5, 0.35, 0.75)
+	elif _alive(selected) and not selected.has_method("set_highlight"):
+		var n: Node3D = selected
+		var p: Vector3 = n.interact_pos() if n.has_method("interact_pos") else n.global_position
+		hs = Vector2(1.0, 1.0)
+		xf.origin = GeoMap.ground(p) + Vector3(0, 0.12, 0)
+	_foot.visible = hs != Vector2.ZERO
+	if _foot.visible:
+		_foot.global_transform = xf * Transform3D(Basis.from_scale(Vector3((hs.x + 0.15) * 2.0, 1, (hs.y + 0.15) * 2.0)), Vector3.ZERO)
+		_foot_mat.set_shader_parameter("half_size", hs)
+		_foot_mat.set_shader_parameter("color", col)

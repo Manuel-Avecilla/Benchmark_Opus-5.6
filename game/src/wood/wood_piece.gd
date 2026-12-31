@@ -8,6 +8,9 @@ const L_PLAYER := 4
 const L_VEHICLE := 8
 const L_TOOL := 16
 const L_BELT := 32
+const L_LIMIT := 64                   ## límites del mundo: chocan los cuerpos, no los rayos
+const L_TREE := 128                   ## árboles en pie (además de L_WORLD): permite buscarlos sin que
+                                      ## la consulta se llene con los triángulos del terreno
 
 enum Size { TINY, SMALL, MEDIUM, LARGE, GIANT }
 
@@ -38,7 +41,7 @@ func _ready() -> void:
 		_shared_pm.bounce = 0.02
 	physics_material_override = _shared_pm
 	collision_layer = L_WOOD
-	collision_mask = L_WORLD | L_WOOD | L_PLAYER | L_VEHICLE | L_TOOL
+	collision_mask = L_WORLD | L_WOOD | L_PLAYER | L_VEHICLE | L_TOOL | L_LIMIT
 	continuous_cd = false
 	max_contacts_reported = 1
 	contact_monitor = true
@@ -101,8 +104,17 @@ func size_class() -> Size:
 	return Size.GIANT
 
 
-func half_extent() -> float:
-	return data.length * 0.5
+func grab_axis() -> Vector3:
+	return global_basis.y
+
+
+func grab_length() -> float:
+	return data.length
+
+
+## Semigrosor de la sección (en los tableros, su media altura al ir tumbados).
+func grab_radius() -> float:
+	return data.max_diameter() * 0.5
 
 
 ## Punto del eje más cercano a una posición global, en metros desde la base.
@@ -169,7 +181,7 @@ func detach(vel := Vector3.ZERO) -> void:
 	carrier = null
 	freeze = false
 	collision_layer = L_WOOD
-	collision_mask = L_WORLD | L_WOOD | L_PLAYER | L_VEHICLE | L_TOOL
+	collision_mask = L_WORLD | L_WOOD | L_PLAYER | L_VEHICLE | L_TOOL | L_LIMIT
 	lod = 0
 	sleeping = false
 	linear_velocity = vel

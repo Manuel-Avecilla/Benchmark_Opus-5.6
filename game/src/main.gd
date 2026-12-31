@@ -4,7 +4,6 @@ extends Node3D
 
 static var skip_title := false
 static var new_game := false
-var _amb: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -43,13 +42,8 @@ func _ready() -> void:
 	else:
 		Save.apply_world(data)
 		cam.snap()
-	_amb = AudioStreamPlayer.new()
-	var s: AudioStreamOggVorbis = Sfx.stream("bosque").duplicate()
-	s.loop = true
-	_amb.stream = s
-	_amb.volume_db = -22.0
-	add_child(_amb)
-	_amb.play()
+	Sfx.ambient("bosque", self, -28.0)      # casi todo es canto de pájaros: muy de fondo
+	Sfx.ambient("viento", self, -33.0)
 	Game.apply_settings()
 	if skip_title or DisplayServer.get_name() == "headless":
 		start()

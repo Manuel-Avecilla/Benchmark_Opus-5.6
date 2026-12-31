@@ -2,7 +2,7 @@ extends Node
 ## Guardado automático en JSON, con escritura atómica y copia de seguridad.
 
 const PATH := "user://partida.json"
-const FORMAT := 1
+const FORMAT := 2           ## 2: terreno con relieve y límites rectos (0.6)
 var path := PATH               ## las pruebas usan otra ruta
 var enabled := true
 var _timer := 0.0
@@ -102,6 +102,7 @@ func apply_globals(d: Dictionary) -> void:
 
 
 func apply_world(d: Dictionary) -> void:
+	migrate(d)
 	Game.world.load_trees(d["trees"])
 	for p: Parcel in Game.world.parcels:
 		p.set_owned(Game.parcels.has(p.id))
@@ -109,16 +110,51 @@ func apply_world(d: Dictionary) -> void:
 			p.load_data(d["builds"][p.id])
 	for g: ZoneGate in get_tree().get_nodes_in_group("gate"):
 		g.refresh(false)
+	var list: Array[Vehicle] = []
 	for v: Dictionary in d["vehicles"]:
 		var n := Vehicle.create(v["id"])
 		Game.world.add_child(n)
 		n.load_data(v)
+		list.append(n)
+	for i in list.size():
+		var k := int(d["vehicles"][i].get("tug", -1))
+		if list[i] is Trailer and k >= 0 and k < list.size():
+			(list[i] as Trailer).hitch.call_deferred(list[k], true)
 	for t: Array in d["tools"]:
 		var n := ToolItem.create(t[0])
 		Game.world.add_child(n)
 		n.global_transform = Transform3D(Basis(Quaternion(t[4], t[5], t[6], t[7]).normalized()), Vector3(t[1], t[2] + 0.05, t[3]))
 	Game.wood.load_data(d["pieces"])
 	Game.player.load_data(d["player"])
+
+
+## Las partidas anteriores a 0.6 guardan alturas del terreno antiguo: se sube o baja cada cosa lo
+## que haya cambiado el suelo bajo ella y se saca de los nuevos límites lo que quede dentro.
+func migrate(d: Dictionary) -> void:
+	if int(d.get("format", 1)) >= 2:
+		return
+	var old: Image = load("res://assets/world/alturas_v1.res")
+	var fix := func(a: Array, i: int) -> void:
+		var x: float = a[i]
+		var z: float = a[i + 2]
+		var g := Vector2((x + 192.0) * 0.5, (z + 192.0) * 0.5).clamp(Vector2.ZERO, Vector2(191.99, 191.99))
+		var c := Vector2i(g)
+		var f := g - Vector2(c)
+		var h0 := lerpf(lerpf(old.get_pixel(c.x, c.y).r, old.get_pixel(c.x + 1, c.y).r, f.x), lerpf(old.get_pixel(c.x, c.y + 1).r, old.get_pixel(c.x + 1, c.y + 1).r, f.x), f.y)
+		var q := GeoMap.clamp_inside(Vector3(x, 0, z), 1.5)
+		a[i] = q.x
+		a[i + 2] = q.z
+		# nunca por debajo del suelo nuevo: el relieve cambia también entre los extremos de una pieza
+		a[i + 1] = GeoMap.height(q.x, q.z) + maxf(0.12, float(a[i + 1]) - h0)
+	fix.call(d["player"]["p"], 0)
+	for v: Dictionary in d["vehicles"]:
+		fix.call(v["p"], 0)
+		v["p"][1] += 0.25
+	for t: Array in d["tools"]:
+		fix.call(t, 1)
+	for p: Dictionary in d["pieces"]:
+		fix.call(p["p"], 0)
+	d["format"] = FORMAT
 
 
 func erase() -> void:

@@ -43,7 +43,7 @@ func _ready() -> void:
 	for m in [_wood, _leaf, _leaf_far]:
 		add_child(m)
 	_body = StaticBody3D.new()
-	_body.collision_layer = 1
+	_body.collision_layer = WoodPiece.L_WORLD | WoodPiece.L_TREE
 	_body.set_meta("tree", self)
 	_shape = CollisionShape3D.new()
 	_shape.shape = CylinderShape3D.new()
@@ -94,6 +94,10 @@ func _show_stump() -> void:
 	c.height = stump_h
 	c.radius = data.r0 * 1.1
 	_shape.position.y = stump_h * 0.5
+
+
+func set_highlight(m: Material) -> void:
+	_wood.material_overlay = m
 
 
 func can_cut() -> bool:
@@ -149,7 +153,7 @@ func _find_spot(d: WoodData, away_from: Vector3) -> Transform3D:
 	c.radius = d.r0
 	c.height = maxf(d.length, d.r0 * 2.0 + 0.1)
 	q.shape = c
-	q.collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_PLAYER
+	q.collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_PLAYER | WoodPiece.L_LIMIT
 	q.exclude = [_body.get_rid()]
 	var out := global_position - away_from
 	var base_yaw := atan2(out.x, out.z)

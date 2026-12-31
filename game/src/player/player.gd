@@ -23,7 +23,7 @@ var _saw_cut: AudioStreamPlayer3D
 func _ready() -> void:
 	Game.player = self
 	collision_layer = WoodPiece.L_PLAYER
-	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE
+	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_LIMIT
 	floor_max_angle = deg_to_rad(47)
 	floor_snap_length = 0.45
 	var c := CollisionShape3D.new()
@@ -136,11 +136,14 @@ func _physics_process(dt: float) -> void:
 		_step_over(hv.normalized())
 	move_and_slide()
 	_push_bodies()
-	if global_position.y < -8.0:
-		global_position = GeoMap.ground(global_position) + Vector3(0, 1, 0)
+	if global_position.y < -8.0 or not GeoMap.is_inside(global_position, -0.3):
+		global_position = GeoMap.ground(GeoMap.clamp_inside(global_position, 0.6)) + Vector3(0, 0.3, 0)
+		velocity = Vector3.ZERO
 	var sp := hv.length()
 	if hands.working and hands.has_target():
 		face(hands.target_point(), dt)
+	elif hands.dragging and hands.held:
+		face(hands.held.global_position, dt, 6.0)
 	elif sp > 0.3:
 		facing = lerp_angle(facing, atan2(-hv.x, -hv.z), minf(1.0, dt * (7.0 if hands.is_holding() else 13.0)))
 	body.rotation.y = facing
@@ -186,6 +189,8 @@ func _step_over(dir: Vector3) -> void:
 	var drop := up
 	if test_move(high.translated(fwd), -up, hit):
 		drop = -hit.get_travel()
+		if hit.get_normal().y < cos(floor_max_angle):
+			return        # es una ladera empinada, no un escalón: así no se trepa por las paredes
 	var rise := STEP - drop.y
 	if rise < 0.03:
 		return
@@ -218,7 +223,7 @@ func exit_vehicle(pos: Vector3) -> void:
 	vehicle = null
 	visible = true
 	collision_layer = WoodPiece.L_PLAYER
-	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE
+	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_LIMIT
 	global_position = pos
 
 

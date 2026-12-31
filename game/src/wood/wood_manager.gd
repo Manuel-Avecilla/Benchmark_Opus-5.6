@@ -65,7 +65,7 @@ func _update(p: WoodPiece, pp: Vector3) -> void:
 	var d := p.global_position.distance_to(pp)
 	var want := 0 if d < NEAR else (1 if d < FAR else 2)
 	if p.global_position.y < -6.0:  # red de seguridad: nunca se pierde una pieza bajo el terreno
-		p.global_position = GeoMap.ground(p.global_position) + Vector3(0, 1.5, 0)
+		p.global_position = GeoMap.ground(GeoMap.clamp_inside(p.global_position, 1.0)) + Vector3(0, 1.5, 0)
 		p.linear_velocity = Vector3.ZERO
 	if want == p.lod:
 		if want == 1 and p.linear_velocity.length_squared() < 0.04:

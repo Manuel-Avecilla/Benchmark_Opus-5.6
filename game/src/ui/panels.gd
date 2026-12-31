@@ -24,8 +24,8 @@ static func _price_button(price: int, cb: Callable, owned := false) -> Button:
 
 static func shop(s: Shop, hud: HUD, tab := 0) -> Control:
 	var tabs := UI.hbox(10)
-	var names := [["hacha", "Herramientas"], ["camion", "Vehículos"], ["plano", "Planos"]]
-	for i in 3:
+	var names := [["hacha", "Herramientas"], ["camion", "Vehículos"], ["remolque", "Remolques"], ["plano", "Planos"]]
+	for i in names.size():
 		tabs.add_child(UI.button(names[i][0], names[i][1], UI.ORANGE if i == tab else UI.GREY, func() -> void: hud._open(shop(s, hud, i)), 28))
 	var row := UI.hbox(14)
 	match tab:
@@ -37,6 +37,9 @@ static func shop(s: Shop, hud: HUD, tab := 0) -> Control:
 			for id: String in DB.vehicles:
 				row.add_child(_vehicle_card(id, s, hud))
 		2:
+			for id: String in DB.trailers:
+				row.add_child(_trailer_card(id, s, hud))
+		3:
 			for id: String in DB.packs:
 				if DB.packs[id]["price"] > 0:
 					row.add_child(_pack_card(id, s, hud))
@@ -82,6 +85,20 @@ static func _vehicle_card(id: String, s: Shop, hud: HUD) -> Control:
 				Game.notify("Te espera en el aparcamiento", "camion")), 268)
 
 
+static func _trailer_card(id: String, s: Shop, hud: HUD) -> Control:
+	var d: Dictionary = DB.trailers[id]
+	var bed: Vector3 = d["bed"][1]
+	var fits := UI.vbox(0)
+	for v: String in DB.vehicles:
+		var yes: bool = id in DB.vehicles[v]["tows"]
+		fits.add_child(UI.hbox(6, [UI.icon("ok" if yes else "cancelar", 20, UI.GREEN if yes else UI.RED), UI.label(DB.vehicles[v]["name"], 17, UI.INK if yes else UI.GREY)]))
+	return _item_card(d["name"], UI.preview(id, Vector2(240, 150)), [UI.stat_bar("caja", bed.x * bed.y * bed.z / 53.0, UI.BLUE), fits],
+		_price_button(d["price"], func() -> void:
+			if s.buy_vehicle(id):
+				hud.close_modal()
+				Game.notify("Te espera detrás del aparcamiento: acerca marcha atrás y engancha", "remolque")), 268)
+
+
 static func _pack_card(id: String, s: Shop, hud: HUD) -> Control:
 	var d: Dictionary = DB.packs[id]
 	var g := GridContainer.new()
@@ -94,7 +111,7 @@ static func _pack_card(id: String, s: Shop, hud: HUD) -> Control:
 				g.add_child(UI.icon(src[k]["icon"], 40, UI.INK))
 	return _item_card(d["name"], UI.icon(d["icon"], 92, UI.BLUE), [g], _price_button(d["price"], func() -> void:
 		if s.buy_pack(id):
-			hud._open(shop(s, hud, 2)), Game.packs.has(id)), 268)
+			hud._open(shop(s, hud, 3)), Game.packs.has(id)), 268)
 
 
 static func _req_row(r: Array) -> Control:
@@ -207,7 +224,7 @@ static func pause(hud: HUD) -> Control:
 			Game.apply_settings()
 			Game.save_settings()
 			hud._open(pause(hud), true)))
-	var left := UI.vbox(16, [_slider("sonido", "volume", 0.0, 1.0), _slider("camara", "sensitivity", 0.3, 2.5), q,
+	var left := UI.vbox(16, [_slider("sonido", "volume", 0.0, 1.0), _slider("pajaro", "ambient", 0.0, 1.5), _slider("camara", "sensitivity", 0.3, 2.5), q,
 		UI.button("mano", "Vibración", UI.GREEN if Game.settings["vibration"] else UI.GREY, func() -> void:
 			Game.settings["vibration"] = not Game.settings["vibration"]
 			Game.save_settings()
@@ -246,8 +263,10 @@ static func confirm_new(hud: HUD) -> Control:
 static func help(hud: HUD) -> Control:
 	var v := UI.vbox(10)
 	for r: Array in [["hacha", "Mantén el botón naranja para talar o trocear. Toca el tronco para elegir el punto."],
-			["agarrar", "Coge y suelta piezas. Las pesadas se arrastran; gíralas con la flecha."],
-			["camion", "Acércate a la caja del vehículo con una pieza: se eleva sola para cargarla."],
+			["mano", "Toca cualquier objeto para elegirlo. Arrástralo para moverlo y levanta el dedo para soltarlo."],
+			["agarrar", "O cógelo en brazos con el botón verde y toca dónde quieres dejarlo."],
+			["girar", "Gira e inclina lo que llevas. Lo muy pesado se arrastra por un extremo."],
+			["remolque", "Da marcha atrás hasta el remolque y pulsa enganchar. Bájate para desengancharlo o hazlo parado."],
 			["vender", "Aparca o deja la madera en la báscula y vende."],
 			["martillo", "En tu parcela, construye máquinas y conéctalas con cintas."],
 			["almacen", "El almacén guarda la madera para siempre y aligera el juego."],

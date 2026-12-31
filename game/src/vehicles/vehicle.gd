@@ -11,18 +11,23 @@ var steer := 0.0                  ## -1 izquierda .. 1 derecha
 var _steer := 0.0
 var _wheels: Array = []           ## {node, pos, front, spin, y}
 var _crane: Node3D
+var _model: Node3D
 var _k := 0.0
 var _c := 0.0
 var _parked := 0.0
 var _engine: AudioStreamPlayer3D
 var _grounded := 0
 var _flip := 0.0
+var _load: Array[WoodPiece] = []
+var _stuck := 0.0                 ## s acelerando sin moverse con alguna rueda en el aire
+var braking := false              ## el remolque frena con su vehículo
+var trailer: Trailer = null
 
 
 static func create(vid: String) -> Vehicle:
-	var v := Vehicle.new()
+	var v: Vehicle = Trailer.new() if DB.trailers.has(vid) else Vehicle.new()
 	v.id = vid
-	v.def = DB.vehicles[vid]
+	v.def = DB.item(vid)
 	return v
 
 
@@ -30,15 +35,16 @@ func _ready() -> void:
 	add_to_group("vehicle")
 	add_to_group("interact")
 	collision_layer = WoodPiece.L_VEHICLE
-	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_TOOL
+	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_TOOL | WoodPiece.L_LIMIT
 	mass = def["mass"]
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0, 0.45, 0)
+	center_of_mass = def.get("com", Vector3(0, 0.45, 0))
 	angular_damp = 1.2
 	var pm := PhysicsMaterial.new()
 	pm.friction = 0.9
 	physics_material_override = pm
 	var model := Props.make(id)
+	_model = model
 	add_child(model)
 	for b: Array in def["boxes"]:
 		add_child(Props.box_shape(b[0], b[1]))
@@ -46,17 +52,50 @@ func _ready() -> void:
 	for a in def["axles"].size():
 		for s in 2:
 			var w: Node3D = model.get_node(def["names"][a][s])
-			_wheels.append({"node": w, "pos": Vector3((-1 if s == 0 else 1) * def["track"], 0, def["axles"][a]), "front": a == 0, "spin": 0.0, "y": def["wheel_r"]})
+			_wheels.append({"node": w, "pos": Vector3((-1 if s == 0 else 1) * def["track"], 0, def["axles"][a]), "front": a == 0 and not self is Trailer, "spin": 0.0, "y": def["wheel_r"]})
 			n += 1
 	_crane = model.get_node_or_null("crane")
 	_k = mass * 9.8 / n / (def["travel"] * 0.42)
 	_c = 2.0 * sqrt(_k * mass / n) * 0.55
-	_engine = Sfx.loop("motor", self, -10.0, false)
+	if not self is Trailer:
+		_engine = Sfx.loop("motor", self, -10.0, false)
 	freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+
+
+func set_highlight(m: Material) -> void:
+	for x in Props.meshes(_model):
+		x.material_overlay = m
 
 
 func interact_info() -> Dictionary:
 	return {"icon": "volante", "text": def["name"]} if driver == null else {}
+
+
+## Bola de enganche, en coordenadas globales.
+func hitch_point() -> Vector3:
+	return global_transform * (def["hitch"] as Vector3)
+
+
+## Remolque que se puede enganchar desde aquí. Con `any`, también los que no son compatibles.
+func trailer_near(any := false) -> Trailer:
+	for v: Vehicle in get_tree().get_nodes_in_group("vehicle"):
+		if v is Trailer and v.tug == null and (any or v.id in def["tows"]) and v.coupler().distance_to(hitch_point()) < Trailer.HITCH_DIST:
+			return v
+	return null
+
+
+func toggle_hitch() -> void:
+	if trailer:
+		trailer.unhitch()
+	else:
+		var t := trailer_near()
+		if t:
+			t.hitch(self)
+
+
+func fit_camera() -> void:
+	if driver:
+		Game.camera.distance = def["cam"] + (trailer.def["len"] * 0.55 if trailer else 0.0)
 
 
 func interact_range() -> float:
@@ -74,10 +113,12 @@ func enter(p: Player) -> void:
 	can_sleep = false
 	p.enter_vehicle(self)
 	Game.camera.target = self
-	Game.camera.distance = def["cam"]
+	fit_camera()
 	Sfx.at("arranque", global_position, -6.0)
 	_engine.play()
 	Game.wood.wake_near(global_position, float(def["len"]) * 0.6)
+	if trailer:
+		Game.wood.wake_near(trailer.global_position, float(trailer.def["len"]) * 0.6)
 	Game.add_stat("drives", 1)
 	Game.hud.set_mode("drive")
 
@@ -104,7 +145,7 @@ func _exit_spot() -> Vector3:
 	s.radius = 0.4
 	s.height = 1.7
 	q.shape = s
-	q.collision_mask = 1 | WoodPiece.L_VEHICLE | WoodPiece.L_WOOD
+	q.collision_mask = 1 | WoodPiece.L_VEHICLE | WoodPiece.L_WOOD | WoodPiece.L_LIMIT
 	var cab: float = -float(def["len"]) * 0.16
 	for o: Vector3 in [Vector3(-1.9, 0, cab), Vector3(1.9, 0, cab), Vector3(-1.9, 0, 1.5), Vector3(1.9, 0, 1.5), Vector3(0, 0, -float(def["len"]) * 0.5 - 1.2), Vector3(0, 0, float(def["len"]) * 0.5 + 1.4)]:
 		var p := global_transform * o
@@ -113,6 +154,11 @@ func _exit_spot() -> Vector3:
 		if space.intersect_shape(q, 1).is_empty():
 			return p
 	return global_position + Vector3(0, 3, 0)
+
+
+## Giro de las ruedas delanteras: menos cuanto más deprisa.
+func _wheel_angle(v: float) -> float:
+	return 0.0 if not def.has("steer") else -_steer * def["steer"] * lerpf(1.0, 0.38, clampf(absf(v) / def["max_speed"], 0, 1))
 
 
 func speed_forward() -> float:
@@ -140,18 +186,12 @@ func _physics_process(dt: float) -> void:
 			Game.hud.feed_vehicle(self)
 	elif not freeze:
 		throttle = 0.0
-		if linear_velocity.length() < 0.12 and angular_velocity.length() < 0.1 and _grounded > 1:
-			_parked += dt
-			if _parked > 0.8:
-				freeze = true       # aparcado: cuerpo estático, no gasta simulación
-				_parked = 0.0
-		else:
-			_parked = 0.0
+		_park(dt)
 	if freeze:
 		return
 	_steer = move_toward(_steer, steer, dt * 3.2)
 	var v := speed_forward()
-	var ang: float = -_steer * def["steer"] * lerpf(1.0, 0.38, clampf(absf(v) / def["max_speed"], 0, 1))
+	var ang := _wheel_angle(v)
 	var space := get_world_3d().direct_space_state
 	var up := global_basis.y
 	var r: float = def["wheel_r"]
@@ -171,7 +211,13 @@ func _physics_process(dt: float) -> void:
 			var d := top.distance_to(h["position"])
 			goal = r + tr - d + r
 		w["y"] = lerpf(w["y"], clampf(goal, r - tr * 0.6, r + tr * 0.8), 0.5)
-	var brake := (throttle < 0.0 and v > 0.8) or (throttle > 0.0 and v < -0.8)
+	var towed := self is Trailer
+	if not towed:
+		braking = (throttle < 0.0 and v > 0.8) or (throttle > 0.0 and v < -0.8)
+	var rolling: bool = driver != null or (towed and self.tug != null)
+	# sin acelerar y casi parado, sujeta el vehículo: el terreno tiene cuestas por todas partes
+	var gas: float = self.tug.throttle if towed and self.tug else throttle
+	var hold := not rolling or (absf(gas) < 0.02 and absf(v) < 1.0)
 	for i in n:
 		var w: Dictionary = _wheels[i]
 		var h: Dictionary = hits[i]
@@ -197,24 +243,77 @@ func _physics_process(dt: float) -> void:
 		var flat := -pv.dot(side) * load_m / dt * 0.22
 		var fl := 0.0
 		var vf := pv.dot(fwd)
-		if brake:
+		if braking:
 			fl = -signf(vf) * minf(absf(vf) * load_m / dt * 0.2, load_m * 8.5)
 		elif absf(throttle) > 0.02:
-			var lim: float = def["max_speed"] * (1.0 if throttle > 0 else 0.42)
+			var lim: float = def["max_speed"] * (1.0 if throttle > 0 else (0.42 if trailer == null else 0.22))
 			fl = throttle * float(def["engine"]) / n * clampf((lim - absf(v)) / (lim * 0.25), 0.0, 1.0)
+		elif hold:
+			fl = -vf * load_m / dt * 0.25
 		else:
-			fl = -vf * load_m * (0.55 if driver else 6.0)
+			fl = -vf * load_m * (0.12 if towed else lerpf(2.2, 0.55, clampf(absf(v) / 5.0, 0.0, 1.0)))
 		var tot := Vector2(flat, fl).limit_length(fs * 1.15)
 		apply_force(side * tot.x + fwd * tot.y, rel + up * 0.12)
+	if rolling:
+		_strap(dt)
 	# par antivuelco suave
 	if _grounded > 0:
 		apply_torque(up.cross(Vector3.UP) * mass * 6.0)
-	if driver:
+	_stuck = _stuck + dt if driver and absf(throttle) > 0.4 and linear_velocity.length() < 0.35 and _grounded < n else maxf(0.0, _stuck - dt * 0.25)
+	if rolling:
 		_flip = _flip + dt if up.y < 0.35 else 0.0
 		if _flip > 2.5:
 			upright()
-	if global_position.y < -6.0:
+	if global_position.y < -6.0 or (Engine.get_physics_frames() % 30 == 0 and not GeoMap.is_inside(global_position, -1.5)):
+		global_position = GeoMap.clamp_inside(global_position, 2.0)
 		upright()
+
+
+func _park(dt: float) -> void:
+	var still := linear_velocity.length() < 0.12 and angular_velocity.length() < 0.1 and _grounded > 1
+	if trailer:
+		still = still and trailer.linear_velocity.length() < 0.12 and trailer._pull <= 0.0
+	_parked = _parked + dt if still else 0.0
+	if _parked > 0.8:
+		freeze = true       # aparcado: cuerpo estático, no gasta simulación
+		_parked = 0.0
+
+
+## Sujeción de la carga: rozamiento extra contra la caja mientras se conduce, con su reacción
+## sobre el vehículo. Aguanta baches y cuestas; un vuelco o un choque fuerte la sigue tirando.
+func _strap(dt: float) -> void:
+	if Engine.get_physics_frames() % 12 == 0:
+		_load = cargo()
+	if global_basis.y.y < 0.75:
+		return
+	var up := global_basis.y
+	for p in _load:
+		if not is_instance_valid(p) or p.held or p.freeze or not carries(p.global_position):
+			continue
+		var at := p.global_position - global_position
+		var rel := p.linear_velocity - linear_velocity - angular_velocity.cross(at - global_basis * center_of_mass)
+		rel -= up * rel.dot(up)
+		if rel.length() > 2.5:
+			continue
+		var j := (-rel * p.mass * 0.35).limit_length(p.mass * 7.0 * dt)
+		p.apply_central_impulse(j)
+		apply_impulse(-j, at)
+
+
+func is_stuck() -> bool:
+	return _stuck > 1.5
+
+
+## Encallado en una roca o un tocón: lo devuelve unos metros por donde vino.
+func unstick() -> void:
+	_stuck = 0.0
+	var load_ := cargo()
+	var from := global_transform
+	global_position = GeoMap.clamp_inside(global_position + global_basis.z * Vector3(1, 0, 1) * (2.6 if throttle >= 0.0 else -2.6), 2.5)
+	upright()
+	for p in load_:
+		p.global_transform = global_transform * from.affine_inverse() * p.global_transform
+		p.sleeping = false
 
 
 func upright() -> void:
@@ -223,19 +322,21 @@ func upright() -> void:
 	global_transform = Transform3D(Basis(Vector3.UP, atan2(-f.x, -f.z)), GeoMap.ground(global_position) + Vector3(0, 0.8, 0))
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
+	if trailer:
+		trailer.align()
 
 
 func _process(dt: float) -> void:
-	if freeze and driver == null:
+	if freeze:
 		return
 	var v := speed_forward()
-	var ang: float = -_steer * def["steer"] * lerpf(1.0, 0.38, clampf(absf(v) / def["max_speed"], 0, 1))
+	var ang := _wheel_angle(v)
 	for w: Dictionary in _wheels:
 		w["spin"] = fmod(w["spin"] - v / def["wheel_r"] * dt, TAU)
 		var nd: Node3D = w["node"]
 		nd.position.y = w["y"]
 		nd.basis = Basis(Vector3.UP, ang if w["front"] else 0.0) * Basis(Vector3.RIGHT, w["spin"])
-	if _engine.playing:
+	if _engine and _engine.playing:
 		_engine.pitch_scale = lerpf(_engine.pitch_scale, 0.8 + absf(v) / def["max_speed"] * 0.9 + absf(throttle) * 0.25, 0.15)
 
 

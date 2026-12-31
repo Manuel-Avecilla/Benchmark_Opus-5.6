@@ -14,6 +14,16 @@ var _joy: Control
 var _cam_finger := -1
 var _cam_moved := 0.0
 var _cam_time := 0.0
+var _cam_kind := 0             ## qué hay bajo el dedo de la cámara (ver Hands.drag_kind)
+var _joy_moved := 0.0
+var _joy_time := 0.0
+var _joy_kind := 0
+var _drag_finger := -1         ## dedo que arrastra un objeto
+var _drag_pos := Vector2.ZERO
+var _rot_t := -1.0
+var _touch_pos := {}
+var _clock := 0.0
+var _bad_trailer: Trailer = null    ## último remolque incompatible del que ya se avisó
 var _money: Label
 var _money_shown := 0.0
 var _tag: PanelContainer
@@ -147,7 +157,12 @@ func _build_buttons() -> void:
 	_btn("use", "hacha", 66, UI.ORANGE, Vector2(-112, -120), func() -> void: h.call().set_working(true)).released.connect(func() -> void: h.call().set_working(false))
 	_btn("grab", "agarrar", 52, UI.GREEN, Vector2(-262, -92), toggle_grab)
 	_btn("ctx", "mano", 50, UI.BLUE, Vector2(-250, -232), context_action)
-	_btn("rot", "girar", 38, UI.DARK, Vector2(-112, -262), func() -> void: h.call().rotate_held())
+	_btn("rot", "girar", 38, UI.DARK, Vector2(-112, -262), func() -> void: _rot_t = 0.0).released.connect(func() -> void:
+		if _rot_t >= 0.0 and _rot_t < 0.25 and h.call().is_holding():
+			h.call().rotate_held()
+			Sfx.ui("clic", -10.0)
+		_rot_t = -1.0)
+	_btn("tilt", "inclinar", 38, UI.DARK, Vector2(-112, -166), func() -> void: h.call().tilt_held())
 	_btn("slot0", "hacha", 34, UI.DARK, Vector2(-470, -56), func() -> void: _slot(0))
 	_btn("slot1", "hacha", 34, UI.DARK, Vector2(-384, -56), func() -> void: _slot(1))
 	_btn("drop", "soltar", 24, UI.DARK, Vector2(-427, -126), func() -> void: Game.player.drop_tool())
@@ -159,6 +174,8 @@ func _build_buttons() -> void:
 		if Game.player.vehicle:
 			Game.player.vehicle.exit())
 	_btn("horn", "claxon", 34, UI.DARK, Vector2(-384, -60), func() -> void: Sfx.at("claxon", Game.player.global_position, 0.0, 1.0 if Game.player.vehicle.id == "camioneta" else 0.72))
+	_btn("unstick", "enderezar", 40, UI.ORANGE, Vector2(-216, -356), func() -> void: Game.player.vehicle.unstick())
+	_btn("hitch", "enganchar", 40, UI.BLUE, Vector2(-216, -356), func() -> void: Game.player.vehicle.toggle_hitch())
 	# construcción
 	var bd := func() -> Builder: return Game.world.builder
 	_btn("ok", "ok", 62, UI.GREEN, Vector2(-100, -222), func() -> void: bd.call().confirm())
@@ -176,7 +193,7 @@ func _build_buttons() -> void:
 
 func set_mode(m: String) -> void:
 	mode = m
-	var groups := {"walk": ["use", "grab", "ctx", "rot", "slot0", "slot1", "drop", "build"], "drive": ["gas", "brake", "exit", "horn", "ctx"], "build": ["ok", "turn", "del", "lvl", "done"]}
+	var groups := {"walk": ["use", "grab", "ctx", "rot", "tilt", "slot0", "slot1", "drop", "build"], "drive": ["gas", "brake", "exit", "horn", "hitch", "unstick", "ctx"], "build": ["ok", "turn", "del", "lvl", "done"]}
 	for k: String in b:
 		b[k].visible = Game.running and k in groups[m]
 	_top.visible = Game.running
@@ -184,6 +201,7 @@ func set_mode(m: String) -> void:
 	_ctl = {"gas": false, "brake": false}
 	_joy_finger = -1
 	_joy_vec = Vector2.ZERO
+	_stop_drag()
 	if Game.player:
 		Game.player.move_input = Vector2.ZERO
 		refresh_tools()
@@ -231,19 +249,30 @@ func _input(e: InputEvent) -> void:
 			Game.camera.distance = maxf(4.5, Game.camera.distance - 0.7)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			Game.camera.distance = minf(16.0, Game.camera.distance + 0.7)
+	if e is InputEventScreenTouch or e is InputEventScreenDrag:
+		_touch_pos[e.index] = e.position
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			_touch_down(e.index, e.position)
 		else:
 			_touch_up(e.index, e.position)
 	elif e is InputEventScreenDrag:
-		if e.index == _joy_finger:
+		if e.index == _drag_finger:
+			_drag_pos = e.position
+			Game.player.hands.drag_to(e.position)
+		elif e.index == _joy_finger:
+			_joy_moved += e.relative.length()
+			if _joy_kind == 2 and _joy_moved > 10.0 and _start_drag(e.index, e.position):
+				return
 			_joy_vec = ((e.position - _joy_origin) / 88.0).limit_length(1.0)
 			if (e.position - _joy_origin).length() > 118.0:
 				_joy_origin = _joy_origin.lerp(e.position, 0.12)
 		elif e.index == _cam_finger:
 			_cam_moved += e.relative.length()
 			if _cam_moved > 10.0:
+				if _cam_kind == 2 and _start_drag(e.index, e.position):
+					return
+				_cam_kind = 0
 				Game.camera.rotate_by(e.relative)
 
 
@@ -260,26 +289,87 @@ func _touch_down(i: int, p: Vector2) -> void:
 		_joy_finger = i
 		_joy_origin = p
 		_joy_vec = Vector2.ZERO
+		_joy_moved = 0.0
+		_joy_time = _clock
+		# sobre el dibujo del joystick siempre se camina; en el resto de la zona también se pueden tocar objetos
+		_joy_kind = Game.player.hands.drag_kind(p) if mode == "walk" and p.distance_to(_joy_home()) > 130.0 else 0
 	elif _cam_finger < 0:
 		_cam_finger = i
+		_cam_kind = Game.player.hands.drag_kind(p) if mode == "walk" and _drag_finger < 0 else 0
 		_cam_moved = 0.0
-		_cam_time = Time.get_ticks_msec() / 1000.0
+		_cam_time = _clock
 
 
 func _touch_up(i: int, p: Vector2) -> void:
 	for k: String in b:
 		if b[k].finger == i:
 			b[k].release()
+	if i == _drag_finger:
+		_drag_finger = -1
+		Game.player.hands.end_drag()
+		return
 	if i == _joy_finger:
 		_joy_finger = -1
 		_joy_vec = Vector2.ZERO
+		if mode == "walk" and _joy_moved < 10.0 and _clock - _joy_time < 0.3 and p.distance_to(_joy_home()) > 130.0:
+			Game.player.hands.tap(p)
 	if i == _cam_finger:
 		_cam_finger = -1
-		if _cam_moved < 10.0 and Time.get_ticks_msec() / 1000.0 - _cam_time < 0.35:
+		if _cam_moved < 10.0 and _clock - _cam_time < 0.35:
 			if mode == "build":
 				Game.world.builder.tap(p)
 			elif mode == "walk":
 				Game.player.hands.tap(p)
+
+
+func _joy_home() -> Vector2:
+	return Vector2(170, root.size.y - (270 if mode == "build" else 165))
+
+
+func _start_drag(i: int, p: Vector2) -> bool:
+	if not Game.player.hands.begin_drag(p):
+		return false
+	_drag_finger = i
+	_drag_pos = p
+	if i == _cam_finger:
+		_cam_finger = -1
+	if i == _joy_finger:
+		_joy_finger = -1
+		_joy_vec = Vector2.ZERO
+	Game.buzz(14)
+	return true
+
+
+func _stop_drag() -> void:
+	if _drag_finger >= 0:
+		_drag_finger = -1
+		if Game.player:
+			Game.player.hands.end_drag()
+
+
+## Mantener el dedo quieto sobre un objeto lo coge; y llevarlo al borde de la pantalla gira la vista.
+func _tick_touch(dt: float) -> void:
+	_clock += dt
+	var now := _clock
+	if _cam_finger >= 0 and _cam_kind > 0 and _cam_moved < 10.0 and now - _cam_time > 0.24:
+		if not _start_drag(_cam_finger, _touch_pos.get(_cam_finger, Vector2.ZERO)):
+			_cam_kind = 0
+	if _joy_finger >= 0 and _joy_kind > 0 and _joy_moved < 10.0 and now - _joy_time > 0.24:
+		if not _start_drag(_joy_finger, _touch_pos.get(_joy_finger, Vector2.ZERO)):
+			_joy_kind = 0
+	if _drag_finger >= 0:
+		if not Game.player.hands.dragging:
+			_drag_finger = -1
+			return
+		var w := root.size.x
+		var m := w * 0.09
+		var k := clampf((_drag_pos.x - (w - m)) / m, 0.0, 1.0) - clampf((m - _drag_pos.x) / m, 0.0, 1.0)
+		if k != 0.0:
+			Game.camera.yaw = wrapf(Game.camera.yaw - k * dt * 1.5, -PI, PI)
+	if _rot_t >= 0.0:
+		_rot_t += dt
+		if _rot_t > 0.25 and Game.player.hands.is_holding():
+			Game.player.hands.rotate_held(dt * 2.2)
 
 
 func _key(k: int) -> void:
@@ -291,6 +381,7 @@ func _key(k: int) -> void:
 		["walk", KEY_SPACE]: Game.player.hands.set_working(true)
 		["walk", KEY_F]: toggle_grab()
 		["walk", KEY_R]: Game.player.hands.rotate_held()
+		["walk", KEY_T]: Game.player.hands.tilt_held()
 		["walk", KEY_Q]: Game.player.switch_tool()
 		["walk", KEY_G]: Game.player.drop_tool()
 		["walk", KEY_B]:
@@ -299,6 +390,7 @@ func _key(k: int) -> void:
 		["walk", KEY_E]: context_action()
 		["drive", KEY_E]: Game.player.vehicle.exit()
 		["drive", KEY_F]: context_action()
+		["drive", KEY_R]: Game.player.vehicle.toggle_hitch()
 		["build", KEY_SPACE]: Game.world.builder.confirm()
 		["build", KEY_R]: Game.world.builder.rotate_item()
 		["build", KEY_X]: Game.world.builder.set_deleting(not Game.world.builder.deleting)
@@ -334,6 +426,10 @@ func _nearest_context() -> Node:
 	var pp := Game.player.global_position
 	var best: Node = null
 	var bd := INF
+	# lo que se ha tocado manda sobre lo más cercano
+	var sel: Object = Game.player.hands.selected
+	if mode == "walk" and sel is Node and is_instance_valid(sel) and sel.is_in_group("interact") and Game.player.hands.in_reach(sel) and not sel.interact_info().is_empty():
+		return sel
 	for n in get_tree().get_nodes_in_group("interact"):
 		var p: Vector3 = n.interact_pos() if n.has_method("interact_pos") else n.global_position
 		var d := Vector2(p.x - pp.x, p.z - pp.z).length()
@@ -379,6 +475,7 @@ func _process(dt: float) -> void:
 		_money.text = Game.fmt(roundi(_money_shown))
 	else:
 		_money.text = Game.fmt(Game.money)
+	_tick_touch(dt)
 	Game.player.move_input = _joy_vec if mode != "drive" and modal == null else Vector2.ZERO
 	_joy.queue_redraw()
 	var h: Hands = Game.player.hands
@@ -399,8 +496,11 @@ func _process(dt: float) -> void:
 		b["grab"].visible = h.can_grab() or h.is_holding()
 		b["grab"].update({"icon": "soltar" if h.is_holding() else "agarrar", "color": UI.RED if h.is_holding() else UI.GREEN})
 		b["rot"].visible = h.is_holding()
+		b["tilt"].visible = h.is_holding()
 		b["drop"].visible = Game.player.tool_id() != "" and not h.is_holding()
 		b["build"].visible = Game.world.parcel_at(Game.player.global_position) != null
+	elif mode == "drive":
+		_update_hitch(Game.player.vehicle)
 	elif mode == "build":
 		var bd: Builder = Game.world.builder
 		b["lvl"].update({"badge": str(bd.level)})
@@ -413,17 +513,40 @@ func _process(dt: float) -> void:
 			Game.wood.active, Game.wood.pieces.size(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000]
 
 
-func _update_tag(h: Hands) -> void:
-	var d: WoodData = null
-	var tree := false
-	if h.is_holding():
-		d = h.held.data
-	elif h.has_target() and mode == "walk":
-		tree = h.target is ForestTree
-		d = h.target.data
-	_tag.visible = d != null and mode == "walk"
-	if d == null or Engine.get_process_frames() % 6 != 0:
+func _update_hitch(v: Vehicle) -> void:
+	if v == null or Engine.get_process_frames() % 4 != 0:
 		return
+	b["unstick"].visible = v.is_stuck()
+	var slow := absf(v.speed_forward()) < 1.6 and not v.is_stuck()
+	var t := v.trailer_near() if slow and v.trailer == null else null
+	b["hitch"].visible = slow and (v.trailer != null or t != null)
+	b["hitch"].update({"icon": "desenganchar" if v.trailer else "enganchar", "text": "Soltar" if v.trailer else "Enganchar", "color": UI.DARK if v.trailer else UI.BLUE})
+	if slow and v.trailer == null and t == null:
+		var no := v.trailer_near(true)
+		if no and no != _bad_trailer:
+			Game.notify("%s: demasiado pesado para %s" % [no.def["name"], v.def["name"]], "remolque", Color("ff8a70"))
+		_bad_trailer = no
+
+
+func _update_tag(h: Hands) -> void:
+	var o: Object = h.held if h.is_holding() else (h.selected if h._alive(h.selected) else (h.target if h.has_target() else null))
+	_tag.visible = o != null and mode == "walk"
+	if not _tag.visible or Engine.get_process_frames() % 6 != 0:
+		return
+	var far := "" if h.is_holding() or h.in_reach(o) else "a %d m" % ceili(h._node_dist(o))
+	if not (o is WoodPiece or o is ForestTree):
+		var info: Dictionary = o.interact_info()
+		_tag_icon.texture = Props.icon(info.get("icon", "info"))
+		_tag_text.text = info.get("text", "")
+		var hint := "tócalo otra vez para usarlo"
+		if o is ToolItem:
+			hint = "Ø %d cm  ·  tócala otra vez para equiparla" % roundi(DB.tools[o.id]["cap"] * 100) if not h.is_holding() else "Ø %d cm" % roundi(DB.tools[o.id]["cap"] * 100)
+		_tag_sub.text = far if far != "" else hint
+		if info.is_empty():
+			h.select(null)
+		return
+	var tree := o is ForestTree
+	var d: WoodData = o.data
 	var sp: Dictionary = DB.species[d.species]
 	_tag_icon.texture = Props.icon(sp["icon"] if tree else DB.kinds[d.kind]["icon"])
 	_tag_text.text = sp["name"] if d.is_round() else "%s · %s" % [DB.kinds[d.kind]["name"], sp["name"]]
@@ -431,8 +554,8 @@ func _update_tag(h: Hands) -> void:
 	if d.is_round():
 		parts.append("Ø %d cm" % roundi(d.max_diameter() * 100))
 	if tree:
-		parts.append("%.1f m" % h.target.data.length)
-	elif h.can_cut() and not h.is_holding() and d.is_round():
+		parts.append("%.1f m" % d.length)
+	elif h.can_cut() and h.target == o and not h.is_holding() and d.is_round():
 		if d.joint_near(h.cut_pos) >= 0:
 			parts.append("rama")
 		else:
@@ -442,6 +565,8 @@ func _update_tag(h: Hands) -> void:
 	if not tree:
 		parts.append("%d kg" % roundi(d.mass()))
 	parts.append("%s monedas" % Game.fmt(d.value()))
+	if far != "":
+		parts.append(far)
 	_tag_sub.text = "  ·  ".join(parts)
 
 
@@ -504,6 +629,8 @@ func _open(content: Control, pause := false) -> void:
 	_joy_finger = -1
 	_joy_vec = Vector2.ZERO
 	_cam_finger = -1
+	_stop_drag()
+	_rot_t = -1.0
 	var bg := ColorRect.new()
 	bg.color = Color(0.1, 0.08, 0.07, 0.55)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -581,7 +708,7 @@ class JoyView extends Control:
 		if not Game.running or hud.modal:
 			return
 		var on := hud._joy_finger >= 0
-		var o: Vector2 = hud._joy_origin if on else Vector2(170, size.y - (270 if hud.mode == "build" else 165))
+		var o: Vector2 = hud._joy_origin if on else hud._joy_home()
 		draw_circle(o, 92, Color(0.1, 0.08, 0.07, 0.30 if on else 0.18), true, -1, true)
 		draw_arc(o, 92, 0, TAU, 56, Color(1, 1, 1, 0.45 if on else 0.28), 3.0, true)
 		draw_circle(o + hud._joy_vec * 62.0, 40, Color(1, 1, 1, 0.75 if on else 0.42), true, -1, true)
