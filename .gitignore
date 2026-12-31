@@ -1,0 +1,16 @@
+# Godot
+.godot/
+*.translation
+# Compilaciones y claves
+build/
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+# Python y cachés
+__pycache__/
+*.pyc
+.cache/
+# Capturas de prueba
+capturas/
