@@ -24,6 +24,29 @@ static func forward_of(r: int) -> Vector2i:
 
 ## Celdas ocupadas por una huella ancho×largo desde la celda de anclaje hacia delante.
 static func cells_of(bid: String, c: Vector2i, r: int) -> Array[Vector2i]:
+	var out := body_of(bid, c, r)
+	out.append_array(bay_of(bid, c, r))
+	return out
+
+
+## Celdas reservadas delante para un vehículo: ocupan sitio, pero no son parte de la máquina.
+static func bay_of(bid: String, c: Vector2i, r: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var bay: Array = DB.item(bid).get("bay", [0, 0])
+	for l: int in bay[1]:
+		for w in range(-(bay[0] / 2), bay[0] - bay[0] / 2):
+			out.append(c + forward_of(r) * (size_of(bid).y + l) + forward_of(r + 1) * w)
+	return out
+
+
+## Firme de esa zona, en coordenadas del objeto.
+static func bay_box(bid: String) -> Array:
+	var bay: Array = DB.item(bid)["bay"]
+	return [Vector3(0, .03, -(size_of(bid).y + bay[1]) * DB.CELL * 0.5), Vector3(bay[0] * DB.CELL - 0.1, .06, bay[1] * DB.CELL - 0.1)]
+
+
+## Celdas que llena el objeto en sí.
+static func body_of(bid: String, c: Vector2i, r: int) -> Array[Vector2i]:
 	var s := size_of(bid)
 	var f := forward_of(r)
 	var side := forward_of(r + 1)
@@ -100,6 +123,8 @@ func _ready() -> void:
 	for b: Array in def.get("boxes", []):
 		var cs := Props.box_shape(b[0] + Vector3(0, model.position.y, 0), b[1])
 		add_child(cs)
+	if def.has("bay"):
+		add_child(Props.box_shape.callv(bay_box(id)))
 	if def.has("ramp"):
 		var q: Array = def["ramp"]
 		var cs := Props.box_shape(q[0] + Vector3(0, model.position.y, 0), q[1])

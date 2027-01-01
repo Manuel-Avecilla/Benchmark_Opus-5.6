@@ -2,8 +2,10 @@ class_name Machine
 extends Buildable
 ## Máquina con entrada y salida físicas. Procesa sola lo que se le introduce, a ritmo fijo (m³/s),
 ## y solo mientras el jugador está en la zona (no hay producción fuera de pantalla).
+## Lo que no sabe trabajar la atraviesa sin cambios: una pieza suelta no para la línea.
 
 const MAX_PLANKS := 10
+const PASS_TIME := 0.5              ## s que tarda en cruzar lo que no se trabaja
 var queue: Array[WoodData] = []
 var current: WoodData = null
 var progress := 0.0                 ## m³ procesados de la pieza actual
@@ -14,7 +16,6 @@ var _spin: Node3D
 var _piston: Node3D
 var _sound: AudioStreamPlayer3D
 var _info: Label3D
-var _bad: Sprite3D
 var _scan := 0.0
 var _wait := 0.0
 var _t := 0.0
@@ -39,27 +40,22 @@ func _ready() -> void:
 	_info.visibility_range_end = 26.0
 	_info.position = Vector3(0, 3.4 if id != "almacen" else 4.9, 0)
 	add_child(_info)
-	_bad = Props.sprite("cancelar", Color("ff5a45"), 0.8)
-	_bad.position = Vector3(0, 2.6, half)
-	_bad.visible = false
-	add_child(_bad)
 	_scan = randf() * 0.3
 
 
-func accepts(d: WoodData) -> String:
+## Por qué sale tal como entró ("" si la trabaja).
+func passes(d: WoodData) -> String:
 	if not (d.kind in def["accept"]):
-		return "Aquí no entra: %s" % DB.kinds[d.kind]["name"].to_lower()
+		return "%s no trabaja %s: sale tal cual" % [def["name"], {"log": "troncos", "branch": "ramas", "plank": "tablones", "refined": "madera refinada", "chips": "astillas", "briquette": "briquetas"}[d.kind]]
 	if d.max_diameter() > float(def["max_d"]):
-		return "Demasiado grueso para esta máquina (máx. %d cm)" % roundi(def["max_d"] * 100)
-	if not d.branches.is_empty() and id != "trituradora" and id != "almacen":
-		return "Corta antes las ramas"
+		return "Demasiado grueso para %s (máx. %d cm): sale tal cual" % [def["name"], roundi(def["max_d"] * 100)]
+	if not d.branches.is_empty() and id != "trituradora":
+		return "Con ramas sale tal cual: córtalas antes"
 	return ""
 
 
 ## Introduce una pieza: desaparece por la boca y pasa a la cola como datos.
 func feed(p: WoodPiece) -> bool:
-	if accepts(p.data) != "":
-		return false
 	queue.append(p.data)
 	var g := MeshInstance3D.new()
 	g.mesh = p._mesh.mesh
@@ -75,7 +71,7 @@ func feed(p: WoodPiece) -> bool:
 
 
 func try_receive(p: WoodPiece, from: Vector2i, _lv: int) -> bool:
-	if from != cell - fwd() or accepts(p.data) != "":
+	if from != cell - fwd():
 		return false
 	return feed(p)
 
@@ -100,28 +96,29 @@ func _physics_process(dt: float) -> void:
 
 
 func _scan_input() -> void:
-	var bad := false
 	for b in _in.get_overlapping_bodies():
 		var p := b as WoodPiece
 		if p == null or p.carrier or p.is_queued_for_deletion() or p.linear_velocity.length() > 5.0:
 			continue
-		var why := accepts(p.data)
-		if why == "":
-			if p.held:
-				Game.player.hands.release()
-			feed(p)
-			Sfx.at("golpe", global_position)
-		else:
-			bad = true
-			if p.held and not _bad.visible:
-				Game.notify(why, DB.kinds[p.data.kind]["icon"], Color("ff8a70"))
-	_bad.visible = bad
+		if p.held:
+			Game.player.hands.release()
+			var no := passes(p.data)
+			if no != "":
+				Game.notify(no, DB.kinds[p.data.kind]["icon"], Color("ffd27a"))
+		feed(p)
+		Sfx.at("golpe", global_position)
 
 
 func _run(dt: float) -> void:
 	if current == null and not queue.is_empty() and pending.size() < MAX_PLANKS + 2:
 		current = queue.pop_front()
 		progress = 0.0
+	if current and passes(current) != "":
+		progress += dt
+		if progress >= PASS_TIME:
+			pending.append(current)
+			current = null
+		return
 	var on := current != null
 	if on:
 		_t += dt

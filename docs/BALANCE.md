@@ -40,7 +40,7 @@ Vender mucha madera de una vez paga un extra sobre el valor de las piezas. Los e
 - Los trozos de menos de 1,2 m pierden hasta un 45 %: cortar en rodajas no compensa.
 - Cadena completa: cortar (rinde 0,80) y refinar (0,90) multiplica por 3 el valor del tronco.
 - Las ramas valen el 60 % por m³ y, hechas briquetas, casi 2 veces el precio base.
-- Lo que da comodidad no se exige en ninguna etapa y por eso no entra en la simulación: curva 120, cinta entre plantas 180, cargador 350, plano de aparcamiento 500 y cada plaza 300.
+- Lo que da comodidad no se exige en ninguna etapa y por eso no entra en la simulación: curva 120, cinta entre plantas 180, cargador 350, planos de aparcamiento 500, cada plaza 300 y cada plaza XL 550.
 - Un vehículo solo se trae al aparcamiento si va vacío: el viaje con carga sigue siendo el trabajo que se paga.
 - Demoler una máquina devuelve su precio íntegro; una pieza de construcción, la mitad de la madera. Así reorganizar la fábrica no castiga.
 - Cada zona exige volumen vendido, una herramienta suficiente y dinero, para que el acceso llegue cuando se puede aprovechar.

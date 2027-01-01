@@ -183,8 +183,10 @@ func align() -> void:
 	if _joint:
 		_joint.free()
 		_joint = null
+	_pull = 0.0
 	global_transform = Transform3D(tug.global_basis, tug.global_position)
 	global_position += tug.hitch_point() - coupler()
+	force_update_transform()
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	_flip = 0.0

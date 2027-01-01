@@ -12,8 +12,8 @@ func _ready() -> void:
 	add_to_group("interact")
 
 
-func accepts(d: WoodData) -> String:
-	return "Pieza demasiado grande" if d.max_diameter() > 1.2 or not d.branches.is_empty() else ""
+func passes(_d: WoodData) -> String:
+	return ""
 
 
 func matches(d: WoodData, f: String) -> bool:

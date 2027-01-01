@@ -454,6 +454,13 @@ def cargador():
         p.box((sx * .90, 2.56, -1.98), (.26, .44, .50), C_OUT, .09, rot=(26, 0, 0))
         p.cyl((sx * .90, 2.95, -1.75), .07, .6, DARK, n=10)
         p.ball((sx * .90, 3.28, -1.75), .15, YEL)
+    p.box((0, .03, -4), (9.94, .07, 3.94), '#6f7787', .02)                       # zona del vehículo
+    for z in (-2.2, -5.8):
+        p.box((0, .068, z), (9.6, .03, .16), YEL, .01)
+    for sx in (-1, 1):
+        for i in range(3):
+            p.box((sx * 4.72, .068, -2.85 - i * 1.15), (.16, .03, .7), YEL, .01)
+        _arrow(p, (sx * 3.6, .045, -4), (-90, 90, 0), 1.3, 1.5, CREAM, .09)      # se entra y se sale en línea recta
     return [p, b]
 
 
@@ -510,17 +517,17 @@ def almacen():
     return [p]
 
 
-@model
-def aparcamiento():
-    """Plaza de 4×10 m. La cabeza del vehículo mira a -Z."""
+def _bay(L):
+    """Plaza de 4×L m. La cabeza del vehículo mira a -Z."""
+    h = L / 2
     p = Part('body')
-    p.box((0, .03, 0), (3.96, .08, 9.96), '#6f7787', .03)
+    p.box((0, .03, 0), (3.96, .08, L - .04), '#6f7787', .03)
     for sx in (-1, 1):
-        p.box((sx * 1.80, .075, 0), (.16, .03, 9.3), CREAM, .01)
-    p.box((0, .075, 4.57), (3.76, .03, .16), CREAM, .01)
-    _arrow(p, (0, .05, -3.3), (-90, 0, 0), 1.9, 1.7, CREAM, .09)
-    p.box((0, .14, 4.25), (2.4, .20, .26), YEL, .08)                          # tope de las ruedas
-    x, z = -1.72, 4.72
+        p.box((sx * 1.80, .075, 0), (.16, .03, L - .7), CREAM, .01)
+    p.box((0, .075, h - .43), (3.76, .03, .16), CREAM, .01)
+    _arrow(p, (0, .05, 1.7 - h), (-90, 0, 0), 1.9, 1.7, CREAM, .09)
+    p.box((0, .14, h - .75), (2.4, .20, .26), YEL, .08)                          # tope de las ruedas
+    x, z = -1.72, h - .28
     p.cyl((x, 1.15, z), .07, 2.3, DARK, n=12)
     p.box((x, 2.45, z), (.98, .98, .14), BLU, .10)
     for k in (-1, 1):                                                         # una P legible por cada cara
@@ -528,6 +535,18 @@ def aparcamiento():
         for dx, dy, w, h in ((.0, .27, .36, .12), (.0, .0, .36, .12), (.17, .135, .13, .38)):
             p.box((x + dx * k, 2.45 + dy, z + k * .08), (w, h, .05), CREAM, .02)
     return [p]
+
+
+@model
+def aparcamiento(): return _bay(10)
+
+
+@model
+def aparcamiento_grande():
+    p = _bay(22)
+    for z in (-.6, .6):                                                       # dos tramos: vehículo y remolque
+        p[0].box((0, .075, z), (2.2, .03, .16), CREAM, .01)
+    return p
 
 
 # ---------------------------------------------------------------- construcción (celda 2 m, altura 2.8 m)

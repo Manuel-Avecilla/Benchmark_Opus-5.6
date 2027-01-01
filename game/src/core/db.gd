@@ -103,13 +103,14 @@ var trailers := {
 
 ## size: huella en celdas [ancho X, largo Z] mirando a -Z · rate: m³/s · boxes: colisión · belt: lleva piezas por un recorrido (Conveyor)
 ## open: celdas a lo largo (desde la de anclaje) que necesitan hueco en la planta de arriba · height: alto total si no lo dan las cajas
+## bay: celdas [ancho, fondo] reservadas delante para el vehículo que se carga
 var machines := {
 	"cinta": {"name": "Cinta", "icon": "flecha", "price": 40, "size": [1, 1], "belt": true, "boxes": [[Vector3(0, .37, 0), Vector3(1.9, .74, 2.0)]]},
 	"curva_izq": {"name": "Curva izquierda", "icon": "izquierda", "price": 120, "size": [2, 2], "belt": true, "boxes": [[Vector3(0, .37, 0), Vector3(3.96, .74, 3.96)]]},
 	"curva_der": {"name": "Curva derecha", "icon": "derecha", "price": 120, "size": [2, 2], "belt": true, "boxes": [[Vector3(0, .37, 0), Vector3(3.96, .74, 3.96)]]},
 	"cinta_sube": {"name": "Sube planta", "icon": "arriba", "price": 180, "size": [1, 3], "belt": true, "open": [1, 2], "height": 3.6, "ramp": [Vector3(0, 2.02, 0), Vector3(1.9, .24, 5.73), -29.2], "boxes": [[Vector3(0, .37, 2.72), Vector3(1.9, .74, .5)], [Vector3(0, 3.43, -2.72), Vector3(1.9, .24, .5)]]},
 	"cinta_baja": {"name": "Baja planta", "icon": "abajo", "price": 180, "size": [1, 3], "belt": true, "open": [0, 1], "height": 3.6, "ramp": [Vector3(0, 2.02, 0), Vector3(1.9, .24, 5.73), 29.2], "boxes": [[Vector3(0, .37, -2.72), Vector3(1.9, .74, .5)], [Vector3(0, 3.43, 2.72), Vector3(1.9, .24, .5)]]},
-	"cargador": {"name": "Cargador", "icon": "camion", "price": 350, "size": [1, 2], "belt": true, "height": 3.2, "ramp": [Vector3(0, 1.51, -.15), Vector3(1.9, .24, 3.91), -26.6], "boxes": [[Vector3(0, .37, 1.78), Vector3(1.9, .74, .4)]]},
+	"cargador": {"name": "Cargador", "icon": "camion", "price": 350, "size": [1, 2], "bay": [5, 2], "belt": true, "height": 3.2, "ramp": [Vector3(0, 1.51, -.15), Vector3(1.9, .24, 3.91), -26.6], "boxes": [[Vector3(0, .37, 1.78), Vector3(1.9, .74, .4)]]},
 	"cortadora": {"name": "Cortadora", "icon": "sierra", "price": 900, "size": [1, 2], "rate": 0.035, "accept": ["log"], "max_d": 0.72, "yield": 0.80, "boxes": [[Vector3(0, .32, 0), Vector3(1.9, .64, 3.9)], [Vector3(0, 1.35, 0), Vector3(1.86, 1.5, 2.4)]]},
 	"cortadora_xl": {"name": "Cortadora XL", "icon": "sierra", "price": 14000, "size": [1, 3], "rate": 0.16, "accept": ["log"], "max_d": 2.0, "yield": 0.85, "boxes": [[Vector3(0, .32, 0), Vector3(1.9, .64, 5.9)], [Vector3(0, 1.7, 0), Vector3(1.94, 2.2, 3.6)]]},
 	"refinadora": {"name": "Refinadora", "icon": "viga", "price": 2200, "size": [1, 2], "rate": 0.045, "accept": ["plank"], "max_d": 2.0, "yield": 0.90, "boxes": [[Vector3(0, .32, 0), Vector3(1.9, .64, 3.9)], [Vector3(0, 1.35, 0), Vector3(1.86, 1.5, 2.4)]]},
@@ -136,12 +137,13 @@ var pieces := {
 	"banco": {"name": "Banco", "icon": "banco", "slot": "object", "wood": 0.03, "pack": "decoracion", "boxes": [[Vector3(0, .35, 0), Vector3(1.6, .7, .5)]]},
 	"maceta": {"name": "Maceta", "icon": "maceta", "slot": "object", "wood": 0.02, "pack": "decoracion", "boxes": [[Vector3(0, .3, 0), Vector3(1.3, .6, .5)]]},
 	"aparcamiento": {"name": "Aparcamiento", "icon": "aparcar", "slot": "pad", "price": 300, "pack": "aparcamiento", "size": [2, 5], "boxes": [[Vector3(0, .035, 0), Vector3(3.96, .07, 9.96)], [Vector3(-1.72, 1.45, 4.72), Vector3(.3, 2.9, .2)]]},
+	"aparcamiento_grande": {"name": "Aparcamiento XL", "icon": "remolque", "slot": "pad", "price": 550, "pack": "aparcamiento", "size": [2, 11], "boxes": [[Vector3(0, .035, 0), Vector3(3.96, .07, 21.96)], [Vector3(-1.72, 1.45, 10.72), Vector3(.3, 2.9, .2)]]},
 }
 
 var packs := {
 	"basico": {"name": "Planos básicos", "icon": "plano", "price": 0},
 	"taller": {"name": "Planos de taller", "icon": "techo", "price": 600},
-	"aparcamiento": {"name": "Plano de aparcamiento", "icon": "aparcar", "price": 500},
+	"aparcamiento": {"name": "Planos de aparcamiento", "icon": "aparcar", "price": 500},
 	"decoracion": {"name": "Planos de decoración", "icon": "maceta", "price": 400},
 	"prefab": {"name": "Planos de naves", "icon": "casa", "price": 1800},
 }

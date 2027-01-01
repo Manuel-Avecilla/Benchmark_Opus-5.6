@@ -123,8 +123,8 @@ func check(bid: String, c: Vector2i, lv: int, r: int, support := true) -> String
 	for q in Buildable.cells_of(bid, c, r):
 		if q.x < 0 or q.y < 0 or q.x >= size.x or q.y >= size.y:
 			return "Fuera de la parcela"
-	if lv > 0 and bid == "aparcamiento":
-		return "El aparcamiento va en la planta baja"
+	if lv > 0 and (DB.item(bid).has("bay") or DB.item(bid).get("slot", "") == "pad"):
+		return "Los vehículos no suben: va en la planta baja"
 	if lv >= TOP_LEVEL and DB.item(bid).has("open"):
 		return "No hay más plantas por encima"
 	for k in Buildable.keys_of(bid, c, lv, r):
@@ -160,7 +160,7 @@ func has_ground(c: Vector2i, lv: int) -> bool:
 ## Máquina o cinta que llena esa celda, entre o no madera por ahí.
 func solid_at(c: Vector2i, lv: int) -> bool:
 	var b: Variant = _occ.get("O%d,%d,%d" % [c.x, c.y, lv])
-	return b != null and DB.machines.has(b.id)
+	return b != null and DB.machines.has(b.id) and c in Buildable.body_of(b.id, b.cell, b.rot)
 
 
 func _neighbor_floor(c: Vector2i, lv: int) -> bool:
@@ -182,7 +182,7 @@ static func instance(bid: String) -> Buildable:
 	match bid:
 		"cargador":
 			return Feeder.new()
-		"aparcamiento":
+		"aparcamiento", "aparcamiento_grande":
 			return Parking.new()
 		"clasificadora":
 			return Sorter.new()
@@ -199,7 +199,9 @@ func place(bid: String, c: Vector2i, lv: int, r: int) -> Buildable:
 	add_child(b)
 	objects.append(b)
 	for k in Buildable.keys_of(bid, c, lv, r):
-		_occ[k] = b
+		# en partidas de la 0.10.0 la zona de un cargador puede caer sobre algo ya puesto
+		if not (b.def.has("bay") and _occ.has(k)):
+			_occ[k] = b
 	_join_flow(b)
 	return b
 
@@ -207,7 +209,7 @@ func place(bid: String, c: Vector2i, lv: int, r: int) -> Buildable:
 ## La cinta que baja recibe en la planta de arriba; lo demás, en la suya.
 func _join_flow(b: Buildable) -> void:
 	if DB.machines.has(b.id):
-		for q in Buildable.cells_of(b.id, b.cell, b.rot):
+		for q in Buildable.body_of(b.id, b.cell, b.rot):
 			_flow[Vector3i(q.x, q.y, b.level)] = b
 		if b.id == "cinta_baja":
 			_flow[Vector3i(b.cell.x, b.cell.y, b.level + 1)] = b
@@ -288,14 +290,14 @@ func linked(b: Buildable) -> Array[Buildable]:
 	var by_cell := {}
 	for o in objects:
 		if DB.machines.has(o.id) == kind:
-			for c in Buildable.cells_of(o.id, o.cell, o.rot):
+			for c in Buildable.body_of(o.id, o.cell, o.rot):
 				if not by_cell.has(c):
 					by_cell[c] = []
 				by_cell[c].append(o)
 	var out: Array[Buildable] = [b]
 	var i := 0
 	while i < out.size():
-		for c in Buildable.cells_of(out[i].id, out[i].cell, out[i].rot):
+		for c in Buildable.body_of(out[i].id, out[i].cell, out[i].rot):
 			for d: Vector2i in [Vector2i.ZERO] + Buildable.DIRS:
 				for o: Buildable in by_cell.get(c + d, []):
 					if not o in out:

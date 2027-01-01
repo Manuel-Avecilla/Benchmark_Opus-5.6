@@ -1745,14 +1745,14 @@ func test_aparcamiento() -> void:
 	# cargado no viaja
 	var w := log_at(v.global_transform * Vector3(0, 1.4, 1.25), 2.0, 0.12)
 	await secs(1.0)
-	check(Parking.bring(v, pk.global_position) == "Va cargado" and v.global_position.distance_to(pk.global_position) > 20.0, "con carga no se trae")
+	check(Parking.bring(v, p) == "Va cargado" and v.global_position.distance_to(pk.global_position) > 20.0, "con carga no se trae")
 	Game.hud.open_parking(pk)
 	await secs(0.2)
 	check(Game.hud.modal != null, "abre el panel")
 	Game.hud.close_modal()
 	Game.wood.remove(w)
 	await secs(0.2)
-	check(Parking.bring(v, pk.global_position) == "", "vacío sí")
+	check(Parking.bring(v, p) == "", "vacío sí")
 	await secs(2.5)
 	check(Parking.is_home(v) and v.global_basis.y.y > 0.99, "queda en la plaza %s" % pk.to_local(v.global_position))
 	check((-v.global_basis.z).dot(-pk.global_basis.z) > 0.99 and v.linear_velocity.length() < 0.2, "recto y quieto")
@@ -1761,34 +1761,244 @@ func test_aparcamiento() -> void:
 	Game.world.add_child(big)
 	big.global_transform = Transform3D(Basis(), GeoMap.ground(far) + Vector3(0, 0.6, 0))
 	await secs(1.0)
-	check(Parking.bring(big, pk.global_position) == "No hay plaza libre", "ocupada")
+	check(Parking.bring(big, p) == "No hay plaza libre", "ocupada")
 	var second: Parking = p.place("aparcamiento", Vector2i(7, 7), 0, 0)
 	await secs(0.1)
-	# conduciendo, con el botón, viaja también quien conduce
+	# lejos de la base no hay atajo: el botón solo sale dentro de la parcela
 	big.enter(Game.player)
-	await secs(0.6)
-	check(Game.hud.b["home"].visible, "al conducir de vacío sale «A la base»")
-	await button("home")
+	await secs(0.8)
+	check(not Game.hud.b["park"].visible and not Game.hud.b["dock"].visible, "fuera de la parcela no sale el botón")
+	Game.hud.park_here()
+	check(big.global_position.distance_to(pk.global_position) > 20.0, "ni funciona")
+	big.relocate(Transform3D(Basis(Vector3.UP, PI * 0.5), cell_pos(p, 6, 8, 0.3)))
+	await secs(1.0)
+	check(Game.hud.b["park"].visible, "dentro, de vacío, sí")
+	await button("park")
 	await secs(2.0)
-	check(Parking.is_home(big) and Game.player.global_position.distance_to(second.global_position) < 3.0, "el camión más largo, en la otra plaza con su conductor")
-	check(not Game.hud.b["home"].visible, "en casa ya no sale")
+	check(second.holds(big) and Game.player.global_position.distance_to(second.global_position) < 3.0, "el camión más largo, en la otra plaza con su conductor")
+	check(not Game.hud.b["park"].visible, "aparcado ya no sale")
 	big.exit()
+
+
+func test_aparcar_con_remolque() -> void:
+	var p := give_parcel("p_robledal")
+	var small: Parking = p.place("aparcamiento", Vector2i(2, 12), 0, 0)
+	var xl: Parking = p.place("aparcamiento_grande", Vector2i(6, 12), 0, 0)
+	put(cell_pos(p, 9, 8).x, cell_pos(p, 9, 8).z)
+	for k: Array in [["camioneta", "remolque_ligero", small], ["camion", "remolque_maderero", xl], ["camion_grua", "remolque_gondola", xl]]:
+		var r: Array = await rig(k[0], k[1], Vector2(-24, 60))
+		r[1].hitch(r[0], true)
+		await secs(0.5)
+		check(Parking.refusal(r[1], p).begins_with("Enganchado"), "un remolque enganchado no va solo")
+		var w := log_at(r[1].to_global(Vector3(0, 1.6, 0.3)), 1.6, 0.12)
+		await secs(0.8)
+		check(Parking.bring(r[0], p) == "Va cargado", "%s: con carga en el remolque no viaja" % k[0])
+		Game.wood.remove(w)
+		await secs(0.1)
+		check(Parking.bring(r[0], p) == "", "%s: viaja con su remolque" % k[0])
+		await secs(2.5)
+		check(r[0].trailer == r[1] and k[2].holds(r[0]) and k[2].holds(r[1]), "%s: los dos en la misma plaza, enganchados %s %s" % [k[0], k[2].to_local(r[0].global_position), k[2].to_local(r[1].global_position)])
+		check(r[1].global_basis.y.y > 0.99 and r[1].linear_velocity.length() < 0.2 and r[1].coupler().distance_to(r[0].hitch_point()) < 0.1, "%s: recto y bien unido" % k[0])
+		r[1].queue_free()
+		r[0].trailer = null
+		r[0].queue_free()
+		await secs(0.1)
+	p.remove(xl)
+	var q: Array = await rig("camion", "remolque_maderero", Vector2(-24, 60))
+	q[1].hitch(q[0], true)
 	await secs(0.5)
-	# con remolque hacen falta dos plazas
-	var r: Array = await rig("camioneta", "remolque_ligero", Vector2(-24, 60))
-	await secs(1.5)
-	r[1].hitch(r[0], true)
-	await secs(0.5)
-	check(Parking.bring(r[1], pk.global_position).begins_with("Enganchado"), "un remolque enganchado no va solo")
-	check(Parking.bring(r[0], pk.global_position) != "", "sin plazas no viaja")
+	check("XL" in Parking.bring(q[0], p), "sin plaza grande lo explica")
+
+
+func test_zona_del_cargador() -> void:
+	var p := give_parcel()
+	var first: Conveyor = p.place("cinta", Vector2i(5, 8), 0, 0)
+	var fd: Feeder = p.place("cargador", Vector2i(5, 7), 0, 0)
+	check(p.check("valla", Vector2i(5, 5), 0, 0) == "" and p.check("farol", Vector2i(3, 5), 0, 0) == "Espacio ocupado" and p.check("farol", Vector2i(3, 7), 0, 0) == "", "reserva el sitio del vehículo y nada más")
+	put(cell_pos(p, 4, 7).x, cell_pos(p, 4, 7).z)
+	await secs(0.3)
+	check(fd.interact_info().is_empty(), "sin vehículos no hay botón")
+	var v := Vehicle.create("camioneta")
+	Game.world.add_child(v)
+	v.global_transform = Transform3D(Basis(Vector3.UP, 2.0), cell_pos(p, 9, 2, 0.4))
+	await secs(1.0)
+	var on := []
+	for i in 3:
+		on.append(log_at(v.global_transform * Vector3(-0.4 + 0.4 * i, 1.2, 1.25), 1.8, 0.11))
+		on[i].global_basis = v.global_basis * Basis(Vector3.RIGHT, PI * 0.5)
+	await secs(1.0)
+	check(v.cargo().size() == 3, "lleva algo")
+	check(Game.hud._ctx == fd, "a pie, el botón sale junto al cargador")
+	await button("ctx")
+	var top := 0.0
+	for i in 90:
+		await get_tree().physics_frame
+		for w: WoodPiece in on:
+			top = maxf(top, w.linear_velocity.length())
+	check(v.cargo().size() == 3 and top < 3.0, "se coloca sin perder la carga (%.1f m/s)" % top)
+	check(absf(fd.to_local(v.global_position).z - Feeder.BAY_Z) < 0.4 and not fd.boxes().is_empty(), "ante la rampa %s" % fd.to_local(v.global_position))
+	check(fd.waiting().is_empty(), "y ya no lo pide")
+	log_at(first.to_global(Vector3(0, 1.1, 0)), 1.8, 0.11)
+	await secs(8.0)
+	check(v.cargo().size() == 4, "y carga (%d)" % v.cargo().size())
+	# ocupada
+	var big := Vehicle.create("camion_grua")
+	Game.world.add_child(big)
+	big.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), cell_pos(p, 5, 1, 0.5))
+	await secs(1.0)
+	check(fd.dock(big) == "La zona de carga está ocupada", "de uno en uno")
 	v.queue_free()
+	await secs(1.0)
+	check("madera" in fd.dock(big), "avisa si lo que estorba es madera")
+	for w in Game.wood.pieces.duplicate():
+		Game.wood.remove(w)
 	await secs(0.1)
-	check("dos plazas" in Parking.bring(r[0], pk.global_position) and r[0].trailer == r[1], "con una sola sigue enganchado")
+	# de pie en medio de la zona: se aparta sin salir despedido
+	put(fd.to_global(Vector3(0.5, 0, -4)).x, fd.to_global(Vector3(0.5, 0, -4)).z)
+	await secs(0.3)
+	check(fd.dock(big) == "", "con alguien en medio")
+	var pos: Vector3 = Game.player.global_position
+	await secs(1.0)
+	check(Game.player.global_position.distance_to(pos) < 1.0 and Game.player.global_position.distance_to(fd.to_global(Vector3(0.5, 0, -4))) < 4.0, "se aparta a un lado %s" % fd.to_local(Game.player.global_position))
+	big.relocate(Transform3D(Basis(Vector3.UP, PI * 0.5), cell_pos(p, 5, 1, 0.5)))
+	await secs(1.0)
+	# conduciendo, los tres tamaños quedan con la caja a tiro y en los dos sentidos
+	big.enter(Game.player)
+	await secs(0.8)
+	check(Game.hud.b["dock"].visible, "conduciendo también hay botón")
+	await button("dock")
+	await secs(1.0)
+	check(big in fd.boxes() and Loader.box_dist(big, fd.to_global(Vector3(0, 0, -2.6))) < 1.2, "el camión grúa, a tiro")
+	check(not Game.hud.b["dock"].visible, "colocado, desaparece")
+	big.exit()
+	await secs(0.2)
 	big.queue_free()
 	await secs(0.1)
-	check(Parking.bring(r[0], pk.global_position) == "", "con dos, sí")
-	await secs(2.5)
-	check(Parking.is_home(r[0]) and Parking.is_home(r[1]) and r[0].trailer == null, "cada uno en su plaza")
+	for w in Game.wood.pieces.duplicate():
+		Game.wood.remove(w)
+
+
+func test_cargador_con_remolque() -> void:
+	var p := give_parcel("p_robledal")
+	var fd: Feeder = p.place("cargador", Vector2i(8, 8), 0, 0)
+	put(cell_pos(p, 8, 10).x, cell_pos(p, 8, 10).z)
+	var c := cell_pos(p, 9, 3)
+	var r: Array = await rig("camion", "remolque_maderero", Vector2(c.x - 6, c.z), PI * 0.5)
+	r[1].hitch(r[0], true)
+	await secs(1.0)
+	var tip := fd.to_global(Vector3(0, 0, -2.6))
+	check(fd.dock(r[0]) == "", "primero el camión")
+	await secs(1.5)
+	check(r[0].trailer == r[1] and Loader.box_dist(r[0], tip) < 0.6, "su caja delante")
+	check(fd.dock(r[0]) == "", "al repetir, el remolque")
+	await secs(1.5)
+	check(r[0].trailer == r[1] and Loader.box_dist(r[1], tip) < 0.6 and r[1].global_basis.y.y > 0.99, "la del remolque delante (%.1f)" % Loader.box_dist(r[1], tip))
+
+
+func test_ramas_atraviesan() -> void:
+	var p := give_parcel()
+	var first: Conveyor = p.place("cinta", Vector2i(3, 9), 0, 0)
+	p.place("cortadora", Vector2i(3, 8), 0, 0)
+	p.place("cinta", Vector2i(3, 6), 0, 0)
+	p.place("refinadora", Vector2i(3, 5), 0, 0)
+	p.place("cinta", Vector2i(3, 3), 0, 0)
+	var st: Storage = p.place("almacen", Vector2i(3, 2), 0, 0)
+	put(cell_pos(p, 6, 8).x, cell_pos(p, 6, 8).z)
+	await secs(0.5)
+	var at := first.to_global(Vector3(0, 1.1, 0))
+	var b := log_at(at, 1.5, 0.05, "pino", "branch")
+	var bd := b.data
+	var vol := bd.volume()
+	await secs(3.0)
+	var l := log_at(at, 2.0, 0.12)
+	var lv := l.data.volume()
+	await secs(3.0)
+	var thick := log_at(at + Vector3(0, 0.3, 0), 1.0, 0.4)
+	var td := thick.data
+	var t := 0
+	while t < 70 and (not td in st.items or not Game.wood.pieces.is_empty() or p.objects.any(func(o: Buildable) -> bool: return not o is Storage and not o.contents().is_empty())):
+		await secs(1.0)
+		t += 1
+	check(bd in st.items and is_equal_approx(bd.volume(), vol) and bd.kind == "branch", "la rama llega tal cual")
+	check(td in st.items, "el tronco demasiado grueso también pasa")
+	var out := 0.0
+	for d in st.items:
+		if d.kind == "refined":
+			out += d.volume()
+	near(out, lv * 0.72, lv * 0.01, "y el tronco de detrás sí se trabaja")
+	# con las ramas sin cortar también cruza, sin perder nada
+	var tree := WoodData.make_log("pino", 2.0, 0.12, 0.1)
+	tree.branches.append({"t": 1.0, "yaw": 0.0, "pitch": 1.0, "len": 1.0, "r0": 0.04, "r1": 0.02})
+	var tv := tree.volume()
+	Game.wood.spawn(tree, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), at + Vector3(0, 0.3, 0)))
+	t = 0
+	while t < 40 and not tree in st.items:
+		await secs(1.0)
+		t += 1
+	check(tree in st.items and is_equal_approx(tree.volume(), tv) and tree.branches.size() == 1, "un tronco sin desramar cruza entero")
+
+
+class Tap extends Node:
+	var act: Callable
+	var done := false
+	var result: Variant
+
+	func _input(e: InputEvent) -> void:
+		if e is InputEventKey and not done:
+			result = act.call()
+			done = true
+
+
+## Hace algo justo cuando llega un evento de entrada, como al tocar un botón en el teléfono.
+func tapped(act: Callable) -> Variant:
+	var t := Tap.new()
+	t.act = act
+	add_child(t)
+	var e := InputEventKey.new()
+	e.keycode = KEY_F24
+	e.pressed = true
+	Input.parse_input_event(e)
+	for i in 30:
+		if not t.done:
+			await get_tree().process_frame
+	check(t.done, "llega el toque")
+	t.queue_free()
+	return t.result
+
+
+func test_traslado_desde_la_pantalla() -> void:
+	# un toque llega entre dibujar y el siguiente paso de física, que no debe devolver nada a donde estaba
+	var p := give_parcel("p_robledal")
+	var xl: Parking = p.place("aparcamiento_grande", Vector2i(6, 12), 0, 0)
+	var c := cell_pos(p, 12, 4)
+	var r: Array = await rig("camion", "remolque_maderero", Vector2(c.x, c.z))
+	r[1].hitch(r[0], true)
+	r[0].enter(Game.player)
+	await secs(1.0)
+	for i in 3:
+		var from: Transform3D = r[0].global_transform
+		check(await tapped(func() -> String: return Parking.bring(r[0], p)) == "", "se pide")
+		await secs(0.5)
+		check(xl.holds(r[0]) and xl.holds(r[1]), "aparca, con remolque %s" % xl.to_local(r[0].global_position))
+		await tapped(func() -> void: r[0].relocate(from))
+		await secs(1.0 + 0.1 * i)
+		check(r[0].global_position.distance_to(from.origin) < 0.6 and r[1].global_position.distance_to(from.origin) < 9.0, "y vuelve (%.1f)" % r[0].global_position.distance_to(from.origin))
+	var was: Vector3 = r[0].global_position
+	await tapped(r[0].unstick)
+	await secs(0.5)
+	check(r[0].global_position.distance_to(was) > 1.5, "Desatascar también aparta el vehículo")
+
+
+func test_cargador_de_partida_antigua() -> void:
+	# en la 0.10.0 se podía poner algo justo delante, o el cargador en el borde
+	var p := give_parcel()
+	p.load_data([["cinta", 5, 6, 0, 1, {}], ["cargador", 5, 9, 0, 0, {}], ["farol", 3, 7, 0, 0, {}], ["cargador", 1, 2, 0, 0, {}]])
+	check(p.objects.size() == 4, "se carga todo")
+	check(p.receiver_at(Vector2i(5, 6), 0) == p.objects[0], "la cinta de delante sigue recibiendo")
+	check(p.receiver_at(Vector2i(4, 7), 0) == null and not p.solid_at(Vector2i(4, 7), 0), "la zona del vehículo no es una máquina")
+	p.remove(p.objects[1])
+	await secs(0.1)
+	check(p.check("cinta", Vector2i(5, 6), 0, 0) == "Espacio ocupado" and p.check("cinta", Vector2i(5, 9), 0, 0) == "", "al quitarlo, lo demás conserva su sitio")
 
 
 func test_sin_produccion_lejos() -> void:

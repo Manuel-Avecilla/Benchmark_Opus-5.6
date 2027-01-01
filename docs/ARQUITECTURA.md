@@ -57,8 +57,10 @@ Las cajas están cerradas por los cuatro lados. `inner` en `db.gd` describe su i
 - `Conveyor` guía las piezas sin física mientras están en la cinta y se la devuelve al salir (§20.4).
 - El recorrido de una cinta es una función, `point(s)`: recta, arco de 3 m (`curva_izq`, `curva_der`) o rampa (`cinta_sube`, `cinta_baja`, `cargador`). Las celdas y plantas por las que entra y sale se calculan al colocarla.
 - `Buildable.ports()` da las bocas de cada estructura y de ahí salen las flechas del modo construcción. En los modelos, `_port()` pinta la entrada verde y en embudo y la salida roja.
-- `Feeder` (el cargador) hereda de `Conveyor` y entrega en la caja de un vehículo con `Loader.stow()`, lo mismo que usa el botón «Cargar».
-- `Parking` lista los vehículos y trae los vacíos con `Vehicle.relocate()`. Con carga no viajan: transportarla es el juego.
+- `Feeder` (el cargador) hereda de `Conveyor` y entrega en la caja de un vehículo con `Loader.stow()`, lo mismo que usa el botón «Cargar». Su `bay` reserva celdas delante para el vehículo, que `dock()` coloca con la caja, o la de su remolque, ante la rampa.
+- `Parking` lista los vehículos y trae los vacíos a la parcela, con su remolque si la plaza es larga. Con carga no viajan: transportarla es el juego. Desde el volante, los botones de aparcar y de ir al cargador solo salen dentro de la parcela.
+- `Vehicle.relocate()` mueve vehículo, remolque, conductor, carga y herramientas. Mover un `RigidBody3D` desde un toque de pantalla exige `force_update_transform()`: si no, el siguiente paso de física lo devuelve a su sitio.
+- Lo que una máquina no sabe trabajar (`Machine.passes()`) la cruza sin cambios, para no parar la línea.
 - En plantas altas, máquinas y cintas piden suelo en toda su huella, y nada suelta madera donde no hay suelo.
 - `Machine` recibe piezas físicas, las procesa a ritmo fijo y saca piezas físicas. `Sorter` y `Storage` heredan de ella.
 - Las máquinas solo trabajan con el jugador a menos de 62 m: no hay producción fuera de pantalla.

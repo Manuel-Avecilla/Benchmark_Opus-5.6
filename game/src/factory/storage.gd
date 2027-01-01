@@ -12,6 +12,10 @@ func _ready() -> void:
 	add_to_group("interact")
 
 
+func passes(_d: WoodData) -> String:
+	return ""
+
+
 func feed(p: WoodPiece) -> bool:
 	var ok := super(p)
 	if ok:

@@ -184,14 +184,16 @@ static func parking(p: Parking, hud: HUD) -> Control:
 	var vs: Array = p.get_tree().get_nodes_in_group("vehicle")
 	vs.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return a.global_position.distance_to(p.global_position) < b.global_position.distance_to(p.global_position))
 	for v: Vehicle in vs:
+		if v is Trailer and v.tug:
+			continue                 # va en la fila de su vehículo
 		var vol := 0.0
-		for w in v.cargo():
+		for w in v.cargo() + (v.trailer.cargo() if v.trailer else ([] as Array[WoodPiece])):
 			vol += w.data.volume()
 		var home := Parking.is_home(v)
-		var no := "" if home else Parking.refusal(v, p.global_position)
+		var no := "" if home else Parking.refusal(v, p.parcel)
 		var state := UI.label("Vacío" if v.is_empty() else "Lleva %.1f m³" % vol, 19, UI.GREEN.darkened(0.25) if v.is_empty() else UI.ORANGE.darkened(0.15), true)
 		var place := UI.label("Aparcado aquí" if home else "%s · a %d m" % [where(v.global_position), roundi(v.global_position.distance_to(p.global_position))], 18, UI.GREY)
-		var txt := UI.vbox(-2, [UI.label(v.def["name"], 22, UI.INK, true), UI.hbox(14, [state, place])])
+		var txt := UI.vbox(-2, [UI.label(v.def["name"] + (" + %s" % v.trailer.def["name"] if v.trailer else ""), 22, UI.INK, true), UI.hbox(14, [state, place])])
 		txt.custom_minimum_size.x = 430
 		txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var act: Control
@@ -205,7 +207,7 @@ static func parking(p: Parking, hud: HUD) -> Control:
 				act.size_flags_horizontal = Control.SIZE_SHRINK_END
 		else:
 			act = UI.button("base", "Traer", UI.BLUE, func() -> void:
-				var why := Parking.bring(v, p.global_position)
+				var why := Parking.bring(v, p.parcel)
 				if why != "":
 					Game.notify(why, "aparcar", Color("ffd27a"))
 					Sfx.ui("error", -6.0)
@@ -218,7 +220,25 @@ static func parking(p: Parking, hud: HUD) -> Control:
 	sc.custom_minimum_size = Vector2(800, clampf(vs.size() * 64.0, 90.0, 390.0))
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.add_child(list)
-	return _frame("Aparcamiento", "aparcar", hud, UI.vbox(12, [sc, UI.label("Solo se pueden traer los que van vacíos. Con remolque hacen falta dos plazas.", 18, UI.GREY)]))
+	return _frame("Aparcamiento", "aparcar", hud, UI.vbox(12, [sc, UI.label("Solo se pueden traer los que van vacíos. Con remolque, a la plaza XL.", 18, UI.GREY)]))
+
+
+## Qué vehículo de la parcela se pone ante el cargador.
+static func dock(f: Feeder, hud: HUD) -> Control:
+	var list := UI.vbox(10)
+	var minis := Node.new()
+	list.add_child(minis)
+	for v in f.waiting().slice(0, 6):
+		var vol := 0.0
+		for w in v.cargo():
+			vol += w.data.volume()
+		var n := UI.label(v.def["name"] + (" + %s" % v.trailer.def["name"] if v.trailer else ""), 22, UI.INK, true)
+		n.custom_minimum_size.x = 420
+		list.add_child(UI.hbox(14, [UI.thumb(v.id, minis), UI.vbox(-2, [n, UI.label("Vacío" if vol == 0.0 else "Lleva %.1f m³" % vol, 19, UI.GREY)]),
+			UI.button("camion", "Poner", UI.BLUE, func() -> void:
+				hud.close_modal()
+				hud._say_no(f.dock(v), "camion"), 28)]))
+	return _frame("Cargador", "camion", hud, list)
 
 
 ## Nombre del sitio en el que está algo.

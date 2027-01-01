@@ -200,7 +200,8 @@ func _build_buttons() -> void:
 	_btn("horn", "claxon", 34, UI.DARK, Vector2(-384, -60), func() -> void: Sfx.at("claxon", Game.player.global_position, 0.0, 1.0 if Game.player.vehicle.id == "camioneta" else 0.72))
 	_btn("unstick", "enderezar", 40, UI.ORANGE, Vector2(-216, -356), func() -> void: Game.player.vehicle.unstick())
 	_btn("hitch", "enganchar", 40, UI.BLUE, Vector2(-216, -356), func() -> void: Game.player.vehicle.toggle_hitch())
-	_btn("home", "base", 40, UI.BLUE, Vector2(-330, -356), send_home)
+	_btn("park", "aparcar", 40, UI.BLUE, Vector2(-330, -356), park_here)
+	_btn("dock", "camion", 40, UI.GOLD.darkened(0.12), Vector2(-444, -356), dock_here)
 	# construcción
 	var bd := func() -> Builder: return Game.world.builder
 	_btn("ok", "ok", 60, UI.GREEN, Vector2(-92, -250), func() -> void: bd.call().confirm())
@@ -219,7 +220,7 @@ func _build_buttons() -> void:
 
 func set_mode(m: String) -> void:
 	mode = m
-	var groups := {"walk": ["use", "grab", "ctx", "load", "unload", "jump", "trim", "rot", "tilt", "slot0", "slot1", "drop", "build"], "drive": ["gas", "brake", "exit", "horn", "hitch", "unstick", "home", "ctx"], "build": ["done"]}
+	var groups := {"walk": ["use", "grab", "ctx", "load", "unload", "jump", "trim", "rot", "tilt", "slot0", "slot1", "drop", "build"], "drive": ["gas", "brake", "exit", "horn", "hitch", "unstick", "park", "dock", "ctx"], "build": ["done"]}
 	for k: String in b:
 		b[k].visible = Game.running and k in groups[m]
 	_top.visible = Game.running
@@ -467,7 +468,8 @@ func _key(k: int) -> void:
 		["walk", KEY_X]: Game.player.hands.toggle_trim()
 		["walk", KEY_C]: Game.player.loader.load_next()
 		["walk", KEY_V]: Game.player.loader.unload_next()
-		["drive", KEY_H]: send_home()
+		["drive", KEY_H]: park_here()
+		["drive", KEY_C]: dock_here()
 		["walk", KEY_T]: Game.player.hands.tilt_held()
 		["walk", KEY_Q]: Game.player.switch_tool()
 		["walk", KEY_G]: Game.player.drop_tool()
@@ -702,17 +704,38 @@ func _update_unloader(dt: float) -> void:
 		_belt_mark.global_position = bs[0].to_global(bs[0].point(bs[0].length * 0.5)) + Vector3(0, 1.1 + 0.12 * sin(_clock * 5.0), 0)
 
 
-## Conduciendo de vacío, lleva el vehículo (y a quien lo conduce) a una plaza del aparcamiento.
-func send_home() -> void:
+## Conduciendo dentro de la parcela: a una plaza del aparcamiento (de vacío) o ante el cargador.
+func park_here() -> void:
 	var v: Vehicle = Game.player.vehicle
-	if v == null:
-		return
-	var no := Parking.bring(v, v.global_position)
-	if no != "":
-		Game.notify(no, "aparcar", Color("ffd27a"))
+	var p: Parcel = Game.world.parcel_at(v.global_position) if v else null
+	if p:
+		_say_no(Parking.bring(v, p), "aparcar")
+
+
+func dock_here() -> void:
+	var v: Vehicle = Game.player.vehicle
+	var f := _feeder_near(v) if v else null
+	if f:
+		_say_no(f.dock(v), "camion")
+
+
+func _say_no(why: String, icon: String) -> void:
+	if why != "":
+		Game.notify(why, icon, Color("ffd27a"))
 		Sfx.ui("error", -6.0)
-	else:
-		Game.notify("En el aparcamiento", "aparcar")
+
+
+## Cargador más cercano en la misma parcela al que le falte este vehículo.
+func _feeder_near(v: Vehicle) -> Feeder:
+	var best: Feeder = null
+	for f: Feeder in get_tree().get_nodes_in_group("feeder"):
+		if v in f.waiting() and (best == null or f.global_position.distance_to(v.global_position) < best.global_position.distance_to(v.global_position)):
+			best = f
+	return best
+
+
+func open_dock(f: Feeder) -> void:
+	_open(Panels.dock(f, self))
 
 
 func open_parking(p: Parking) -> void:
@@ -724,8 +747,11 @@ func _update_hitch(v: Vehicle) -> void:
 		return
 	b["unstick"].visible = v.is_stuck()
 	if Engine.get_process_frames() % 20 == 0:
-		b["home"].visible = absf(v.speed_forward()) < 1.6 and v.is_empty() and get_tree().get_first_node_in_group("parking") != null and not Parking.is_home(v)
-		b["home"].update({"text": "A la base"})
+		var p: Parcel = Game.world.parcel_at(v.global_position) if absf(v.speed_forward()) < 1.6 else null
+		b["park"].visible = p != null and v.is_empty() and not Parking.is_home(v) and not Parking.options(v, p).is_empty()
+		b["park"].update({"text": "Aparcar"})
+		b["dock"].visible = p != null and _feeder_near(v) != null
+		b["dock"].update({"text": "Al cargador"})
 	_update_load(v)
 	var slow := absf(v.speed_forward()) < 1.6 and not v.is_stuck()
 	var t := v.trailer_near() if slow and v.trailer == null else null

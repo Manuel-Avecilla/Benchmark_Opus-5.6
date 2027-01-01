@@ -188,26 +188,116 @@ func extent() -> AABB:
 	return out
 
 
-## Sin madera en la caja ni de camino a ella.
+## Sin madera en la caja ni de camino a ella; con remolque, tampoco en la suya.
 func is_empty() -> bool:
-	return cargo().is_empty() and not Game.player.loader.heading_to(self)
+	return cargo().is_empty() and not Game.player.loader.heading_to(self) and (trailer == null or trailer.is_empty())
 
 
-## Lo cambia de sitio de golpe, con su conductor y las herramientas que lleve en la caja.
+## Dónde quedaría el remolque, recto detrás, con el vehículo en `xf`.
+func trailer_at(xf: Transform3D) -> Transform3D:
+	return xf * Transform3D(Basis.IDENTITY, def["hitch"] - trailer.def["coupler"])
+
+
+## Lo que ocupa a lo largo, con su remolque: [z delantera, z trasera] en coordenadas propias.
+func span() -> Vector2:
+	var b := extent()
+	var out := Vector2(b.position.z, b.end.z)
+	if trailer:
+		out.y = trailer_at(Transform3D()).origin.z + trailer.extent().end.z
+	return out
+
+
+## Lo que estorbaría si se pusiera en `xf`: otro coche, madera, una pared o una máquina. Nulo si cabe.
+func obstacle_at(xf: Transform3D, skip: Array[RID] = []) -> Object:
+	var out: Array[RID] = [get_rid()]
+	out.append_array(skip)
+	for p in cargo():
+		out.append(p.get_rid())
+	if trailer:
+		out.append(trailer.get_rid())
+		for p in trailer.cargo():
+			out.append(p.get_rid())
+	var hit := _box_hit(xf, out)
+	return trailer._box_hit(trailer_at(xf), out) if hit == null and trailer else hit
+
+
+func _box_hit(xf: Transform3D, skip: Array[RID]) -> Object:
+	var box := extent()
+	var q := PhysicsShapeQueryParameters3D.new()
+	var s := BoxShape3D.new()
+	s.size = Vector3(box.size.x, box.end.y - 0.35, box.size.z)
+	q.shape = s
+	q.transform = xf * Transform3D(Basis.IDENTITY, Vector3(0, 0.35 + s.size.y * 0.5, box.get_center().z))
+	q.collision_mask = WoodPiece.L_WORLD | WoodPiece.L_VEHICLE | WoodPiece.L_WOOD | WoodPiece.L_TOOL
+	q.exclude = skip
+	var r := get_world_3d().direct_space_state.intersect_shape(q, 1)
+	return null if r.is_empty() else r[0]["collider"]
+
+
+## Si quien juega está de pie donde va a aparecer el vehículo, se aparta al costado libre más cercano.
+func _shoo(xf: Transform3D) -> void:
+	var pl: Player = Game.player
+	if pl.vehicle:
+		return
+	var box := extent().grow(0.55)
+	var l := xf.affine_inverse() * pl.global_position
+	if absf(l.x) > box.end.x or l.z < box.position.z or l.z > box.end.z or l.y > box.end.y or l.y < -1.5:
+		return
+	var spots: Array[Vector3] = []
+	for sx: float in [1.0, -1.0]:
+		for z: float in [l.z, box.get_center().z, box.position.z, box.end.z]:
+			spots.append(xf * Vector3(sx * (box.end.x + 0.3), 0.2, z))
+	spots.append(xf * Vector3(0, 0.2, box.position.z - 0.3))
+	spots.append(xf * Vector3(0, 0.2, box.end.z + 0.3))
+	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_to(pl.global_position) < b.distance_to(pl.global_position))
+	var q := PhysicsShapeQueryParameters3D.new()
+	var s := CapsuleShape3D.new()
+	s.radius = 0.35
+	s.height = 1.5
+	q.shape = s
+	q.collision_mask = WoodPiece.L_WORLD | WoodPiece.L_VEHICLE | WoodPiece.L_WOOD
+	q.exclude = [get_rid()]
+	for p in spots:
+		q.transform = Transform3D(Basis.IDENTITY, p + Vector3(0, 0.85, 0))
+		if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+			pl.teleport(p)
+			return
+	pl.teleport(xf * Vector3(0, box.end.y + 0.3, box.get_center().z))      # todo ocupado: encima
+
+
+## Lo cambia de sitio de golpe con todo lo suyo: remolque, conductor, carga y herramientas de la caja.
 func relocate(to: Transform3D) -> void:
-	var from := global_transform.affine_inverse()
-	Game.wood.wake_near(global_position, float(def["len"]) * 0.6)
-	for t: ToolItem in get_tree().get_nodes_in_group("tool_item"):
-		if carries(t.global_position):
-			t.global_transform = to * from * t.global_transform
+	var moved := []
+	for v: Vehicle in ([self, trailer] if trailer else [self]):
+		Game.wood.wake_near(v.global_position, float(v.def["len"]) * 0.6)
+		var things: Array = v.cargo()
+		for t: ToolItem in get_tree().get_nodes_in_group("tool_item"):
+			if v.carries(t.global_position):
+				things.append(t)
+		moved.append([v, v.global_transform.affine_inverse(), things])
+	_shoo(to)
+	if trailer:
+		trailer._shoo(trailer_at(to))
 	freeze = false
 	_parked = 0.0
 	_stuck = 0.0
 	_flip = 0.0
 	global_transform = to
+	# si la orden llega de la pantalla, el siguiente paso de física lo devolvería a su sitio
+	force_update_transform()
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	sleeping = false
+	if trailer:
+		trailer.freeze = false
+		trailer.align()
+	for m: Array in moved:
+		for t: RigidBody3D in m[2]:
+			t.global_transform = m[0].global_transform * m[1] * t.global_transform
+			t.force_update_transform()
+			t.linear_velocity = Vector3.ZERO
+			t.angular_velocity = Vector3.ZERO
+			t.sleeping = false
 	if driver:
 		driver.global_position = to.origin
 		Game.camera.yaw = to.basis.get_euler().y
@@ -352,6 +442,7 @@ func unstick() -> void:
 	upright()
 	for p in load_:
 		p.global_transform = global_transform * from.affine_inverse() * p.global_transform
+		p.force_update_transform()
 		p.sleeping = false
 
 
@@ -359,6 +450,7 @@ func upright() -> void:
 	_flip = 0.0
 	var f := -global_basis.z
 	global_transform = Transform3D(Basis(Vector3.UP, atan2(-f.x, -f.z)), GeoMap.ground(global_position) + Vector3(0, 0.8, 0))
+	force_update_transform()
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	if trailer:

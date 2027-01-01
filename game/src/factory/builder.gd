@@ -521,6 +521,7 @@ func _push_out(b: Buildable, w: WoodPiece, box: AABB, r: float) -> void:
 				bd = p.distance_to(l)
 				best = p
 	w.global_position = b.to_global(best)
+	w.force_update_transform()
 	w.linear_velocity = Vector3.ZERO
 	w.angular_velocity = Vector3.ZERO
 	w.sleeping = false
