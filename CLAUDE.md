@@ -21,6 +21,7 @@ Las mismas operaciones están en el servidor MCP `lumber`. Lanza siempre Godot c
 - Adelante es -Z. Las máquinas reciben por +Z y sacan por -Z. La altura de las cintas es 0,75 m; la celda, 2 m; la planta, 2,8 m.
 - Capas físicas: 1 mundo, 2 madera, 3 jugador, 4 vehículo, 5 herramienta, 6 en cinta, 7 límites del mundo, 8 árboles, 9 piedras bajas (los vehículos les pasan por encima).
 - `WoodData` es la madera como dato y `WoodPiece` su cuerpo físico. Toda madera nueva se crea con `Game.wood.spawn()` y se quita con `Game.wood.remove()`, que despierta a las piezas vecinas.
+- Al jugador se le cambia de sitio con `Player.teleport()`, nunca con `global_position`: con la colisión puesta, Jolt barre el camino y lanza lo que encuentre.
 - Precios, tamaños y contenido viven solo en `game/src/core/db.gd`. Tras cambiarlos, ejecuta `res://tests/balance.tscn` y actualiza `docs/BALANCE.md`.
 - Ninguna operación puede crear ni perder volumen de madera fuera del rendimiento declarado de una máquina.
 - Tipa las variables cuando el valor venga de `Game.*`: esas referencias son genéricas y `:=` no infiere el tipo.

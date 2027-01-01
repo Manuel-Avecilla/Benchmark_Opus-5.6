@@ -254,8 +254,7 @@ func _physics_process(dt: float) -> void:
 			fl = -vf * load_m * (0.12 if towed else lerpf(2.2, 0.55, clampf(absf(v) / 5.0, 0.0, 1.0)))
 		var tot := Vector2(flat, fl).limit_length(fs * 1.15)
 		apply_force(side * tot.x + fwd * tot.y, rel + up * 0.12)
-	if rolling:
-		_strap(dt)
+	_strap(dt)          # también sin conductor, mientras se detiene
 	# par antivuelco suave
 	if _grounded > 0:
 		apply_torque(up.cross(Vector3.UP) * mass * 6.0)

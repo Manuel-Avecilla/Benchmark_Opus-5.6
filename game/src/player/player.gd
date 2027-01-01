@@ -21,14 +21,14 @@ var _hand: Node3D
 var _back: Node3D
 var _coyote := 0.0                   ## s en los que aún se puede saltar tras dejar el suelo
 var _want_jump := 0.0
+var _ghost := 0                       ## tics sin colisión tras un cambio de sitio
 var _saw_loop: AudioStreamPlayer3D
 var _saw_cut: AudioStreamPlayer3D
 
 
 func _ready() -> void:
 	Game.player = self
-	collision_layer = WoodPiece.L_PLAYER
-	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_LIMIT | WoodPiece.L_STONE
+	_solid(true)
 	floor_max_angle = deg_to_rad(47)
 	floor_snap_length = 0.45
 	var c := CollisionShape3D.new()
@@ -132,6 +132,11 @@ func face(p: Vector3, dt := 1.0, rate := 12.0) -> void:
 func _physics_process(dt: float) -> void:
 	if vehicle:
 		return
+	if _ghost > 0:
+		_ghost -= 1
+		if _ghost == 0:
+			_solid(true)
+		return
 	var inp := move_input
 	if inp == Vector2.ZERO:
 		inp = Input.get_vector("izquierda", "derecha", "arriba", "abajo")
@@ -163,8 +168,7 @@ func _physics_process(dt: float) -> void:
 	if is_on_floor() and fall < -4.0:
 		Sfx.at("paso", global_position, -4.0, 0.8)
 	if global_position.y < -8.0 or not GeoMap.is_inside(global_position, -0.3):
-		global_position = GeoMap.ground(GeoMap.clamp_inside(global_position, 0.6)) + Vector3(0, 0.3, 0)
-		velocity = Vector3.ZERO
+		teleport(GeoMap.ground(GeoMap.clamp_inside(global_position, 0.6)) + Vector3(0, 0.3, 0))
 	var sp := hv.length()
 	if hands.working and hands.has_target():
 		face(hands.target_point(), dt)
@@ -263,17 +267,28 @@ func enter_vehicle(v: Vehicle) -> void:
 	visible = false
 	_saw_loop.stop()
 	_saw_cut.stop()
-	collision_layer = 0
-	collision_mask = 0
+	_solid(false)
 	velocity = Vector3.ZERO
 
 
 func exit_vehicle(pos: Vector3) -> void:
 	vehicle = null
 	visible = true
-	collision_layer = WoodPiece.L_PLAYER
-	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_LIMIT | WoodPiece.L_STONE
+	teleport(pos)
+
+
+## Jolt mueve los cuerpos cinemáticos barriendo el camino: cambiar de sitio con la colisión puesta
+## golpea a más de 100 m/s lo que haya en medio (al bajar del camión, su carga).
+func teleport(pos: Vector3) -> void:
+	_solid(false)
+	_ghost = 2
+	velocity = Vector3.ZERO
 	global_position = pos
+
+
+func _solid(on: bool) -> void:
+	collision_layer = WoodPiece.L_PLAYER if on else 0
+	collision_mask = WoodPiece.L_WORLD | WoodPiece.L_WOOD | WoodPiece.L_VEHICLE | WoodPiece.L_LIMIT | WoodPiece.L_STONE if on else 0
 
 
 func save_data() -> Dictionary:

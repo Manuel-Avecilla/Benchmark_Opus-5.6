@@ -3,8 +3,8 @@ extends Node3D
 ## Árbol en pie, tocón o brote. El tronco talado pasa a ser un WoodPiece.
 
 enum State { STANDING, STUMP, GROWING }
-const STUMP_TIME := 2700.0    ## 45 min de juego como tocón
-const GROW_TIME := 2700.0     ## y otros 45 min hasta volver a ser talable
+const STUMP_TIME := 1800.0    ## 30 min de juego como tocón
+const GROW_TIME := 1800.0     ## y otros 30 min hasta volver a ser talable
 
 var index := 0
 var species := "pino"

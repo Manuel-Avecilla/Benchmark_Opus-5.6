@@ -249,7 +249,7 @@ static func pause(hud: HUD) -> Control:
 			Game.player.hands.release()
 			if hud.mode == "build":
 				hud.stop_build()
-			Game.player.global_position = GeoMap.ground(Vector3(-24, 0, 115)) + Vector3(0, 0.3, 0)),
+			Game.player.teleport(GeoMap.ground(Vector3(-24, 0, 115)) + Vector3(0, 0.3, 0))),
 		UI.button("info", "Ayuda", UI.BLUE, func() -> void: hud._open(help(hud), true)),
 		UI.button("salir", "Menú de inicio", UI.ORANGE, func() -> void:
 			Save.save_game()

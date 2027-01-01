@@ -1220,6 +1220,42 @@ func test_guardar_en_pleno_vuelo() -> void:
 	check(q[1] - GeoMap.height(q[0], q[2]) < 0.4, "y se guarda en el suelo")
 
 
+## Bajarse, parado o en marcha, no toca la carga: el jugador sale sin barrerla con su cuerpo.
+func test_bajar_con_la_caja_llena() -> void:
+	for q: Array in [["camioneta", 0.0], ["camion", 0.0], ["camion_grua", 0.0], ["camion", 6.0]]:
+		await fresh()
+		var v := Vehicle.create(q[0])
+		Game.world.add_child(v)
+		v.global_transform = Transform3D(Basis(Vector3.UP, 0.25), GeoMap.ground(Vector3(4, 0, 74)) + Vector3(0, 0.8, 0))
+		await secs(1.2)
+		var b: Array = v.def["inner"]
+		var len_ := minf(5.0, b[2] - b[1] - 0.1)
+		for j in 2:
+			for i in floori((b[0] * 2.0 - 0.04) / 0.36):
+				var at := Vector3(-b[0] + 0.2 + i * 0.36, b[4] + 0.2 + j * 0.36, (b[1] + b[2]) * 0.5)
+				Game.wood.spawn(WoodData.make_log("roble", len_, 0.17, 0.155, 1.0, "log"), v.global_transform * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), at))
+		await secs(2.0)
+		v.enter(Game.player)
+		await secs(0.5)
+		Game.hud._ctl["gas"] = q[1] > 0.0
+		for i in 400:
+			if v.speed_forward() >= q[1]:
+				break
+			await get_tree().physics_frame
+		Game.hud._ctl["gas"] = false
+		check(v.speed_forward() > q[1] - 0.5, "%s: llega a %.0f m/s" % q)
+		var load_ := v.cargo()
+		v.exit()
+		var worst := 0.0
+		for i in 90:
+			await get_tree().physics_frame
+			for p in load_:
+				worst = maxf(worst, (p.linear_velocity - v.linear_velocity).length())
+		check(load_.size() >= 8 and v.cargo().size() == load_.size(), "%s a %.0f m/s: no pierde carga (%d de %d)" % [q[0], q[1], v.cargo().size(), load_.size()])
+		check(worst < 3.0, "%s a %.0f m/s: la madera no salta (%.1f m/s)" % [q[0], q[1], worst])
+		check(Game.player.collision_layer == WoodPiece.L_PLAYER and Game.player.is_on_floor(), "%s: el jugador recupera su colisión" % q[0])
+
+
 ## Las cajas están cerradas por los cuatro lados: frenar y acelerar a tope no tira la carga.
 func test_cajas_cerradas() -> void:
 	for vid: String in DB.vehicles.keys() + DB.trailers.keys():
