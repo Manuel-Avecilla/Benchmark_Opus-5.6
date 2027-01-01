@@ -20,7 +20,7 @@ tools/exportar_apk.sh
 
 El APK queda en `build/lumber-simulator.apk` (Android 7+, arm64). También se puede abrir `game/project.godot` con el editor de Godot y pulsar F5.
 
-**Teclado (escritorio):** WASD mover · ratón cámara · Espacio talar · F coger/soltar · R girar · E interactuar · Q cambiar herramienta · G soltar herramienta · T inclinar · Mayús saltar · X cortar ramas · C cargar en el vehículo · R enganchar (conduciendo) · B construir · Esc pausa.
+**Teclado (escritorio):** WASD mover · ratón cámara · Espacio talar · F coger/soltar · R girar · E interactuar · Q cambiar herramienta · G soltar herramienta · T inclinar · Mayús saltar · X cortar ramas · C cargar en el vehículo · R enganchar (conduciendo) · B construir (F mover, R girar, C otra igual, X quitar, Z deshacer) · Esc pausa.
 
 ## Qué incluye
 

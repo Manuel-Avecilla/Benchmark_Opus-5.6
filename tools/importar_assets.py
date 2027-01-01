@@ -137,7 +137,8 @@ TAB = dict(ok='check', cancelar='x', girar='rotate-clockwise', pausa='player-pau
            arriba='chevron-up', abajo='chevron-down', izquierda='chevron-left', derecha='chevron-right', sonido='volume', silencio='volume-off', camara='camera-rotate',
            flecha='filled/arrow-big-down-line', info='info-circle', guardar='device-floppy', filtro='filter', regla='ruler-measure', enderezar='refresh-alert', capas='stack-2',
            salir='door-exit', freno='filled/arrow-big-down', gas='filled/arrow-big-up', grafico='sparkles', reiniciar='restore', soltar='arrow-bar-to-down', intercambio='switch-3',
-           rumbo='filled/navigation', inclinar='angle', enganchar='link', desenganchar='unlink')
+           rumbo='filled/navigation', inclinar='angle', enganchar='link', desenganchar='unlink',
+           mover='arrows-move', copiar='copy', varios='select-all', conjunto='box-multiple')
 for k, v in TAB.items():
     p = f"{tb}/{v if '/' in v else 'outline/' + v}.svg"
     if not os.path.exists(p):

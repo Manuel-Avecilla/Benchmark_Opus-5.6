@@ -57,7 +57,8 @@ Las cajas están cerradas por los cuatro lados. `inner` en `db.gd` describe su i
 - `Conveyor` guía las piezas sin física mientras están en la cinta y se la devuelve al salir (§20.4).
 - `Machine` recibe piezas físicas, las procesa a ritmo fijo y saca piezas físicas. `Sorter` y `Storage` heredan de ella.
 - Las máquinas solo trabajan con el jugador a menos de 62 m: no hay producción fuera de pantalla.
-- `Builder` gestiona el modo construcción.
+- `Builder` gestiona el modo construcción con tres estados: `SELECT` (elegir con un rayo lo que se ve), `PLACE` (pieza nueva) y `MOVE` (trasladar lo elegido). Lo que se coloca o mueve es siempre un `plan()`, una lista `[id, celda, nivel, rot]`, tanto si es una pieza como un edificio.
+- `Parcel.check_all()` valida un plan entero, con su apoyo hasta el suelo, y `Parcel.move_all()` traslada los objetos sin recrearlos, así que conservan su contenido. Quien lleve cosas encima las mueve en `Buildable.carry()`.
 
 ## Interfaz (§14)
 

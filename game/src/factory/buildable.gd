@@ -87,8 +87,7 @@ func _ready() -> void:
 	collision_layer = WoodPiece.L_WORLD
 	collision_mask = 0
 	model = Props.make(id)
-	if id == "techo_inclinado" or id == "techo_plano":
-		model.position.y = DB.LEVEL_H
+	model.position.y = lift_of(id)
 	add_child(model)
 	for b: Array in def.get("boxes", []):
 		var cs := Props.box_shape(b[0] + Vector3(0, model.position.y, 0), b[1])
@@ -102,6 +101,26 @@ func _ready() -> void:
 		add_to_group("interact")
 
 
+## Volumen visible en coordenadas propias, para tocarlo con el dedo y rodearlo al elegirlo.
+static func bounds(bid: String) -> AABB:
+	var d := DB.item(bid)
+	var out := AABB()
+	for b: Array in d.get("boxes", []):
+		var a := AABB(b[0] - b[1] * 0.5, b[1])
+		out = a if out.size == Vector3.ZERO else out.merge(a)
+	if d.has("ramp"):
+		var s := size_of(bid)
+		var h := 1.2 if bid == "techo_inclinado" else DB.LEVEL_H
+		out = AABB(Vector3(-s.x, 0, -s.y) * DB.CELL * 0.5, Vector3(s.x * DB.CELL, h, s.y * DB.CELL))
+	out.position.y += lift_of(bid)
+	return out
+
+
+## Los tejados se anclan a su planta, pero se dibujan encima.
+static func lift_of(bid: String) -> float:
+	return DB.LEVEL_H if DB.pieces.has(bid) and DB.pieces[bid]["slot"] == "roof" else 0.0
+
+
 func fwd() -> Vector2i:
 	return forward_of(rot)
 
@@ -112,6 +131,11 @@ func out_cell() -> Vector2i:
 
 func dir3() -> Vector3:
 	return -global_basis.z
+
+
+## Al cambiar de sitio, lo que lleva encima va con ella.
+func carry(_by: Transform3D) -> void:
+	pass
 
 
 ## ------- interfaz de flujo (la implementan cintas y máquinas)

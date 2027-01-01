@@ -19,6 +19,8 @@ var _joy_moved := 0.0
 var _joy_time := 0.0
 var _joy_kind := 0
 var _drag_finger := -1         ## dedo que arrastra un objeto
+var _pinch := -1               ## segundo dedo del pellizco, al construir
+var _cam_origin := Vector2.ZERO
 var _drag_pos := Vector2.ZERO
 var _rot_t := -1.0
 var _load_t := -1.0            ## s con el botón de cargar pulsado
@@ -35,6 +37,9 @@ var _toasts: VBoxContainer
 var _banner: Label
 var _top: Control
 var _palette: BuildPalette
+var _hint: PanelContainer      ## qué se puede hacer ahora en construcción
+var _hint_icon: TextureRect
+var _hint_text: Label
 var _ctx: Node = null
 var _debug: Label
 var _title: Control
@@ -127,6 +132,18 @@ func _build_top() -> void:
 	_tag.offset_top = -22
 	_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top.add_child(_tag)
+	_hint_icon = UI.icon("mano", 30, UI.GOLD)
+	_hint_text = UI.label("", 22, Color.WHITE, true)
+	_hint = UI.card(UI.DARK, 22, 0)
+	_hint.add_theme_stylebox_override("panel", _pad(UI.DARK, 22, 20, 9))
+	_hint.add_child(UI.hbox(12, [_hint_icon, _hint_text]))
+	_hint.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hb := UI.vbox(0, [_hint])
+	hb.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	hb.offset_top = 22
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top.add_child(hb)
 	_debug = UI.label("", 16, Color.WHITE)
 	_debug.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_debug.offset_top = -112
@@ -182,26 +199,29 @@ func _build_buttons() -> void:
 	_btn("hitch", "enganchar", 40, UI.BLUE, Vector2(-216, -356), func() -> void: Game.player.vehicle.toggle_hitch())
 	# construcción
 	var bd := func() -> Builder: return Game.world.builder
-	_btn("ok", "ok", 62, UI.GREEN, Vector2(-100, -222), func() -> void: bd.call().confirm())
-	_btn("turn", "girar", 44, UI.BLUE, Vector2(-222, -188), func() -> void:
+	_btn("ok", "ok", 60, UI.GREEN, Vector2(-92, -250), func() -> void: bd.call().confirm())
+	_btn("turn", "girar", 44, UI.BLUE, Vector2(-222, -234), func() -> void:
 		bd.call().rotate_item()
 		Sfx.ui("clic", -10.0))
-	_btn("del", "borrar", 38, UI.RED, Vector2(-214, -292), func() -> void:
-		bd.call().set_deleting(not bd.call().deleting)
-		_palette.refresh())
-	_btn("lvl", "capas", 36, UI.DARK, Vector2(-100, -350), func() -> void:
+	_btn("cancel", "cancelar", 38, UI.RED, Vector2(-330, -228), func() -> void:
+		bd.call().cancel()
+		Sfx.ui("cerrar", -10.0))
+	_btn("lvl", "capas", 38, UI.DARK, Vector2(-92, -394), func() -> void:
 		bd.call().set_level((bd.call().level + 1) % 4)
 		Sfx.ui("clic", -10.0))
-	_btn("done", "cancelar", 36, UI.DARK, Vector2(-190, -386), stop_build)
+	_btn("undo", "atras", 40, UI.DARK, Vector2(-180, -228), func() -> void: bd.call().undo())
+	_btn("done", "salir", 42, UI.GREEN, Vector2(-76, -230), stop_build)
 
 
 func set_mode(m: String) -> void:
 	mode = m
-	var groups := {"walk": ["use", "grab", "ctx", "load", "jump", "trim", "rot", "tilt", "slot0", "slot1", "drop", "build"], "drive": ["gas", "brake", "exit", "horn", "hitch", "unstick", "ctx"], "build": ["ok", "turn", "del", "lvl", "done"]}
+	var groups := {"walk": ["use", "grab", "ctx", "load", "jump", "trim", "rot", "tilt", "slot0", "slot1", "drop", "build"], "drive": ["gas", "brake", "exit", "horn", "hitch", "unstick", "ctx"], "build": ["done"]}
 	for k: String in b:
 		b[k].visible = Game.running and k in groups[m]
 	_top.visible = Game.running
 	_palette.visible = m == "build"
+	_hint.visible = m == "build"
+	_pinch = -1
 	_ctl = {"gas": false, "brake": false}
 	_joy_finger = -1
 	_joy_vec = Vector2.ZERO
@@ -249,11 +269,19 @@ func _input(e: InputEvent) -> void:
 		Game.player.hands.set_working(false)
 	if modal or not Game.running:
 		return
-	if e is InputEventMouseButton and e.pressed and mode != "build":
+	if e is InputEventMouseButton and e.pressed and mode == "build":
+		if e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and not _palette.get_global_rect().has_point(e.position):
+			_zoom_build(0.92 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.09)
+	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
 			Game.camera.distance = maxf(4.5, Game.camera.distance - 0.7)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			Game.camera.distance = minf(16.0, Game.camera.distance + 0.7)
+	if e is InputEventScreenDrag and _pinch >= 0 and e.index in [_pinch, _cam_finger]:
+		var other: Vector2 = _touch_pos[_cam_finger if e.index == _pinch else _pinch]
+		_zoom_build(other.distance_to(_touch_pos[e.index]) / maxf(20.0, other.distance_to(e.position)))
+		_touch_pos[e.index] = e.position
+		return
 	if e is InputEventScreenTouch or e is InputEventScreenDrag:
 		_touch_pos[e.index] = e.position
 	if e is InputEventScreenTouch:
@@ -264,7 +292,10 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag:
 		if e.index == _drag_finger:
 			_drag_pos = e.position
-			Game.player.hands.drag_to(e.position)
+			if mode == "build":
+				Game.world.builder.drag_to(e.position)
+			else:
+				Game.player.hands.drag_to(e.position)
 		elif e.index == _joy_finger:
 			_joy_moved += e.relative.length()
 			if _joy_kind == 2 and _joy_moved > 10.0 and _start_drag(e.index, e.position):
@@ -290,6 +321,24 @@ func _touch_down(i: int, p: Vector2) -> void:
 	for c: Control in get_tree().get_nodes_in_group("gui_block"):
 		if c.is_visible_in_tree() and c.get_global_rect().has_point(p):
 			return
+	if mode == "build":
+		# el joystick solo ocupa su dibujo: en el resto de la pantalla se tocan y arrastran estructuras
+		if _joy_finger < 0 and p.distance_to(_joy_home()) < 112.0:
+			_joy_finger = i
+			_joy_origin = _joy_home()
+			_joy_vec = ((p - _joy_origin) / 88.0).limit_length(1.0)
+			_joy_kind = 0
+		elif _cam_finger < 0 and _drag_finger < 0:
+			_cam_finger = i
+			_cam_origin = p
+			_cam_kind = Game.world.builder.drag_kind(p)
+			_cam_moved = 0.0
+			_cam_time = _clock
+		elif _pinch < 0 and _cam_finger >= 0:
+			_pinch = i
+			_cam_kind = 0
+			_cam_moved = 100.0
+		return
 	if p.x < root.size.x * 0.42 and p.y > root.size.y * 0.25 and _joy_finger < 0:
 		_joy_finger = i
 		_joy_origin = p
@@ -309,8 +358,16 @@ func _touch_up(i: int, p: Vector2) -> void:
 	for k: String in b:
 		if b[k].finger == i:
 			b[k].release()
+	if i == _pinch or (_pinch >= 0 and i == _cam_finger):
+		# al levantar uno, el otro sigue girando la vista sin dar un salto ni contar como toque
+		_cam_finger = _pinch if i == _cam_finger else _cam_finger
+		_pinch = -1
+		return
 	if i == _drag_finger:
 		_drag_finger = -1
+		if mode == "build":
+			Game.world.builder.end_drag()
+			return
 		Game.player.hands.end_drag()
 		return
 	if i == _joy_finger:
@@ -331,7 +388,18 @@ func _joy_home() -> Vector2:
 	return Vector2(170, root.size.y - (270 if mode == "build" else 165))
 
 
+func _zoom_build(k: float) -> void:
+	Game.camera.free_dist = clampf(Game.camera.free_dist * k, 7.0, 30.0)
+
+
 func _start_drag(i: int, p: Vector2) -> bool:
+	if mode == "build":
+		if not Game.world.builder.begin_drag(_cam_origin):
+			return false
+		Game.world.builder.drag_to(p)
+		_drag_finger = i
+		_cam_finger = -1
+		return true
 	if not Game.player.hands.begin_drag(p):
 		return false
 	_drag_finger = i
@@ -348,6 +416,8 @@ func _start_drag(i: int, p: Vector2) -> bool:
 func _stop_drag() -> void:
 	if _drag_finger >= 0:
 		_drag_finger = -1
+		if Game.world and Game.world.builder:
+			Game.world.builder.end_drag()
 		if Game.player:
 			Game.player.hands.end_drag()
 
@@ -362,7 +432,7 @@ func _tick_touch(dt: float) -> void:
 	if _joy_finger >= 0 and _joy_kind > 0 and _joy_moved < 10.0 and now - _joy_time > 0.24:
 		if not _start_drag(_joy_finger, _touch_pos.get(_joy_finger, Vector2.ZERO)):
 			_joy_kind = 0
-	if _drag_finger >= 0:
+	if _drag_finger >= 0 and mode != "build":
 		if not Game.player.hands.dragging:
 			_drag_finger = -1
 			return
@@ -401,7 +471,10 @@ func _key(k: int) -> void:
 		["drive", KEY_R]: Game.player.vehicle.toggle_hitch()
 		["build", KEY_SPACE]: Game.world.builder.confirm()
 		["build", KEY_R]: Game.world.builder.rotate_item()
-		["build", KEY_X]: Game.world.builder.set_deleting(not Game.world.builder.deleting)
+		["build", KEY_X]: Game.world.builder.remove_selected()
+		["build", KEY_F]: Game.world.builder.begin_move()
+		["build", KEY_C]: Game.world.builder.duplicate_selected()
+		["build", KEY_Z]: Game.world.builder.undo()
 		["build", KEY_B]: stop_build()
 
 
@@ -416,7 +489,11 @@ func go_back() -> void:
 	elif _title:
 		get_tree().quit()
 	elif mode == "build":
-		stop_build()
+		var bd: Builder = Game.world.builder
+		if bd.mode != Builder.Mode.SELECT or not bd.selection.is_empty():
+			bd.cancel()
+		else:
+			stop_build()
 	elif Game.running:
 		open_pause()
 
@@ -514,15 +591,59 @@ func _process(dt: float) -> void:
 	elif mode == "drive":
 		_update_hitch(Game.player.vehicle)
 	elif mode == "build":
-		var bd: Builder = Game.world.builder
-		b["lvl"].update({"badge": str(bd.level)})
-		b["del"].update({"progress": 1.0 if bd.deleting else 0.0})
-		b["ok"].update({"icon": "borrar" if bd.deleting else "ok", "color": UI.RED if bd.deleting else (UI.GREEN if bd.why_not() == "" else UI.GREY)})
+		_update_build(Game.world.builder)
 	_update_tag(h)
 	_debug.visible = Game.settings["debug"]
 	if _debug.visible and Engine.get_process_frames() % 15 == 0:
 		_debug.text = "%d FPS · %.1f ms física · %d cuerpos activos / %d piezas\n%d dibujos · %d k triángulos" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			Game.wood.active, Game.wood.pieces.size(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000]
+
+
+func _update_build(bd: Builder) -> void:
+	var idle := bd.mode == Builder.Mode.SELECT
+	var moving := bd.mode == Builder.Mode.MOVE
+	for k: String in ["ok", "turn", "cancel", "lvl"]:
+		b[k].visible = not idle
+	b["done"].visible = idle
+	b["undo"].visible = bd.can_undo()
+	b["done"].update({"text": "Salir"})
+	b["undo"].update({"text": "Deshacer"})
+	b["turn"].update({"text": "Girar"})
+	b["cancel"].update({"text": "Cancelar"})
+	b["lvl"].update({"text": "Planta baja" if bd.level == 0 else "Planta %d" % bd.level})
+	b["ok"].update({"text": "Dejar aquí" if moving else "Colocar", "color": UI.GREEN if bd.why == "" else UI.GREY})
+	if _palette.visible == moving:
+		_palette.visible = not moving
+		_palette._update()
+	var ic := "mano"
+	var t := "Toca una estructura para elegirla, o coge una pieza de abajo"
+	var c := UI.GOLD
+	if not idle and bd.why != "":
+		ic = "info"
+		t = bd.why
+		c = Color("ff8a70")
+	elif bd.dragging and moving:
+		ic = "mover"
+		t = "Suelta para dejarlo aquí" if bd._drop else "Arrástralo a su nuevo sitio"
+		c = Color("a8f0a0")
+	elif moving:
+		ic = "mover"
+		t = "Arrástralo o toca su nuevo sitio"
+	elif not idle:
+		ic = "mover"
+		t = "Arrástralo o toca dónde va, y pulsa Colocar"
+	elif bd.multi:
+		ic = "varios"
+		t = "Toca más estructuras para añadirlas o quitarlas"
+	elif bd.selection.size() == 1 and bd.stacked > 1:
+		t = "Arrástrala para moverla · tócala otra vez para elegir la de detrás"
+	elif not bd.selection.is_empty():
+		ic = "mover"
+		t = "Arrástralo con el dedo para moverlo"
+	if _hint_text.text != t:
+		_hint_text.text = t
+		_hint_icon.texture = Props.icon(ic)
+		_hint_icon.modulate = c
 
 
 ## Botón de cargar: un toque carga una pieza; mantenerlo sigue con las que haya alrededor.

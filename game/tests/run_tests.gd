@@ -1485,26 +1485,27 @@ func test_construccion() -> void:
 	await secs(1.5)
 	var bd: Builder = Game.world.builder
 	bd.start(p)
-	bd.focus = cell_pos(p, 6, 6)
-	bd._move(Vector2.ZERO, 0.0)
 	var r0 := p.refined_available()
-	bd.select("suelo")
+	bd.take("suelo")
+	bd.aim(cell_pos(p, 6, 6))
 	check(bd.confirm(), "coloca un suelo: %s" % bd.why_not())
 	near(r0 - p.refined_available(), DB.pieces["suelo"]["wood"], 0.0045, "gasta la madera justa")
+	check(bd.cell != Vector2i(6, 6) and bd.why == "", "pasa sola al hueco siguiente")
+	bd.aim(cell_pos(p, 6, 6))
 	check(not bd.confirm(), "no se solapa")
-	bd.select("pared")
+	bd.take("pared")
+	bd.aim(cell_pos(p, 6, 6))
 	check(bd.confirm(), "pared: %s" % bd.why_not())
+	bd.take("suelo")
 	bd.set_level(1)
-	bd.select("suelo")
+	bd.aim(cell_pos(p, 6, 6))
 	check(bd.confirm(), "suelo en la planta 1: %s" % bd.why_not())
-	bd.focus = cell_pos(p, 10, 2)
-	bd._move(Vector2.ZERO, 0.0)
+	bd.aim(cell_pos(p, 10, 2))
 	check(not bd.confirm(), "no flota sin apoyo")
 	bd.set_level(0)
 	for id: String in DB.prefabs:
-		bd.focus = cell_pos(p, 3 if id == "cobertizo" else 8, 6 if id == "cobertizo" else 5)
-		bd._move(Vector2.ZERO, 0.0)
-		bd.select(id)
+		bd.take(id)
+		bd.aim(cell_pos(p, 3 if id == "cobertizo" else 8, 6 if id == "cobertizo" else 5))
 		var n := p.objects.size()
 		if p.refined_available() < Prefabs.wood_cost(id):
 			for i in 30:
@@ -1515,16 +1516,197 @@ func test_construccion() -> void:
 		check(bd.confirm(), "%s: %s" % [id, why])
 		check(p.objects.size() > n + 8, "%s crea sus piezas" % id)
 	# demoler
-	bd.select("cinta")
-	bd.focus = cell_pos(p, 1, 8)
-	bd._move(Vector2.ZERO, 0.0)
+	bd.take("cinta")
+	bd.aim(cell_pos(p, 1, 8))
 	var m := Game.money
-	check(bd.confirm(), "cinta: %s" % bd.why_not())
-	bd.focus = cell_pos(p, 1, 8)
-	bd._move(Vector2.ZERO, 0.0)
-	bd.set_deleting(true)
-	check(bd.confirm(), "demuele")
+	check(bd.confirm(), "cinta: %s" % bd.why)
+	check(Game.money < m, "la cinta se paga")
+	bd.cancel()
+	bd.select([p.receiver_at(Vector2i(1, 8), 0)])
+	bd.remove_selected()
+	check(p.receiver_at(Vector2i(1, 8), 0) == null and bd.selection.is_empty(), "demuele")
 	check(Game.money == m, "devuelve el dinero de la máquina")
+	bd.stop()
+
+
+## Entra en construcción con la vista desde el sur y devuelve dónde se ve un punto de la parcela.
+func build_view(p: Parcel, x: float, z: float) -> void:
+	Game.camera.yaw = 0.0
+	Game.camera.pitch = 0.95
+	Game.camera.free_dist = 17.0
+	var c := cell_pos(p, x, z)
+	put(cell_pos(p, 10, 8).x, cell_pos(p, 10, 8).z)
+	await secs(0.3)
+	Game.hud.start_build()
+	Game.world.builder.aim(c)
+	Game.world.builder._pan(Vector3.ZERO)
+	await secs(1.0)
+
+
+func on_screen(b: Buildable) -> Vector2:
+	return Game.camera.cam.unproject_position(b.to_global(Buildable.bounds(b.id).get_center()))
+
+
+func finger(from: Vector2, to := Vector2.INF, hold := 0.0) -> void:
+	var e := InputEventScreenTouch.new()
+	e.position = from
+	e.pressed = true
+	Game.hud._input(e)
+	await secs(maxf(0.05, hold))
+	if to.is_finite():
+		for i in 12:
+			var d := InputEventScreenDrag.new()
+			d.position = from.lerp(to, (i + 1) / 12.0)
+			d.relative = (to - from) / 12.0
+			Game.hud._input(d)
+			await secs(0.02)
+	var u := InputEventScreenTouch.new()
+	u.position = to if to.is_finite() else from
+	Game.hud._input(u)
+	await secs(0.1)
+
+
+## Todo con el dedo: elegir, arrastrar, lo que no cabe, deshacer, girar y cerrar.
+func test_construir_elegir_y_mover() -> void:
+	var p := give_parcel()
+	var st: Storage = p.place("almacen", Vector2i(3, 5), 0, 0)
+	st.items.append(WoodData.make_log("pino", 2.0, 0.15, 0.14))
+	var ct := p.place("cinta", Vector2i(6, 5), 0, 0)
+	await build_view(p, 5, 6)
+	var bd: Builder = Game.world.builder
+	check(bd.mode == Builder.Mode.SELECT and bd.selection.is_empty(), "se entra sin nada en la mano")
+	await finger(on_screen(st))
+	check(bd.selection == [st], "un toque elige lo que se ve")
+	check(Props.meshes(st.model)[0].material_overlay != null and bd._marks != null, "y queda resaltado")
+	check(Game.hud._palette._sel.visible and not Game.hud._palette._shop.visible, "salen sus acciones en lugar del catálogo")
+	# arrastrar lo elegido
+	var step: Vector2 = Game.camera.cam.unproject_position(cell_pos(p, 3, 8)) - Game.camera.cam.unproject_position(cell_pos(p, 3, 5))
+	var money := Game.money
+	await finger(on_screen(st), on_screen(st) + step)
+	check(st.cell == Vector2i(3, 8), "arrastrado tres celdas: %s" % st.cell)
+	check(bd.mode == Builder.Mode.SELECT and bd.selection == [st] and st.visible, "se queda puesto y elegido")
+	check(st.items.size() == 1 and Game.money == money, "conserva su contenido y no cuesta nada")
+	check(p.receiver_at(Vector2i(3, 8), 0) == st and p.receiver_at(Vector2i(3, 5), 0) == null, "la cuadrícula lo sabe")
+	near(st.position.z, Buildable.local_xf("almacen", Vector2i(3, 8), 0, 0).origin.z, 0.001, "y está donde dice")
+	# encima de otra cosa no se queda
+	await finger(on_screen(ct), on_screen(st), 0.35)
+	check(bd.selection == [ct] and bd.mode == Builder.Mode.MOVE and bd.why == "Espacio ocupado", "mantener pulsado levanta otra; ocupado avisa (%s)" % bd.why)
+	bd.cancel()
+	check(ct.cell == Vector2i(6, 5) and ct.visible and bd.mode == Builder.Mode.SELECT, "cancelar la devuelve")
+	bd.undo()
+	check(st.cell == Vector2i(3, 5), "deshacer")
+	# lo que antes ignoraba el lado izquierdo de la pantalla
+	var left: Vector2 = Game.camera.cam.unproject_position(cell_pos(p, 1, 8))
+	check(left.x < Game.hud.root.size.x * 0.42 and left.distance_to(Game.hud._joy_home()) > 112.0, "punto en la zona del joystick, fuera de su dibujo %s" % left)
+	bd.select([st])
+	await finger(left)
+	check(bd.selection.is_empty(), "tocar el suelo suelta la selección, también a la izquierda")
+	# pellizco: acerca la vista y no elige nada
+	var far := Game.camera.free_dist as float
+	var c: Vector2 = Game.hud.root.size * Vector2(0.5, 0.35)
+	touch(0, c, true)
+	touch(1, c + Vector2(80, 0), true)
+	for i in 8:
+		var d := InputEventScreenDrag.new()
+		d.index = 1
+		d.position = c + Vector2(90 + i * 10, 0)
+		Game.hud._input(d)
+	touch(1, c + Vector2(160, 0), false)
+	touch(0, c, false)
+	near(Game.camera.free_dist, far * 0.5, 0.1, "pellizcar al doble acerca a la mitad")
+	check(bd.selection.is_empty() and Game.hud._cam_finger == -1 and Game.hud._pinch == -1, "y no deja dedos colgados")
+	Game.camera.free_dist = far
+	await secs(1.0)
+	# tocar otra vez el mismo punto elige lo de detrás
+	p.place("suelo", Vector2i(8, 5), 0, 0)
+	var wall := p.place("pared", Vector2i(8, 5), 0, 2)
+	await secs(0.1)
+	var at := on_screen(wall)
+	await finger(at)
+	check(bd.selection == [wall], "primero, lo de delante")
+	await finger(at)
+	check(bd.selection.size() == 1 and bd.selection[0] != wall, "después, lo de detrás")
+	bd.select([ct])
+	bd.rotate_item()
+	check(ct.rot == 1 and ct.cell == Vector2i(6, 5), "gira en el sitio")
+	bd.duplicate_selected()
+	var n := p.objects.size()
+	check(bd.confirm() and p.objects.size() == n + 1 and p.objects[-1].rot == 1, "otra igual")
+	Game.hud.go_back()
+	check(bd.mode == Builder.Mode.SELECT and Game.hud.mode == "build", "atrás cancela antes de salir")
+	Game.hud.stop_build()
+	check(Props.meshes(st.model)[0].material_overlay == null, "al salir no queda nada resaltado")
+
+
+## Mover cintas cargadas, líneas y edificios enteros.
+func test_construir_grupos() -> void:
+	var p := give_parcel()
+	var a: Conveyor = p.place("cinta", Vector2i(2, 6), 0, 0)
+	var m := p.place("cortadora", Vector2i(2, 5), 0, 0)
+	var last: Conveyor = p.place("cinta", Vector2i(2, 3), 0, 0)
+	var far := p.place("cinta", Vector2i(9, 9), 0, 0)
+	for x in [5, 6]:
+		p.place("suelo", Vector2i(x, 4), 0, 0)
+		p.place("pared", Vector2i(x, 4), 0, 0)
+		p.place("suelo", Vector2i(x, 4), 1, 0)
+	put(cell_pos(p, 2, 6).x + 3.0, cell_pos(p, 2, 6).z + 3.0)
+	await secs(0.4)
+	var w := log_at(cell_pos(p, 2, 3, 1.0), 1.2, 0.1)
+	for i in 60:
+		if last.items.size() > 0:
+			break
+		await get_tree().physics_frame
+	check(last.items.size() == 1, "la cinta lleva madera")
+	Game.hud.start_build()
+	var bd: Builder = Game.world.builder
+	bd.select([m])
+	bd.select_linked()
+	check(bd.selection.size() == 3 and not far in bd.selection, "«Todo junto» coge la línea (%d)" % bd.selection.size())
+	bd.begin_move()
+	bd.cell += Vector2i(0, 2)
+	bd._reanchor()
+	check(bd.confirm(), "se mueve la línea entera: %s" % bd.why)
+	check(a.cell == Vector2i(2, 8) and m.cell == Vector2i(2, 7), "cada una en su sitio")
+	check(w.carrier == last and p.cell_at(w.global_position) == last.cell and last.cell == Vector2i(2, 5), "la madera va con ella")
+	bd.select([p.objects.filter(func(b: Buildable) -> bool: return b.id == "pared")[0]])
+	bd.select_linked()
+	check(bd.selection.size() == 6, "el edificio entero (%d)" % bd.selection.size())
+	bd.rotate_item()
+	check(bd.mode == Builder.Mode.SELECT, "gira entero: %s" % bd.why)
+	var cells := {}
+	for b in bd.selection:
+		cells[b.cell] = true
+	check(cells.size() == 2 and bd.selection.all(func(b: Buildable) -> bool: return b.id != "pared" or b.rot == 1), "las piezas siguen juntas")
+	bd.begin_move()
+	bd.cell = Vector2i(0, 0)
+	bd.level = 1
+	bd._refresh()
+	check(bd.why != "", "no se queda en el aire: %s" % bd.why)
+	bd.cancel()
+	# la planta alta sola necesita apoyo
+	bd.select([p.objects.filter(func(b: Buildable) -> bool: return b.level == 1)[0]])
+	bd.begin_move()
+	bd.aim(cell_pos(p, 10, 2))
+	check(bd.why == "Necesita apoyo debajo", "suelo alto sin apoyo: %s" % bd.why)
+	bd.cancel()
+	# los troncos sueltos que pilla debajo una máquina salen a un lado, no bajo tierra
+	var logs := []
+	for i in 5:
+		logs.append(log_at(cell_pos(p, 9, 6, 0.2) + Vector3(-0.8 + 0.4 * i, 0, 0), 2.0, 0.15))
+	await secs(0.8)
+	bd.take("trituradora")
+	bd.aim(cell_pos(p, 9, 6))
+	check(bd.confirm(), "máquina sobre troncos: %s" % bd.why)
+	await secs(1.5)
+	for l: WoodPiece in logs:
+		check(is_instance_valid(l) and p.to_local(l.global_position).y > 0.05 and l.linear_velocity.length() < 1.0, "tronco a salvo")
+	# el personaje se aparta si le ponen una máquina encima
+	var pc := p.cell_at(Game.player.global_position)
+	bd.take("prensa")
+	bd.aim(Game.player.global_position)
+	check(bd.confirm(), "coloca donde está el personaje: %s" % bd.why)
+	await secs(0.3)
+	check(p.receiver_at(p.cell_at(Game.player.global_position), 0) == null and pc != p.cell_at(Game.player.global_position), "y este se aparta")
 	bd.stop()
 
 

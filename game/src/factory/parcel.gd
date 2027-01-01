@@ -118,7 +118,7 @@ func _physics_process(_dt: float) -> void:
 
 ## ------------------------------------------------------------- colocación
 
-func check(bid: String, c: Vector2i, lv: int, r: int) -> String:
+func check(bid: String, c: Vector2i, lv: int, r: int, support := true) -> String:
 	for q in Buildable.cells_of(bid, c, r):
 		if q.x < 0 or q.y < 0 or q.x >= size.x or q.y >= size.y:
 			return "Fuera de la parcela"
@@ -128,7 +128,7 @@ func check(bid: String, c: Vector2i, lv: int, r: int) -> String:
 	for k in Buildable.keys_of(bid, c, lv, r):
 		if _occ.has(k):
 			return "Espacio ocupado"
-	if lv > 0 and not _supported(bid, c, lv, r):
+	if support and lv > 0 and not _supported(bid, c, lv, r):
 		return "Necesita apoyo debajo"
 	return ""
 
@@ -188,9 +188,7 @@ func remove(b: Buildable) -> void:
 	if b is Conveyor:
 		for it: Dictionary in b.items.duplicate():
 			b.release_piece(it["p"])
-	for k in Buildable.keys_of(b.id, b.cell, b.level, b.rot):
-		if _occ.get(k) == b:
-			_occ.erase(k)
+	_free_keys(b)
 	for k in _flow.keys():
 		if _flow[k] == b:
 			_flow.erase(k)
@@ -199,18 +197,87 @@ func remove(b: Buildable) -> void:
 	b.queue_free()
 
 
+## Comprueba un conjunto de piezas a la vez, [[id, celda, nivel, rot], ...], como si `ignore` no estuviera.
+## Las piezas del conjunto también se apoyan entre sí.
+func check_all(ps: Array, ignore: Array[Buildable] = []) -> String:
+	var saved := _occ.duplicate()
+	for b in ignore:
+		_free_keys(b)
+	var why := ""
+	for p: Array in ps:
+		why = check(p[0], p[1], p[2], p[3], false)
+		if why != "":
+			break
+	if why == "":
+		# de abajo arriba: cada pieza se apoya en lo ya sostenido, no unas en otras en el aire
+		var left := ps.duplicate()
+		var n := -1
+		while left.size() != n:
+			n = left.size()
+			for i in range(n - 1, -1, -1):
+				var p: Array = left[i]
+				if p[2] == 0 or _supported(p[0], p[1], p[2], p[3]):
+					for k in Buildable.keys_of(p[0], p[1], p[2], p[3]):
+						_occ[k] = null
+					left.remove_at(i)
+		if n > 0:
+			why = "Necesita apoyo debajo"
+	_occ = saved
+	return why
+
+
+func _free_keys(b: Buildable) -> void:
+	for k in Buildable.keys_of(b.id, b.cell, b.level, b.rot):
+		if _occ.get(k) == b:
+			_occ.erase(k)
+
+
+## Cambia de sitio objetos ya colocados sin tocar su contenido. `ps` va en el mismo orden que `objs`.
+func move_all(objs: Array[Buildable], ps: Array) -> void:
+	for b in objs:
+		_free_keys(b)
+		for k in _flow.keys():
+			if _flow[k] == b:
+				_flow.erase(k)
+	for i in objs.size():
+		var b := objs[i]
+		var p: Array = ps[i]
+		Game.wood.wake_near(b.global_position, 4.0)
+		var from := b.global_transform
+		b.setup(self, b.id, p[1], p[2], p[3])
+		b.carry(b.global_transform * from.affine_inverse())
+		for k in Buildable.keys_of(b.id, b.cell, b.level, b.rot):
+			_occ[k] = b
+		if DB.machines.has(b.id):
+			for q in Buildable.cells_of(b.id, b.cell, b.rot):
+				_flow[Vector3i(q.x, q.y, b.level)] = b
+
+
+## Todo lo que forma una misma pieza con `b`: la línea de máquinas y cintas que se tocan, o el edificio.
+func linked(b: Buildable) -> Array[Buildable]:
+	var kind := DB.machines.has(b.id)
+	var by_cell := {}
+	for o in objects:
+		if DB.machines.has(o.id) == kind:
+			for c in Buildable.cells_of(o.id, o.cell, o.rot):
+				if not by_cell.has(c):
+					by_cell[c] = []
+				by_cell[c].append(o)
+	var out: Array[Buildable] = [b]
+	var i := 0
+	while i < out.size():
+		for c in Buildable.cells_of(out[i].id, out[i].cell, out[i].rot):
+			for d: Vector2i in [Vector2i.ZERO] + Buildable.DIRS:
+				for o: Buildable in by_cell.get(c + d, []):
+					if not o in out:
+						out.append(o)
+		i += 1
+	return out
+
+
 ## Objeto que recibiría una pieza que entra en la celda c.
 func receiver_at(c: Vector2i, lv: int) -> Buildable:
 	return _flow.get(Vector3i(c.x, c.y, lv))
-
-
-## Objeto más "visible" de una celda, para demoler.
-func pick(c: Vector2i, lv: int, r: int) -> Buildable:
-	for bid: String in ["farol", "techo_plano", "pilar", "pared", "techo_hastial", "suelo"]:
-		for k in Buildable.keys_of(bid, c, lv, r):
-			if _occ.has(k):
-				return _occ[k]
-	return null
 
 
 func crowded(p: Vector3) -> bool:

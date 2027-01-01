@@ -64,6 +64,12 @@ func _insert(p: WoodPiece, s: float, lat: float) -> void:
 	items.insert(i, it)
 
 
+func carry(by: Transform3D) -> void:
+	for it: Dictionary in items:
+		if is_instance_valid(it["p"]):
+			it["p"].global_transform = by * it["p"].global_transform
+
+
 func release_piece(p: WoodPiece) -> void:
 	for i in items.size():
 		if items[i]["p"] == p:

@@ -7,6 +7,7 @@ var pitch := 0.62
 var distance := 7.5
 var target: Node3D
 var free_focus := Vector3.INF     ## si es finito, la cámara mira aquí (modo construcción)
+var free_dist := 15.0              ## distancia en ese modo (pellizco o rueda)
 var cam: Camera3D
 var _dist := 7.5
 var _focus := Vector3.ZERO
@@ -69,7 +70,7 @@ func _process(dt: float) -> void:
 	var want := free_focus if free else target.global_position + Vector3(0, 1.35, 0)
 	_focus = _focus.lerp(want, 1.0 - exp(-dt * (9.0 if free else 14.0)))
 	var p := maxf(pitch, 0.75) if free else pitch
-	var goal := 15.0 if free else distance
+	var goal := free_dist if free else distance
 	var dir := Vector3(0, sin(p), cos(p)).rotated(Vector3.UP, yaw)
 	# evita atravesar terreno y edificios
 	var q := PhysicsRayQueryParameters3D.create(_focus, _focus + dir * (goal + 0.4), 1)

@@ -282,6 +282,7 @@ static func help(hud: HUD) -> Control:
 			["remolque", "Da marcha atrás hasta el remolque y pulsa enganchar. Bájate para desengancharlo o hazlo parado."],
 			["vender", "Aparca o deja la madera en la báscula. Cuanta más vendas de una vez, mayor es el extra: hasta un %d %%." % roundi(DB.bulk[-1][1] * 100)],
 			["martillo", "En tu parcela, construye máquinas y conéctalas con cintas."],
+			["mover", "Al construir, toca una estructura para elegirla y arrástrala para moverla. Pellizca para acercar la vista."],
 			["almacen", "El almacén guarda la madera para siempre y aligera el juego."],
 			["tronco", "La madera suelta lejos de tu base desaparece a los 25 minutos de juego."]]:
 		v.add_child(UI.hbox(14, [UI.icon(r[0], 36, UI.ORANGE), UI.label(r[1], 20)]))
