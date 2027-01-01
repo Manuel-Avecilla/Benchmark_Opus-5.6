@@ -101,9 +101,15 @@ var trailers := {
 		"boxes": [[Vector3(0, .82, .15), Vector3(1.2, .3, 8.7)], [Vector3(0, 1.05, .15), Vector3(2.44, .14, 8.9)], [Vector3(0, 1.62, -4.24), Vector3(2.44, 1.0, .12)], [Vector3(-1.19, 1.62, .15), Vector3(.10, 1.05, 8.9)], [Vector3(1.19, 1.62, .15), Vector3(.10, 1.05, 8.9)], [Vector3(0, 1.62, 4.55), Vector3(2.44, 1.05, .1)], [Vector3(0, .72, -5.0), Vector3(.4, .16, 1.4)]]},
 }
 
-## size: huella en celdas [ancho X, largo Z] mirando a -Z · rate: m³/s · boxes: colisión
+## size: huella en celdas [ancho X, largo Z] mirando a -Z · rate: m³/s · boxes: colisión · belt: lleva piezas por un recorrido (Conveyor)
+## open: celdas a lo largo (desde la de anclaje) que necesitan hueco en la planta de arriba · height: alto total si no lo dan las cajas
 var machines := {
-	"cinta": {"name": "Cinta", "icon": "flecha", "price": 40, "size": [1, 1], "boxes": [[Vector3(0, .37, 0), Vector3(1.9, .74, 2.0)]]},
+	"cinta": {"name": "Cinta", "icon": "flecha", "price": 40, "size": [1, 1], "belt": true, "boxes": [[Vector3(0, .37, 0), Vector3(1.9, .74, 2.0)]]},
+	"curva_izq": {"name": "Curva izquierda", "icon": "izquierda", "price": 120, "size": [2, 2], "belt": true, "boxes": [[Vector3(0, .37, 0), Vector3(3.96, .74, 3.96)]]},
+	"curva_der": {"name": "Curva derecha", "icon": "derecha", "price": 120, "size": [2, 2], "belt": true, "boxes": [[Vector3(0, .37, 0), Vector3(3.96, .74, 3.96)]]},
+	"cinta_sube": {"name": "Sube planta", "icon": "arriba", "price": 180, "size": [1, 3], "belt": true, "open": [1, 2], "height": 3.6, "ramp": [Vector3(0, 2.02, 0), Vector3(1.9, .24, 5.73), -29.2], "boxes": [[Vector3(0, .37, 2.72), Vector3(1.9, .74, .5)], [Vector3(0, 3.43, -2.72), Vector3(1.9, .24, .5)]]},
+	"cinta_baja": {"name": "Baja planta", "icon": "abajo", "price": 180, "size": [1, 3], "belt": true, "open": [0, 1], "height": 3.6, "ramp": [Vector3(0, 2.02, 0), Vector3(1.9, .24, 5.73), 29.2], "boxes": [[Vector3(0, .37, -2.72), Vector3(1.9, .74, .5)], [Vector3(0, 3.43, 2.72), Vector3(1.9, .24, .5)]]},
+	"cargador": {"name": "Cargador", "icon": "camion", "price": 350, "size": [1, 2], "belt": true, "height": 3.2, "ramp": [Vector3(0, 1.51, -.15), Vector3(1.9, .24, 3.91), -26.6], "boxes": [[Vector3(0, .37, 1.78), Vector3(1.9, .74, .4)]]},
 	"cortadora": {"name": "Cortadora", "icon": "sierra", "price": 900, "size": [1, 2], "rate": 0.035, "accept": ["log"], "max_d": 0.72, "yield": 0.80, "boxes": [[Vector3(0, .32, 0), Vector3(1.9, .64, 3.9)], [Vector3(0, 1.35, 0), Vector3(1.86, 1.5, 2.4)]]},
 	"cortadora_xl": {"name": "Cortadora XL", "icon": "sierra", "price": 14000, "size": [1, 3], "rate": 0.16, "accept": ["log"], "max_d": 2.0, "yield": 0.85, "boxes": [[Vector3(0, .32, 0), Vector3(1.9, .64, 5.9)], [Vector3(0, 1.7, 0), Vector3(1.94, 2.2, 3.6)]]},
 	"refinadora": {"name": "Refinadora", "icon": "viga", "price": 2200, "size": [1, 2], "rate": 0.045, "accept": ["plank"], "max_d": 2.0, "yield": 0.90, "boxes": [[Vector3(0, .32, 0), Vector3(1.9, .64, 3.9)], [Vector3(0, 1.35, 0), Vector3(1.86, 1.5, 2.4)]]},
@@ -113,7 +119,7 @@ var machines := {
 	"almacen": {"name": "Almacén", "icon": "almacen", "price": 900, "size": [3, 2], "accept": ["log", "branch", "plank", "refined", "chips", "briquette"], "max_d": 9.0, "boxes": [[Vector3(0, 1.7, 0), Vector3(5.6, 3.4, 3.3)], [Vector3(0, .3, 0), Vector3(1.7, .7, 3.9)]]},
 }
 
-## slot: floor | edge | corner | object | roof | stairs · wood: m³ de madera refinada · pack: plano necesario
+## slot: floor | edge | corner | object | roof | stairs | pad · price: monedas, en las que no gastan madera · wood: m³ de madera refinada · pack: plano necesario
 var pieces := {
 	"suelo": {"name": "Suelo", "icon": "suelo", "slot": "floor", "wood": 0.05, "pack": "basico", "boxes": [[Vector3(0, .035, 0), Vector3(2, .07, 2)]]},
 	"pared": {"name": "Pared", "icon": "pared", "slot": "edge", "wood": 0.08, "pack": "basico", "boxes": [[Vector3(0, 1.4, 0), Vector3(2, 2.8, .14)]]},
@@ -122,18 +128,20 @@ var pieces := {
 	"pilar": {"name": "Pilar", "icon": "pilar", "slot": "corner", "wood": 0.05, "pack": "basico", "boxes": [[Vector3(0, 1.4, 0), Vector3(.26, 2.8, .26)]]},
 	"techo_plano": {"name": "Techo plano", "icon": "suelo", "slot": "roof", "wood": 0.07, "pack": "basico", "boxes": [[Vector3(0, .05, 0), Vector3(2, .14, 2)]]},
 	"pared_ventana": {"name": "Ventana", "icon": "ventana", "slot": "edge", "wood": 0.07, "pack": "taller", "boxes": [[Vector3(0, 1.4, 0), Vector3(2, 2.8, .14)]]},
-	"techo_inclinado": {"name": "Tejado", "icon": "techo", "slot": "roof", "wood": 0.09, "pack": "taller", "boxes": [], "ramp": [Vector3(0, .56, 0), Vector3(2, .12, 2.3), -27.5]},
+	"techo_inclinado": {"name": "Tejado", "icon": "techo", "slot": "roof", "wood": 0.09, "pack": "taller", "boxes": [], "ramp": [Vector3(0, .56, 0), Vector3(2, .12, 2.3), -27.5], "height": 1.2},
 	"techo_hastial": {"name": "Hastial", "icon": "arriba", "slot": "gable", "wood": 0.03, "pack": "taller", "boxes": [[Vector3(-.4, .35, 0), Vector3(1.0, .6, .1)]]},
 	"escalera": {"name": "Escalera", "icon": "escalera", "slot": "stairs", "wood": 0.12, "pack": "taller", "boxes": [], "ramp": [Vector3(0, 1.31, 0), Vector3(1.7, .12, 4.9), -35.0], "size": [1, 2]},
 	"valla": {"name": "Valla", "icon": "valla", "slot": "edge", "wood": 0.02, "pack": "decoracion", "boxes": [[Vector3(0, .5, 0), Vector3(2, 1.0, .1)]]},
 	"farol": {"name": "Farol", "icon": "farol", "slot": "object", "wood": 0.02, "pack": "decoracion", "boxes": [[Vector3(0, 1.3, 0), Vector3(.2, 2.6, .2)]]},
 	"banco": {"name": "Banco", "icon": "banco", "slot": "object", "wood": 0.03, "pack": "decoracion", "boxes": [[Vector3(0, .35, 0), Vector3(1.6, .7, .5)]]},
 	"maceta": {"name": "Maceta", "icon": "maceta", "slot": "object", "wood": 0.02, "pack": "decoracion", "boxes": [[Vector3(0, .3, 0), Vector3(1.3, .6, .5)]]},
+	"aparcamiento": {"name": "Aparcamiento", "icon": "aparcar", "slot": "pad", "price": 300, "pack": "aparcamiento", "size": [2, 5], "boxes": [[Vector3(0, .035, 0), Vector3(3.96, .07, 9.96)], [Vector3(-1.72, 1.45, 4.72), Vector3(.3, 2.9, .2)]]},
 }
 
 var packs := {
 	"basico": {"name": "Planos básicos", "icon": "plano", "price": 0},
 	"taller": {"name": "Planos de taller", "icon": "techo", "price": 600},
+	"aparcamiento": {"name": "Plano de aparcamiento", "icon": "aparcar", "price": 500},
 	"decoracion": {"name": "Planos de decoración", "icon": "maceta", "price": 400},
 	"prefab": {"name": "Planos de naves", "icon": "casa", "price": 1800},
 }

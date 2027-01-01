@@ -176,6 +176,59 @@ static func storage(s: Storage, hud: HUD) -> Control:
 	return _frame("Almacén", "almacen", hud, UI.vbox(14, [sc, auto]))
 
 
+## Todos los vehículos, dónde están y cuáles se pueden traer a la plaza.
+static func parking(p: Parking, hud: HUD) -> Control:
+	var list := UI.vbox(8)
+	var minis := Node.new()
+	list.add_child(minis)
+	var vs: Array = p.get_tree().get_nodes_in_group("vehicle")
+	vs.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return a.global_position.distance_to(p.global_position) < b.global_position.distance_to(p.global_position))
+	for v: Vehicle in vs:
+		var vol := 0.0
+		for w in v.cargo():
+			vol += w.data.volume()
+		var home := Parking.is_home(v)
+		var no := "" if home else Parking.refusal(v, p.global_position)
+		var state := UI.label("Vacío" if v.is_empty() else "Lleva %.1f m³" % vol, 19, UI.GREEN.darkened(0.25) if v.is_empty() else UI.ORANGE.darkened(0.15), true)
+		var place := UI.label("Aparcado aquí" if home else "%s · a %d m" % [where(v.global_position), roundi(v.global_position.distance_to(p.global_position))], 18, UI.GREY)
+		var txt := UI.vbox(-2, [UI.label(v.def["name"], 22, UI.INK, true), UI.hbox(14, [state, place])])
+		txt.custom_minimum_size.x = 430
+		txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var act: Control
+		if home or no != "":
+			act = UI.label("" if home else no, 18, UI.RED)
+			(act as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			(act as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			(act as Label).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			if home:
+				act = UI.icon("ok", 36, UI.GREEN)
+				act.size_flags_horizontal = Control.SIZE_SHRINK_END
+		else:
+			act = UI.button("base", "Traer", UI.BLUE, func() -> void:
+				var why := Parking.bring(v, p.global_position)
+				if why != "":
+					Game.notify(why, "aparcar", Color("ffd27a"))
+					Sfx.ui("error", -6.0)
+				hud._open(parking(p, hud)), 28)
+		act.custom_minimum_size.x = 190
+		list.add_child(UI.hbox(14, [UI.thumb(v.id, minis), txt, act]))
+	if vs.is_empty():
+		list.add_child(UI.label("Aún no tienes vehículos: cómpralos en la tienda", 22, UI.GREY))
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(800, clampf(vs.size() * 64.0, 90.0, 390.0))
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.add_child(list)
+	return _frame("Aparcamiento", "aparcar", hud, UI.vbox(12, [sc, UI.label("Solo se pueden traer los que van vacíos. Con remolque hacen falta dos plazas.", 18, UI.GREY)]))
+
+
+## Nombre del sitio en el que está algo.
+static func where(pos: Vector3) -> String:
+	if GeoMap.in_base(pos):
+		return "Junto a la tienda"
+	var q: Parcel = Game.world.parcel_at(pos)
+	return q.def["name"] if q else DB.zones[GeoMap.zone_at(Vector2(pos.x, pos.z))]["name"]
+
+
 static func sorter(s: Sorter, hud: HUD) -> Control:
 	var v := UI.vbox(12)
 	var rows := [["arriba", UI.GOLD], ["izquierda", UI.BLUE], ["derecha", UI.GREEN]]
@@ -275,13 +328,13 @@ static func help(hud: HUD) -> Control:
 	for r: Array in [["hacha", "Mantén el botón naranja para talar o trocear. Toca el tronco para elegir el punto."],
 			["mano", "Toca cualquier objeto para elegirlo. Arrástralo para moverlo y levanta el dedo para soltarlo."],
 			["agarrar", "O cógelo en brazos con el botón verde y toca dónde quieres dejarlo."],
-			["camion", "Junto a un vehículo, «Cargar» echa la madera a la caja. Mantenlo pulsado para cargar toda la de alrededor."],
+			["camion", "Junto a un vehículo, «Cargar» echa la madera a la caja y «A la cinta» la descarga. Mantenlos pulsados para seguir con toda."],
 			["rama", "«Ramas» limpia el tronco más cercano de un toque; muévete para parar."],
 			["salto", "Salta piedras y vallas con el botón azul."],
 			["girar", "Gira e inclina lo que llevas. Lo muy pesado se arrastra por un extremo."],
 			["remolque", "Da marcha atrás hasta el remolque y pulsa enganchar. Bájate para desengancharlo o hazlo parado."],
 			["vender", "Aparca o deja la madera en la báscula. Cuanta más vendas de una vez, mayor es el extra: hasta un %d %%." % roundi(DB.bulk[-1][1] * 100)],
-			["martillo", "En tu parcela, construye máquinas y conéctalas con cintas."],
+			["martillo", "En tu parcela, construye máquinas y conéctalas con cintas: la madera entra por el lado verde y sale por el rojo."],
 			["mover", "Al construir, toca una estructura para elegirla y arrástrala para moverla. Pellizca para acercar la vista."],
 			["almacen", "El almacén guarda la madera para siempre y aligera el juego."],
 			["tronco", "La madera suelta lejos de tu base desaparece a los 25 minutos de juego."]]:

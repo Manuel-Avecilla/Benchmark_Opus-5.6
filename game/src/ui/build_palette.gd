@@ -143,7 +143,7 @@ func refresh() -> void:
 		var cost: Control
 		if locked:
 			cost = UI.icon("candado", 20, Color("ffd27a"))
-		elif DB.machines.has(id):
+		elif d.has("price"):
 			cost = UI.hbox(4, [UI.icon("monedas", 18, UI.GOLD), UI.label(Game.fmt(d["price"]), 17, Color.WHITE)])
 		else:
 			var w: float = d["wood"] if d.has("wood") else Prefabs.wood_cost(id)
@@ -177,7 +177,7 @@ func _update() -> void:
 	_stock.text = "%.2f m³" % wood
 	for id: String in _cards:
 		UI.style_button(_cards[id]["btn"], UI.ORANGE if id == bd.item else Color(1, 1, 1, 0.13), 14, 4)
-		var can: bool = Game.money >= DB.machines[id]["price"] if DB.machines.has(id) else wood + 1e-6 >= (DB.pieces[id]["wood"] if DB.pieces.has(id) else Prefabs.wood_cost(id))
+		var can: bool = Game.money >= DB.item(id)["price"] if DB.item(id).has("price") else wood + 1e-6 >= (DB.pieces[id]["wood"] if DB.pieces.has(id) else Prefabs.wood_cost(id))
 		_cards[id]["cost"].modulate = Color.WHITE if can else Color("ff9a86")
 
 

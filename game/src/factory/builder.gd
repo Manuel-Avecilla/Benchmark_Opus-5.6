@@ -334,7 +334,7 @@ func _turned(objs: Array[Buildable]) -> Array:
 
 
 func set_level(l: int) -> void:
-	level = clampi(l, 0, 3)
+	level = clampi(l, 0, Parcel.TOP_LEVEL)
 	if mode == Mode.PLACE:
 		_floor = level
 	_refresh()
@@ -346,13 +346,13 @@ func plan() -> Array:
 
 
 func cost_money() -> int:
-	return DB.machines[item]["price"] if DB.machines.has(item) else 0
+	return DB.item(item).get("price", 0)
 
 
 func cost_wood() -> float:
 	if DB.prefabs.has(item):
 		return Prefabs.wood_cost(item)
-	return DB.pieces[item]["wood"] if DB.pieces.has(item) else 0.0
+	return DB.item(item).get("wood", 0.0)
 
 
 func why_not() -> String:
@@ -396,7 +396,7 @@ func confirm() -> bool:
 	Game.add_stat("built", 1)
 	Game.add_stat("built_" + item, 1)
 	Sfx.ui("martillo", -3.0)
-	if DB.prefabs.has(item) or (DB.machines.has(item) and item != "cinta"):
+	if DB.prefabs.has(item) or (item != "cinta" and DB.item(item).has("price")):
 		# de estas se pone una: queda elegida por si hay que retocarla
 		selection = made
 		_to_select()
@@ -457,10 +457,8 @@ func refund() -> Array:
 	var m := 0
 	var w := 0.0
 	for b in selection:
-		if DB.machines.has(b.id):
-			m += DB.machines[b.id]["price"]
-		else:
-			w += DB.pieces[b.id]["wood"] * 0.5
+		m += int(b.def.get("price", 0))
+		w += float(b.def.get("wood", 0.0)) * 0.5
 	return [m, w]
 
 
@@ -514,12 +512,12 @@ func _push_out(b: Buildable, w: WoodPiece, box: AABB, r: float) -> void:
 	var ax := (b.global_basis.inverse() * w.grab_axis()) * w.data.length * 0.5
 	var best := Vector3(l.x, box.end.y + absf(ax.y) + r + 0.05, l.z)      # encima, si alrededor no hay hueco
 	var bd := INF
-	if b.id != "cinta":
+	if not b.def.has("belt"):
 		for d: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
 			var reach := absf(box.get_center().dot(d) + box.size.dot(d.abs()) * 0.5) + absf(ax.dot(d)) + r + 0.1
 			var p := l * (Vector3.ONE - d.abs()) + d * reach
 			p.y = absf(ax.y) + r + 0.15
-			if p.distance_to(l) < bd and parcel.receiver_at(parcel.cell_at(b.to_global(p)), 0) == null:
+			if p.distance_to(l) < bd and not parcel.solid_at(parcel.cell_at(b.to_global(p)), b.level) and parcel.has_ground(parcel.cell_at(b.to_global(p)), b.level):
 				bd = p.distance_to(l)
 				best = p
 	w.global_position = b.to_global(best)
@@ -531,20 +529,21 @@ func _push_out(b: Buildable, w: WoodPiece, box: AABB, r: float) -> void:
 ## Si algo macizo cae donde está el personaje, este se aparta a la celda libre más cercana.
 func _step_aside() -> void:
 	var pc := parcel.cell_at(Game.player.global_position)
-	if not parcel.receiver_at(pc, 0):
+	var lv := maxi(0, roundi((Game.player.global_position.y - parcel.global_position.y - 0.4) / DB.LEVEL_H))
+	if not parcel.solid_at(pc, lv):
 		return
 	for r in range(1, 14):
 		var best := Vector3.INF
 		for x in range(-r, r + 1):
 			for z in range(-r, r + 1):
 				var c := pc + Vector2i(x, z)
-				if maxi(absi(x), absi(z)) != r or parcel.receiver_at(c, 0):
+				if maxi(absi(x), absi(z)) != r or parcel.solid_at(c, lv) or not parcel.has_ground(c, lv):
 					continue
 				var w := parcel.to_global(Vector3(c.x + 0.5, 0, c.y + 0.5) * DB.CELL)
 				if w.distance_to(Game.player.global_position) < best.distance_to(Game.player.global_position):
 					best = w
 		if best.is_finite():
-			Game.player.teleport(GeoMap.ground(best) + Vector3(0, 0.15, 0))
+			Game.player.teleport((GeoMap.ground(best) if lv == 0 else best + Vector3(0, lv * DB.LEVEL_H + 0.1, 0)) + Vector3(0, 0.15, 0))
 			return
 
 
@@ -784,6 +783,11 @@ func _mark() -> void:
 		_tiles(_marks, [b.id, b.cell, b.level, b.rot], look[1])
 		top = maxf(top, b.position.y + Buildable.bounds(b.id).end.y)
 		mid += b.transform * Buildable.bounds(b.id).get_center() / selection.size()
+	if selection.size() == 1:
+		var n := Node3D.new()
+		n.transform = selection[0].transform
+		_marks.add_child(n)
+		_arrows(n, selection[0].id)
 	_pin = Props.sprite("mover", Color("5a3418"), 1.2)
 	_pin.no_depth_test = true
 	_pin.set_meta("y", top + 0.75)
@@ -800,13 +804,20 @@ func _build_ghost() -> void:
 		for ch in m.get_children():
 			ch.position.y += Buildable.lift_of(p[0])
 		_ghost.add_child(m)
-		if DB.machines.has(p[0]):
-			var a := Props.sprite("flecha", Color("ffd24a"), 1.1)
-			a.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-			a.rotation = Vector3(-PI * 0.5, PI, 0)
-			a.position = Vector3(0, 0.15, -Buildable.size_of(p[0]).y * DB.CELL * 0.5 - 0.7)
-			m.add_child(a)
+		_arrows(m, p[0])
 	_ghost.add_child(Node3D.new())
+
+
+## Flechas en el suelo: verde por donde entra la madera, roja por donde sale.
+func _arrows(parent: Node3D, id: String) -> void:
+	for q: Array in Buildable.ports(id):
+		var d: Vector3 = q[1]
+		var a := Props.sprite("flecha", Color("3ddc6a") if q[2] else Color("ff5a3c"), 1.2)
+		a.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+		a.no_depth_test = true
+		a.rotation = Vector3(-PI * 0.5, atan2(d.x, d.z), 0)
+		a.position = q[0] + d * (-0.7 if q[2] else 0.7) + Vector3(0, 0.15, 0)
+		parent.add_child(a)
 
 
 func _refresh() -> void:

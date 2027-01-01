@@ -50,7 +50,8 @@ Activa *Pausa → Datos de rendimiento* y anota los FPS:
 9. Marcha atrás con remolque y enganche en una cuesta.
 10. Saltar mientras se corre con la otra mano en la cámara: que el botón no se pulse sin querer.
 11. Construcción: elegir una pared entre otras, arrastrar una máquina y pellizcar para acercar, con el pulgar y sin fallos.
-12. Tiempo desde que se toca el icono hasta el menú.
+12. Botones «Cargar» y «A la cinta» juntos: que no se pulse uno por otro.
+13. Tiempo desde que se toca el icono hasta el menú.
 
 Si va justo: calidad Baja, y después reducir `NEAR` en `wood_manager.gd` y la distancia de sombras en `world.gd`.
 

@@ -179,6 +179,41 @@ func cargo() -> Array[WoodPiece]:
 	return out
 
 
+## Caja que envuelve sus colisiones, en coordenadas propias.
+func extent() -> AABB:
+	var out := AABB()
+	for b: Array in def["boxes"]:
+		var a := AABB(b[0] - b[1] * 0.5, b[1])
+		out = a if out.size == Vector3.ZERO else out.merge(a)
+	return out
+
+
+## Sin madera en la caja ni de camino a ella.
+func is_empty() -> bool:
+	return cargo().is_empty() and not Game.player.loader.heading_to(self)
+
+
+## Lo cambia de sitio de golpe, con su conductor y las herramientas que lleve en la caja.
+func relocate(to: Transform3D) -> void:
+	var from := global_transform.affine_inverse()
+	Game.wood.wake_near(global_position, float(def["len"]) * 0.6)
+	for t: ToolItem in get_tree().get_nodes_in_group("tool_item"):
+		if carries(t.global_position):
+			t.global_transform = to * from * t.global_transform
+	freeze = false
+	_parked = 0.0
+	_stuck = 0.0
+	_flip = 0.0
+	global_transform = to
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	sleeping = false
+	if driver:
+		driver.global_position = to.origin
+		Game.camera.yaw = to.basis.get_euler().y
+		Game.camera.snap()
+
+
 func _physics_process(dt: float) -> void:
 	if driver:
 		driver.global_position = global_position

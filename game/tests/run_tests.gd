@@ -1464,6 +1464,333 @@ func test_cintas_en_curva() -> void:
 	check(on == 4, "siguen %d/4 troncos en el circuito" % on)
 
 
+## Deja un tronco en la primera cinta y espera a que salga del recorrido. Devuelve por dónde ha pasado más alto y más bajo.
+func ride(first: Conveyor, w: WoodPiece, limit := 20.0) -> Array:
+	var hi := -INF
+	var jump := 0.0
+	var seen := 0
+	var was := w.global_position
+	for i in roundi(limit * 60.0):
+		await get_tree().physics_frame
+		if seen > 30:             # al posarse sobre la primera cinta sí se acomoda deprisa
+			jump = maxf(jump, w.global_position.distance_to(was))
+			hi = maxf(hi, w.global_position.y)
+		was = w.global_position
+		if w.carrier:
+			seen += 1
+		elif seen > 0:
+			break
+	check(seen > 0 and first != null, "la cinta lo recoge")
+	return [hi, jump]
+
+
+func test_curva() -> void:
+	var p := give_parcel()
+	for k: Array in [["curva_izq", -1], ["curva_der", 1]]:
+		for r in 4:
+			for o in p.objects.duplicate():
+				p.remove(o)
+			for w in Game.wood.pieces.duplicate():
+				Game.wood.remove(w)
+			await secs(0.1)
+			var c := Vector2i(5, 5)
+			var b: Conveyor = p.place(k[0], c, 0, r)
+			var first: Conveyor = p.place("cinta", b.in_cell() - b.fwd(), 0, r)
+			var end := b.last_cell() + b.out_dir()
+			p.place("cinta", end, 0, r + k[1])
+			check(Buildable.cells_of(k[0], c, r).has(b.in_cell()) and Buildable.cells_of(k[0], c, r).has(b.last_cell()) and not Buildable.cells_of(k[0], c, r).has(end), "entra y sale por su huella")
+			# las bocas que se dibujan son las que funcionan
+			var q := Buildable.ports(k[0])
+			check(p.cell_at(b.to_global(q[0][0] - q[0][1] * 0.5)) == b.in_cell() - b.fwd() and p.cell_at(b.to_global(q[1][0] + q[1][1] * 0.5)) == end, "flechas en su sitio")
+			put(cell_pos(p, 10, 8).x, cell_pos(p, 10, 8).z)
+			await secs(0.5)
+			var w := log_at(first.to_global(Vector3(0, 1.0, 0)), 3.0, 0.14)
+			w.global_basis = Basis(Vector3.UP, -r * PI * 0.5) * Basis(Vector3.RIGHT, PI * 0.5)
+			var z: Array = await ride(first, w)
+			check(z[1] < 0.12, "%s %d: sin tirones (%.2f)" % [k[0], r, z[1]])
+			var out := Vector3(b.out_dir().x, 0, b.out_dir().y)
+			check((w.global_position - b.global_position).dot(out) > 3.5, "%s %d: sale por el otro lado" % [k[0], r])
+			check(absf(w.grab_axis().dot(out)) > 0.95, "%s %d: el tronco ha girado 90°" % [k[0], r])
+
+
+func test_cintas_entre_plantas() -> void:
+	var p := give_parcel()
+	# sube a un primer piso, lo cruza y vuelve a bajar hasta un almacén
+	for x in range(3, 6):
+		p.place("pared", Vector2i(x, 2), 0, 0)
+		p.place("suelo", Vector2i(x, 2), 1, 0)
+	var first: Conveyor = p.place("cinta", Vector2i(3, 6), 0, 0)
+	check(p.check("cinta_sube", Vector2i(3, 5), 1, 0) == "Necesita suelo debajo", "arriba pide suelo")
+	var up: Conveyor = p.place("cinta_sube", Vector2i(3, 5), 0, 0)
+	check(p.check("suelo", Vector2i(3, 3), 1, 0) != "" and p.check("suelo", Vector2i(3, 5), 1, 0, false) == "", "deja hueco en la planta de arriba solo donde hace falta")
+	check(up.last_cell() + up.out_dir() == Vector2i(3, 2) and up.out_level() == 1, "sale en la planta 1")
+	p.place("cinta", Vector2i(3, 2), 1, 1)
+	p.place("cinta", Vector2i(4, 2), 1, 1)
+	p.place("cinta", Vector2i(5, 2), 1, 1)
+	var c := cell_pos(p, 6, 8)
+	put(c.x, c.z)
+	await secs(0.5)
+	var w := log_at(first.to_global(Vector3(0, 1.0, 0)), 2.0, 0.13)
+	var v := w.data.volume()
+	for i in 16 * 60:
+		await get_tree().physics_frame
+	# sin nada a continuación no lo tira al vacío
+	check(w.carrier != null and p.cell_at(w.global_position) == Vector2i(5, 2) and p.to_local(w.global_position).y > 3.4, "espera arriba si no hay dónde salir %s" % p.to_local(w.global_position))
+	var down: Conveyor = p.place("cinta_baja", Vector2i(6, 2), 0, 1)
+	check(p.receiver_at(Vector2i(6, 2), 1) == down, "la que baja recibe arriba")
+	var st: Storage = p.place("almacen", Vector2i(9, 2), 0, 1)
+	for i in 15 * 60:
+		await get_tree().physics_frame
+		if not st.items.is_empty():
+			break
+	check(st.items.size() == 1, "baja hasta el almacén")
+	near(st.items[0].volume() if st.items.size() else 0.0, v, 1e-6, "la misma madera")
+	# una cinta de la planta baja que mira a la rampa por debajo no se le cuela
+	check(down.entry(Vector2i(5, 2), 0) < 0.0 and up.entry(Vector2i(3, 2), 1) < 0.0, "solo se entra por su boca")
+	# máquinas en el primer piso
+	check(p.check("trituradora", Vector2i(4, 2), 1, 0) == "Espacio ocupado" and p.check("trituradora", Vector2i(4, 1), 1, 0) == "Necesita suelo debajo", "máquinas arriba solo sobre suelo")
+
+
+func test_cargador() -> void:
+	var p := give_parcel()
+	var first: Conveyor = p.place("cinta", Vector2i(3, 7), 0, 0)
+	var fd: Feeder = p.place("cargador", Vector2i(3, 6), 0, 0)
+	var c := cell_pos(p, 7, 7)
+	put(c.x, c.z)
+	await secs(0.5)
+	var vol := 0.0
+	var a := log_at(first.to_global(Vector3(0, 1.0, 0)), 2.0, 0.12)
+	vol += a.data.volume()
+	await secs(6.0)
+	check(a.carrier == fd and fd._label.text == "Acerca un vehículo", "sin vehículo espera en lo alto (%s)" % fd._label.text)
+	var v := Vehicle.create("camioneta")
+	Game.world.add_child(v)
+	v.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), cell_pos(p, 3, 4, 0.4) + Vector3(-1.2, 0, 0.2))
+	Game.player.hands.select(v)
+	await secs(3.0)
+	check(v.carries(a.global_position) and a.carrier == null, "lo echa en la caja")
+	check(Game.player.hands.selected == v, "sin interrumpir lo que hace el jugador")
+	for i in 5:
+		vol += log_at(first.to_global(Vector3(0, 1.1, 0)), 2.0, 0.12).data.volume()
+		await secs(2.0)
+	await secs(5.0)
+	check(v.cargo().size() == 6, "carga una línea entera (%d/6)" % v.cargo().size())
+	near(total_volume(), vol, 0.0001, "sin perder madera")
+	check(Game.wood.pieces.all(func(w: WoodPiece) -> bool: return w.linear_velocity.length() < 1.0), "nada sale disparado")
+	# un tronco más largo que la caja no se intenta
+	var long := log_at(first.to_global(Vector3(0, 1.1, 0)), 4.5, 0.12)
+	await secs(6.0)
+	check(long.carrier == fd and fd._label.text == "No cabe en la caja", "el que no cabe espera (%s)" % fd._label.text)
+
+
+func test_cargador_con_conductor() -> void:
+	var p := give_parcel()
+	var first: Conveyor = p.place("cinta", Vector2i(5, 7), 0, 0)
+	p.place("cargador", Vector2i(5, 6), 0, 0)
+	var v := Vehicle.create("camion")
+	Game.world.add_child(v)
+	v.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), cell_pos(p, 4, 3, 0.5) + Vector3(0, 0, 0.6))
+	await secs(1.0)
+	v.enter(Game.player)
+	await secs(0.5)
+	var vol := 0.0
+	for i in 8:
+		vol += log_at(first.to_global(Vector3(0, 1.1, 0)), 2.4, 0.15).data.volume()
+		await secs(2.2)
+	await secs(5.0)
+	check(v.cargo().size() == 8, "carga con el conductor dentro (%d/8)" % v.cargo().size())
+	# arranca con piezas a medio camino: ninguna se pierde ni sale volando
+	for i in 3:
+		vol += log_at(first.to_global(Vector3(0, 1.1, 0)), 2.4, 0.15).data.volume()
+		await secs(1.9)
+	Game.hud._ctl["gas"] = true
+	var top := 0.0
+	for i in 90:
+		await get_tree().physics_frame
+		for w in Game.wood.pieces:
+			if w.carrier == null:
+				top = maxf(top, minf(w.linear_velocity.length(), (w.linear_velocity - v.linear_velocity).length()))
+	Game.hud._ctl["gas"] = false
+	await secs(2.0)
+	check(top < 5.0, "nada sale disparado al arrancar (%.1f m/s)" % top)
+	near(total_volume(), vol, 0.0001, "ni se pierde madera")
+	check(Game.wood.pieces.all(func(w: WoodPiece) -> bool: return w.global_position.y > GeoMap.height(w.global_position.x, w.global_position.z) - 0.1), "ni acaba bajo tierra")
+
+
+func test_fabrica_en_planta_alta() -> void:
+	var p := give_parcel()
+	for z in range(2, 6):
+		p.place("pared", Vector2i(3, z), 0, 1)
+		p.place("suelo", Vector2i(3, z), 1, 0)
+	var up: Conveyor = p.place("cinta_sube", Vector2i(3, 8), 0, 0)
+	var m: Machine = p.place("cortadora", Vector2i(3, 5), 1, 0)
+	p.place("cinta", Vector2i(3, 3), 1, 0)
+	check(p.check("almacen", Vector2i(3, 2), 1, 0) != "", "un almacén no cabe en un pasillo")
+	var tr: Machine = p.place("trituradora", Vector2i(3, 2), 1, 0)
+	put(cell_pos(p, 6, 8).x, cell_pos(p, 6, 8).z)
+	await secs(0.5)
+	var w := log_at(up.to_global(up.point(0.5)) + Vector3(0, 0.3, 0), 2.0, 0.12)
+	var v := w.data.volume() * 0.8
+	for i in 40 * 60:
+		await get_tree().physics_frame
+		if m.contents().is_empty() and tr.queue.is_empty() and tr.current == null and not tr.pending.is_empty() and Game.wood.pieces.is_empty():
+			break
+	# la trituradora da al vacío: guarda las astillas en vez de tirarlas
+	var held := 0.0
+	for d in tr.contents():
+		held += d.volume()
+	near(held, v, v * 0.01, "sube, corta y tritura arriba sin pérdidas")
+	# mover la rampa con madera encima la lleva consigo
+	var w2 := log_at(up.to_global(up.point(0.5)) + Vector3(0, 0.3, 0), 2.0, 0.12)
+	await secs(1.5)
+	check(w2.carrier == up, "va por la rampa")
+	Game.hud.start_build()
+	var bd: Builder = Game.world.builder
+	bd.select([up])
+	bd.begin_move()
+	bd.aim(cell_pos(p, 8, 7))
+	check(bd.confirm(), "se mueve la rampa: %s" % bd.why)
+	await secs(0.3)
+	check(w2.carrier == up and up.to_local(w2.global_position).abs().x < 0.3, "con su tronco")
+	bd.stop()
+	Game.hud.set_mode("walk")
+
+
+func test_guardar_cintas_nuevas() -> void:
+	var p := give_parcel()
+	p.place("cinta_sube", Vector2i(3, 7), 0, 0)
+	p.place("curva_izq", Vector2i(7, 7), 0, 0)
+	p.place("cargador", Vector2i(9, 7), 0, 0)
+	p.place("aparcamiento", Vector2i(1, 9), 0, 0)
+	put(cell_pos(p, 6, 9).x, cell_pos(p, 6, 9).z)
+	await secs(0.5)
+	for i in 3:
+		var b: Conveyor = p.objects[i]
+		log_at(b.to_global(b.point(0.4)) + Vector3(0, 0.3, 0), 2.0, 0.12)
+	await secs(2.0)
+	check(Game.wood.pieces.all(func(w: WoodPiece) -> bool: return w.carrier != null), "van en marcha")
+	var at: Array = Game.wood.pieces.map(func(w: WoodPiece) -> Vector3: return w.global_position)
+	check(Save.save_game(), "guarda")
+	await fresh(true)
+	await secs(0.8)
+	check(Game.world.parcels[0].objects.size() == 4 and Game.wood.pieces.size() == 3, "vuelven las estructuras y la madera")
+	for i in 3:
+		var w: WoodPiece = Game.wood.pieces[i]
+		check(w.carrier != null and w.global_position.distance_to(at[i]) < 2.5, "%s: sigue en su cinta" % Game.world.parcels[0].objects[i].id)
+
+
+func test_boton_descargar() -> void:
+	var p := give_parcel()
+	p.place("cinta", Vector2i(3, 8), 0, 0)
+	p.place("cinta", Vector2i(3, 7), 0, 0)
+	p.place("cortadora", Vector2i(3, 6), 0, 0)
+	var out: Conveyor = p.place("cinta", Vector2i(3, 4), 0, 0)
+	var v := Vehicle.create("camioneta")
+	Game.world.add_child(v)
+	v.global_transform = Transform3D(Basis(), cell_pos(p, 6, 6, 0.4))
+	var c := cell_pos(p, 4, 5)
+	put(c.x, c.z)
+	await secs(1.0)
+	var ld: Loader = Game.player.loader
+	check(not Game.hud.b["unload"].visible, "con la caja vacía no hay botón")
+	var vol := 0.0
+	for i in 5:
+		var w := log_at(v.global_transform * Vector3(-0.5 + 0.25 * i, 1.3, 1.25), 2.0, 0.1)
+		vol += w.data.volume()
+	await secs(1.5)
+	check(v.cargo().size() == 5, "caja con troncos")
+	check(ld.belts()[0] != out and not out in ld.belts(), "prefiere el principio de la línea, no lo que sale de la máquina")
+	check(Game.hud.b["unload"].visible and Game.hud._belt_mark.visible, "aparece el botón y señala la cinta")
+	await button("unload")
+	await secs(1.2)
+	check(v.cargo().size() == 4, "un toque descarga una pieza")
+	await button("unload", 9.0)
+	for i in 60 * 60:
+		await get_tree().physics_frame
+		if Game.wood.pieces.all(func(w: WoodPiece) -> bool: return w.data.kind == "plank") and p.objects.all(func(b: Buildable) -> bool: return b.contents().is_empty()):
+			break
+	check(v.cargo().is_empty(), "mantenerlo vacía la caja (quedan %d)" % v.cargo().size())
+	near(total_volume(), vol * 0.8, vol * 0.01, "todo pasa por la cortadora")
+	# sin cintas cerca no hay botón
+	log_at(v.global_transform * Vector3(0, 1.3, 1.25), 2.0, 0.1)
+	for o in p.objects.duplicate():
+		p.remove(o)
+	await secs(0.6)
+	check(not Game.hud.b["unload"].visible, "sin cintas no hay botón")
+
+
+func test_aparcamiento() -> void:
+	var p := give_parcel()
+	Game.money = 5000
+	var bd: Builder = Game.world.builder
+	put(cell_pos(p, 9, 8).x, cell_pos(p, 9, 8).z)
+	await secs(0.3)
+	check(Game.world.shop.buy_pack("aparcamiento") and Game.packs.has("aparcamiento"), "el plano se compra en la tienda")
+	Game.hud.start_build()
+	var cash: int = Game.money
+	bd.take("aparcamiento")
+	bd.cell = Vector2i(3, 6)
+	bd._refresh()
+	check(bd.confirm(), "se coloca: %s" % bd.why)
+	check(cash - Game.money == DB.pieces["aparcamiento"]["price"], "cuesta monedas, no madera")
+	check(bd.refund()[0] == DB.pieces["aparcamiento"]["price"], "y las devuelve")
+	bd.stop()
+	Game.hud.set_mode("walk")
+	var pk: Parking = p.objects[-1]
+	var far := Vector3(-24, 0, 60)
+	var v := Vehicle.create("camioneta")
+	Game.world.add_child(v)
+	v.global_transform = Transform3D(Basis(), GeoMap.ground(far) + Vector3(0, 0.5, 0))
+	await secs(1.5)
+	# cargado no viaja
+	var w := log_at(v.global_transform * Vector3(0, 1.4, 1.25), 2.0, 0.12)
+	await secs(1.0)
+	check(Parking.bring(v, pk.global_position) == "Va cargado" and v.global_position.distance_to(pk.global_position) > 20.0, "con carga no se trae")
+	Game.hud.open_parking(pk)
+	await secs(0.2)
+	check(Game.hud.modal != null, "abre el panel")
+	Game.hud.close_modal()
+	Game.wood.remove(w)
+	await secs(0.2)
+	check(Parking.bring(v, pk.global_position) == "", "vacío sí")
+	await secs(2.5)
+	check(Parking.is_home(v) and v.global_basis.y.y > 0.99, "queda en la plaza %s" % pk.to_local(v.global_position))
+	check((-v.global_basis.z).dot(-pk.global_basis.z) > 0.99 and v.linear_velocity.length() < 0.2, "recto y quieto")
+	# una plaza, un vehículo
+	var big := Vehicle.create("camion_grua")
+	Game.world.add_child(big)
+	big.global_transform = Transform3D(Basis(), GeoMap.ground(far) + Vector3(0, 0.6, 0))
+	await secs(1.0)
+	check(Parking.bring(big, pk.global_position) == "No hay plaza libre", "ocupada")
+	var second: Parking = p.place("aparcamiento", Vector2i(7, 7), 0, 0)
+	await secs(0.1)
+	# conduciendo, con el botón, viaja también quien conduce
+	big.enter(Game.player)
+	await secs(0.6)
+	check(Game.hud.b["home"].visible, "al conducir de vacío sale «A la base»")
+	await button("home")
+	await secs(2.0)
+	check(Parking.is_home(big) and Game.player.global_position.distance_to(second.global_position) < 3.0, "el camión más largo, en la otra plaza con su conductor")
+	check(not Game.hud.b["home"].visible, "en casa ya no sale")
+	big.exit()
+	await secs(0.5)
+	# con remolque hacen falta dos plazas
+	var r: Array = await rig("camioneta", "remolque_ligero", Vector2(-24, 60))
+	await secs(1.5)
+	r[1].hitch(r[0], true)
+	await secs(0.5)
+	check(Parking.bring(r[1], pk.global_position).begins_with("Enganchado"), "un remolque enganchado no va solo")
+	check(Parking.bring(r[0], pk.global_position) != "", "sin plazas no viaja")
+	v.queue_free()
+	await secs(0.1)
+	check("dos plazas" in Parking.bring(r[0], pk.global_position) and r[0].trailer == r[1], "con una sola sigue enganchado")
+	big.queue_free()
+	await secs(0.1)
+	check(Parking.bring(r[0], pk.global_position) == "", "con dos, sí")
+	await secs(2.5)
+	check(Parking.is_home(r[0]) and Parking.is_home(r[1]) and r[0].trailer == null, "cada uno en su plaza")
+
+
 func test_sin_produccion_lejos() -> void:
 	var p := give_parcel()
 	var m: Machine = p.place("cortadora", Vector2i(3, 5), 0, 0)

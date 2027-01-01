@@ -38,6 +38,8 @@ static func local_xf(bid: String, c: Vector2i, lv: int, r: int) -> Transform3D:
 	var s := size_of(bid)
 	var f := forward_of(r)
 	var p := (Vector2(c) + Vector2(0.5, 0.5) + Vector2(f) * (s.y - 1) * 0.5) * DB.CELL
+	if s.x % 2 == 0:
+		p -= Vector2(forward_of(r + 1)) * DB.CELL * 0.5      # con ancho par, el anclaje es la columna derecha
 	var slot: String = DB.pieces[bid]["slot"] if DB.pieces.has(bid) else "machine"
 	match slot:
 		"edge", "gable":
@@ -70,6 +72,12 @@ static func keys_of(bid: String, c: Vector2i, lv: int, r: int) -> Array[String]:
 			if slot == "stairs":
 				for q in cells_of(bid, c, r):
 					out.append("F%d,%d,%d" % [q.x, q.y, lv + 1])
+			elif slot == "pad":
+				for q in cells_of(bid, c, r):
+					out.append("F%d,%d,%d" % [q.x, q.y, lv])
+			for l: int in DB.item(bid).get("open", []):
+				var q := c + forward_of(r) * l
+				out.append("F%d,%d,%d" % [q.x, q.y, lv + 1])
 	return out
 
 
@@ -110,7 +118,7 @@ static func bounds(bid: String) -> AABB:
 		out = a if out.size == Vector3.ZERO else out.merge(a)
 	if d.has("ramp"):
 		var s := size_of(bid)
-		var h := 1.2 if bid == "techo_inclinado" else DB.LEVEL_H
+		var h: float = d.get("height", DB.LEVEL_H)
 		out = AABB(Vector3(-s.x, 0, -s.y) * DB.CELL * 0.5, Vector3(s.x * DB.CELL, h, s.y * DB.CELL))
 	out.position.y += lift_of(bid)
 	return out
@@ -125,8 +133,19 @@ func fwd() -> Vector2i:
 	return forward_of(rot)
 
 
-func out_cell() -> Vector2i:
-	return cell + fwd() * size_of(id).y
+## Bocas por las que entra y sale madera: [punto, sentido de la marcha, ¿entrada?] en coordenadas propias.
+static func ports(bid: String) -> Array:
+	if not DB.machines.has(bid):
+		return []
+	var s := Vector2(size_of(bid)) * DB.CELL * 0.5
+	match bid:
+		"curva_izq", "curva_der":
+			var k := -1.0 if bid == "curva_izq" else 1.0
+			return [[Vector3(-k, 0, s.y), Vector3.FORWARD, true], [Vector3(k * s.x, 0, -1), Vector3(k, 0, 0), false]]
+		"clasificadora":
+			return [[Vector3(0, 0, s.y), Vector3.FORWARD, true], [Vector3(0, 0, -s.y), Vector3.FORWARD, false], [Vector3(-s.x, 0, 0), Vector3.LEFT, false], [Vector3(s.x, 0, 0), Vector3.RIGHT, false]]
+	var up := Vector3(0, DB.LEVEL_H, 0)
+	return [[Vector3(0, 0, s.y) + (up if bid == "cinta_baja" else Vector3.ZERO), Vector3.FORWARD, true], [Vector3(0, 0, -s.y) + (up if bid == "cinta_sube" else Vector3.ZERO), Vector3.FORWARD, false]]
 
 
 func dir3() -> Vector3:
@@ -138,8 +157,8 @@ func carry(_by: Transform3D) -> void:
 	pass
 
 
-## ------- interfaz de flujo (la implementan cintas y máquinas)
-func try_receive(_p: WoodPiece, _from: Vector2i) -> bool:
+## ------- interfaz de flujo (la implementan cintas y máquinas). `from`: celda y planta de donde viene la pieza.
+func try_receive(_p: WoodPiece, _from: Vector2i, _lv: int) -> bool:
 	return false
 
 

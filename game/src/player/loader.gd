@@ -1,6 +1,7 @@
 class_name Loader
 extends Node
-## Carga automática: levanta una pieza, la lleva sobre la caja del vehículo y la deja caer.
+## Carga automática: levanta una pieza, la lleva sobre la caja del vehículo y la deja caer. También al revés,
+## de la caja a una cinta.
 ## Mientras vuela la guía este nodo, igual que una cinta: no choca, no se vende y no se pierde.
 ## Empieza por el centro y, cuando está ocupado, usa el hueco más bajo y más cercano a él.
 
@@ -8,6 +9,7 @@ const BOX_DIST := 8.0          ## del jugador al borde de la caja
 const WOOD_DIST := 6.0         ## del jugador a la madera suelta
 const HEAP := 0.25             ## cuánto puede asomar el eje de una pieza sobre el borde
 const DROP := 0.22             ## caída libre final
+const BELT_DIST := 11.0        ## del jugador a la cinta en la que se descarga
 const CRANE_MAX := 1400.0      ## kg con un camión grúa cerca
 
 var player: Player
@@ -26,8 +28,13 @@ func boxes() -> Array[Vehicle]:
 
 
 func _box_dist(v: Vehicle) -> float:
+	return box_dist(v, player.global_position)
+
+
+## Distancia en planta de un punto al borde de la caja.
+static func box_dist(v: Vehicle, pos: Vector3) -> float:
 	var b: Array = v.def["inner"]
-	var l := v.to_local(player.global_position)
+	var l := v.to_local(pos)
 	return Vector2(maxf(0.0, absf(l.x) - b[0]), maxf(0.0, absf(l.z - (b[1] + b[2]) * 0.5) - (b[2] - b[1]) * 0.5)).length()
 
 
@@ -110,16 +117,103 @@ func load_next() -> bool:
 	if p == null or why != "":
 		_refuse(why if why != "" else "No hay madera cerca para cargar")
 		return false
+	why = stow(p, bs, true)
+	if why != "":
+		_refuse(why)
+	return why == ""
+
+
+## Manda una pieza a la primera caja con hueco. Devuelve el motivo si no puede.
+func stow(p: WoodPiece, bs: Array[Vehicle], by_hand := false) -> String:
 	var e := _extent(p)
+	var fits := false
 	for v in bs:
 		if e.z * 2.0 > _length(v):
 			continue
+		fits = true
 		var spot := _spot(v, e)
 		if spot.is_finite():
-			_launch(p, v, spot, e)
-			return true
-	_refuse("La caja está llena")
-	return false
+			_launch(p, {"v": v, "spot": spot, "e": e}, v.global_transform * spot, by_hand)
+			return ""
+	return "La caja está llena" if fits else "No cabe en la caja"
+
+
+## ------------------------------------------------------------- descarga a las cintas
+
+## Cintas en las que se puede descargar, la mejor primero: cerca del jugador y, a ser posible, al principio de
+## una línea; en mitad de ella se mezclaría con lo que ya sale de las máquinas.
+func belts() -> Array[Conveyor]:
+	var score := {}
+	for b: Conveyor in get_tree().get_nodes_in_group("conveyor"):
+		if b is Feeder or not b.parcel.is_live() or b.is_queued_for_deletion() or absf(b.global_position.y - player.global_position.y) > 2.0:
+			continue
+		var d := b.to_global(b.point(b.length * 0.5)).distance_to(player.global_position)
+		if d < BELT_DIST:
+			score[b] = d + (0.0 if _starts_line(b) else 100.0)
+	var out: Array[Conveyor] = []
+	out.assign(score.keys())
+	out.sort_custom(func(a: Conveyor, b: Conveyor) -> bool: return score[a] < score[b])
+	# solo las que compiten de verdad con la mejor: si esa se llena es preferible esperar
+	return out.filter(func(b: Conveyor) -> bool: return score[b] < score[out[0]] + 2.5)
+
+
+func _starts_line(b: Conveyor) -> bool:
+	for d in Buildable.DIRS:
+		var c := b.in_cell() + d
+		var o := b.parcel.receiver_at(c, b.in_level())
+		if o == null or o == b:
+			continue
+		if o is Conveyor:
+			if o.last_cell() + o.out_dir() == b.in_cell() and o.out_level() == b.in_level():
+				return false
+		elif o is Sorter:
+			if c - o.fwd() != b.in_cell():
+				return false
+		elif o.cell + o.fwd() * Buildable.size_of(o.id).y == b.in_cell():
+			return false
+	return true
+
+
+## Alguna pieza va de camino a esa caja.
+func heading_to(v: Vehicle) -> bool:
+	return _flights.any(func(f: Dictionary) -> bool: return f.get("v") == v)
+
+
+## Siguiente pieza que bajaría de una caja: la más alta de las que una cinta admite.
+func unload_candidate() -> WoodPiece:
+	why = ""
+	var best: WoodPiece = null
+	for v in boxes():
+		for p in v.cargo():
+			var no := ""
+			if p.mass > (CRANE_MAX if player.hands._crane_near() else DB.load_max):
+				no = "Pesa %d kg: trocéalo o acerca una grúa" % roundi(p.mass)
+			elif not Conveyor.fits(p):
+				no = "No cabe en la cinta: quítale las ramas o trocéalo"
+			if no != "":
+				why = no
+			elif best == null or p.global_position.y > best.global_position.y:
+				best = p
+		if best:
+			break
+	if best:
+		why = ""
+	return best
+
+
+## Pasa una pieza de la caja a la cinta. 1: hecho · 0: la cinta está ocupada, hay que esperar · -1: no se puede.
+func unload_next() -> int:
+	var bs := belts()
+	var p := unload_candidate()
+	if p == null or bs.is_empty():
+		_refuse(why if why != "" else "No hay ninguna cinta cerca" if p else "La caja está vacía")
+		return -1
+	for b in bs:
+		for s: float in [minf(0.6, b.length * 0.5), b.length * 0.5, b.length - 0.6]:
+			if b.has_room(p, s) and not _flights.any(func(f: Dictionary) -> bool: return f.get("belt") == b and absf(f["s"] - s) < Conveyor.gap(f["p"], p)):
+				_launch(p, {"belt": b, "s": s}, b.to_global(b.point(s)))
+				return 1
+	return 0
 
 
 func _refuse(text: String) -> void:
@@ -138,7 +232,7 @@ func _spot(v: Vehicle, e: Vector3) -> Vector3:
 			var top := _top(v, x, mid + z, e)
 			# una pieza que ya va hacia ese hueco también ocupa sitio
 			for f in _flights:
-				if f["v"] == v and absf(f["spot"].x - x) < f["e"].x + e.x and absf(f["spot"].z - mid - z) < f["e"].z + e.z:
+				if f.get("v") == v and absf(f["spot"].x - x) < f["e"].x + e.x and absf(f["spot"].z - mid - z) < f["e"].z + e.z:
 					top = maxf(top, f["spot"].y + f["e"].y * 2.0)
 			var score := top + absf(x) * 0.04 + absf(z) * 0.02
 			if top + e.y < b[3] + HEAP and score < bs:
@@ -185,21 +279,22 @@ func _top(v: Vehicle, x: float, z: float, e: Vector3) -> float:
 	return top
 
 
-func _launch(p: WoodPiece, v: Vehicle, spot: Vector3, e: Vector3) -> void:
+func _launch(p: WoodPiece, f: Dictionary, to: Vector3, by_hand := true) -> void:
 	var h := player.hands
-	h.set_working(false)
-	if h.held == p:
-		h.release()
-	h.select(null)
+	if by_hand:
+		h.set_working(false)
+		if h.held == p:
+			h.release()
+		h.select(null)
+		Game.add_stat("autoloads", 1)
+		Game.buzz(12)
 	h.forget(p)
 	Game.wood.wake_near(p.global_position, p.data.length * 0.5 + 0.8)
 	p.attach_to(self)
 	p.touch()
-	var dist := p.global_position.distance_to(v.global_transform * spot)
-	_flights.append({"p": p, "v": v, "spot": spot, "e": e, "from": p.global_transform, "t": 0.0, "dur": clampf(0.42 + dist * 0.045, 0.5, 0.95)})
-	Game.add_stat("autoloads", 1)
+	f.merge({"p": p, "from": p.global_transform, "t": 0.0, "dur": clampf(0.42 + p.global_position.distance_to(to) * 0.045, 0.5, 0.95)})
+	_flights.append(f)
 	Sfx.at("coger", p.global_position, -4.0)
-	Game.buzz(12)
 
 
 func _physics_process(dt: float) -> void:
@@ -208,11 +303,30 @@ func _physics_process(dt: float) -> void:
 		if not is_instance_valid(f["p"]) or f["p"].is_queued_for_deletion():
 			_flights.remove_at(i)
 			continue
-		if not is_instance_valid(f["v"]):
+		if not is_instance_valid(f.get("v", f.get("belt"))):
 			release_piece(f["p"])
 			continue
 		f["t"] += dt / f["dur"]
-		_fly(f)
+		if f.has("belt"):
+			_fly_to_belt(f)
+		else:
+			_fly(f)
+
+
+func _fly_to_belt(f: Dictionary) -> void:
+	var p: WoodPiece = f["p"]
+	var b: Conveyor = f["belt"]
+	var from: Transform3D = f["from"]
+	var t: float = minf(f["t"], 1.0)
+	var goal := b.pose(f["s"], p)
+	var peak := maxf(from.origin.y + 0.9, goal.origin.y + 0.6)
+	var y := lerpf(lerpf(from.origin.y, peak, smoothstep(0.0, 0.4, t)), goal.origin.y + 0.12, smoothstep(0.7, 1.0, t))
+	var o := from.origin.lerp(goal.origin, smoothstep(0.2, 0.85, t))
+	p.global_transform = Transform3D(Basis(from.basis.get_rotation_quaternion().slerp(goal.basis.get_rotation_quaternion(), smoothstep(0.15, 0.8, t))), Vector3(o.x, y, o.z))
+	# si entretanto ha llegado algo por la cinta, espera encima a que pase
+	if t >= 1.0 and b.has_room(p, f["s"]):
+		_flights.erase(f)
+		b.take_piece(p, f["s"])
 
 
 func _fly(f: Dictionary) -> void:

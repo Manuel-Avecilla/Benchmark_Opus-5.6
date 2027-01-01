@@ -24,6 +24,8 @@ var _cam_origin := Vector2.ZERO
 var _drag_pos := Vector2.ZERO
 var _rot_t := -1.0
 var _load_t := -1.0            ## s con el botón de cargar pulsado
+var _unload_t := -1.0
+var _belt_mark: Sprite3D       ## señala la cinta en la que se descargaría
 var _touch_pos := {}
 var _clock := 0.0
 var _bad_trailer: Trailer = null    ## último remolque incompatible del que ya se avisó
@@ -176,6 +178,7 @@ func _build_buttons() -> void:
 	_btn("grab", "agarrar", 52, UI.GREEN, Vector2(-262, -92), toggle_grab)
 	_btn("ctx", "mano", 50, UI.BLUE, Vector2(-250, -232), context_action)
 	_btn("load", "camion", 46, UI.GOLD.darkened(0.12), Vector2(-384, -334), func() -> void: _load_t = 0.0 if Game.player.loader.load_next() else -1.0).released.connect(func() -> void: _load_t = -1.0)
+	_btn("unload", "descargar", 46, UI.BLUE, Vector2(-264, -380), func() -> void: _unload_t = 0.0 if Game.player.loader.unload_next() >= 0 else -1.0).released.connect(func() -> void: _unload_t = -1.0)
 	_btn("jump", "salto", 48, UI.BLUE, Vector2(-100, -272), func() -> void: Game.player.jump())
 	_btn("trim", "rama", 46, UI.ORANGE, Vector2(-376, -200), func() -> void: h.call().toggle_trim())
 	_btn("rot", "girar", 38, UI.DARK, Vector2(-150, -84), func() -> void: _rot_t = 0.0).released.connect(func() -> void:
@@ -197,6 +200,7 @@ func _build_buttons() -> void:
 	_btn("horn", "claxon", 34, UI.DARK, Vector2(-384, -60), func() -> void: Sfx.at("claxon", Game.player.global_position, 0.0, 1.0 if Game.player.vehicle.id == "camioneta" else 0.72))
 	_btn("unstick", "enderezar", 40, UI.ORANGE, Vector2(-216, -356), func() -> void: Game.player.vehicle.unstick())
 	_btn("hitch", "enganchar", 40, UI.BLUE, Vector2(-216, -356), func() -> void: Game.player.vehicle.toggle_hitch())
+	_btn("home", "base", 40, UI.BLUE, Vector2(-330, -356), send_home)
 	# construcción
 	var bd := func() -> Builder: return Game.world.builder
 	_btn("ok", "ok", 60, UI.GREEN, Vector2(-92, -250), func() -> void: bd.call().confirm())
@@ -215,7 +219,7 @@ func _build_buttons() -> void:
 
 func set_mode(m: String) -> void:
 	mode = m
-	var groups := {"walk": ["use", "grab", "ctx", "load", "jump", "trim", "rot", "tilt", "slot0", "slot1", "drop", "build"], "drive": ["gas", "brake", "exit", "horn", "hitch", "unstick", "ctx"], "build": ["done"]}
+	var groups := {"walk": ["use", "grab", "ctx", "load", "unload", "jump", "trim", "rot", "tilt", "slot0", "slot1", "drop", "build"], "drive": ["gas", "brake", "exit", "horn", "hitch", "unstick", "home", "ctx"], "build": ["done"]}
 	for k: String in b:
 		b[k].visible = Game.running and k in groups[m]
 	_top.visible = Game.running
@@ -227,6 +231,9 @@ func set_mode(m: String) -> void:
 	_joy_vec = Vector2.ZERO
 	_stop_drag()
 	_load_t = -1.0
+	_unload_t = -1.0
+	if _belt_mark:
+		_belt_mark.visible = false
 	if Game.player:
 		Game.player.move_input = Vector2.ZERO
 		refresh_tools()
@@ -459,6 +466,8 @@ func _key(k: int) -> void:
 		["walk", KEY_SHIFT]: Game.player.jump()
 		["walk", KEY_X]: Game.player.hands.toggle_trim()
 		["walk", KEY_C]: Game.player.loader.load_next()
+		["walk", KEY_V]: Game.player.loader.unload_next()
+		["drive", KEY_H]: send_home()
 		["walk", KEY_T]: Game.player.hands.tilt_held()
 		["walk", KEY_Q]: Game.player.switch_tool()
 		["walk", KEY_G]: Game.player.drop_tool()
@@ -575,6 +584,7 @@ func _process(dt: float) -> void:
 			b["ctx"].update({"icon": info["icon"], "text": t, "tint": info.get("tint", Color.WHITE).lightened(0.2), "color": UI.GOLD.darkened(0.12) if info.get("gain", false) else UI.BLUE})
 	if mode == "walk":
 		_update_loader(dt)
+		_update_unloader(dt)
 		var td: Dictionary = Game.player.tool_def()
 		b["use"].visible = h.can_cut()
 		if h.can_cut():
@@ -668,10 +678,54 @@ func _update_loader(dt: float) -> void:
 	b["load"].update({"text": "Cargar" if vol <= 0.0 else "Cargar · %.1f m³" % vol, "color": UI.GREY if no != "" else UI.GOLD.darkened(0.12)})
 
 
+## Botón de descargar: pasa la carga, pieza a pieza, a la cinta señalada con una flecha.
+func _update_unloader(dt: float) -> void:
+	var l: Loader = Game.player.loader
+	if _unload_t >= 0.0:
+		_unload_t += dt
+		if _unload_t > 0.5:
+			# con la cinta ocupada espera a que avance, sin soltar el botón
+			_unload_t = 0.25 if l.unload_candidate() != null and l.unload_next() >= 0 else -1.0
+	if Engine.get_process_frames() % 8 != 3:
+		return
+	var bs := l.belts()
+	var p := l.unload_candidate() if not bs.is_empty() else null
+	var no := l.why
+	b["unload"].visible = not bs.is_empty() and (p != null or no != "")
+	if _belt_mark == null:
+		_belt_mark = Props.sprite("flecha", Color("2f9dff"), 1.5)
+		_belt_mark.no_depth_test = true
+		Game.world.add_child(_belt_mark)
+	_belt_mark.visible = b["unload"].visible
+	if _belt_mark.visible:
+		b["unload"].update({"text": "A la cinta", "color": UI.BLUE if p else UI.GREY})
+		_belt_mark.global_position = bs[0].to_global(bs[0].point(bs[0].length * 0.5)) + Vector3(0, 1.1 + 0.12 * sin(_clock * 5.0), 0)
+
+
+## Conduciendo de vacío, lleva el vehículo (y a quien lo conduce) a una plaza del aparcamiento.
+func send_home() -> void:
+	var v: Vehicle = Game.player.vehicle
+	if v == null:
+		return
+	var no := Parking.bring(v, v.global_position)
+	if no != "":
+		Game.notify(no, "aparcar", Color("ffd27a"))
+		Sfx.ui("error", -6.0)
+	else:
+		Game.notify("En el aparcamiento", "aparcar")
+
+
+func open_parking(p: Parking) -> void:
+	_open(Panels.parking(p, self))
+
+
 func _update_hitch(v: Vehicle) -> void:
 	if v == null or Engine.get_process_frames() % 4 != 0:
 		return
 	b["unstick"].visible = v.is_stuck()
+	if Engine.get_process_frames() % 20 == 0:
+		b["home"].visible = absf(v.speed_forward()) < 1.6 and v.is_empty() and get_tree().get_first_node_in_group("parking") != null and not Parking.is_home(v)
+		b["home"].update({"text": "A la base"})
 	_update_load(v)
 	var slow := absf(v.speed_forward()) < 1.6 and not v.is_stuck()
 	var t := v.trailer_near() if slow and v.trailer == null else null

@@ -44,8 +44,8 @@ func _run(dt: float) -> void:
 					queue.pop_front()
 
 
-func try_receive(p: WoodPiece, from: Vector2i) -> bool:
-	return queue.size() < 2 and super(p, from)
+func try_receive(p: WoodPiece, from: Vector2i, lv: int) -> bool:
+	return queue.size() < 2 and super(p, from, lv)
 
 
 func interact_info() -> Dictionary:

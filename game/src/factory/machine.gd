@@ -74,7 +74,7 @@ func feed(p: WoodPiece) -> bool:
 	return true
 
 
-func try_receive(p: WoodPiece, from: Vector2i) -> bool:
+func try_receive(p: WoodPiece, from: Vector2i, _lv: int) -> bool:
 	if from != cell - fwd() or accepts(p.data) != "":
 		return false
 	return feed(p)
@@ -188,17 +188,14 @@ func _emit(d: WoodData, dir: Vector2i) -> bool:
 	var out := global_position + d3 * reach + Vector3(0, DB.BELT_Y + hh + 0.06, 0)
 	var b := Basis(d3.cross(Vector3.UP), d3, Vector3.UP) if d.kind != "chips" else Basis.IDENTITY
 	if next:
-		if next is Conveyor and not next.items.is_empty():
-			# evita crear la pieza si la cinta no tiene sitio
-			for it: Dictionary in next.items:
-				if it["s"] < 0.45:
-					return false
+		if next is Conveyor and not next.has_entry(c - dir, level):
+			return false          # evita crear la pieza si la cinta no tiene sitio o mira a otro lado
 		var p: WoodPiece = Game.wood.spawn(d, Transform3D(b, out - d3 * 0.3))
-		if next.try_receive(p, c - dir):
+		if next.try_receive(p, c - dir, level):
 			return true
 		Game.wood.remove(p)
 		return false
-	if parcel.crowded(out + d3 * (d.length * 0.5 + 0.3)):
+	if not parcel.has_ground(c, level) or parcel.crowded(out + d3 * (d.length * 0.5 + 0.3)):
 		return false
 	var p: WoodPiece = Game.wood.spawn(d, Transform3D(b, out + d3 * (minf(d.length * 0.5, 3.0) + 0.05)))
 	p.linear_velocity = d3 * 1.2

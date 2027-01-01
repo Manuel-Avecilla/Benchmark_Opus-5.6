@@ -47,7 +47,7 @@ Suspensión por rayos con muelles progresivos. La carga son cuerpos reales sobre
 
 Las cajas están cerradas por los cuatro lados. `inner` en `db.gd` describe su interior: `Hands._fit_bed()` lo usa para pasar la pieza por encima del borde, alinearla y encajarla, y señalar el costado de una caja equivale a señalar dentro.
 
-`Loader` (hijo del jugador) es el botón «Cargar». Elige la pieza que se lleva, la señalada o la suelta más cercana; busca con rayos el hueco más bajo empezando por el centro, la guía por el aire como haría una cinta (`attach_to`) y la suelta a 22 cm. En cajas largas reparte por filas. El peso máximo sin grúa es `DB.load_max`.
+`Loader` (hijo del jugador) es el botón «Cargar». Elige la pieza que se lleva, la señalada o la suelta más cercana; busca con rayos el hueco más bajo empezando por el centro, la guía por el aire como haría una cinta (`attach_to`) y la suelta a 22 cm. En cajas largas reparte por filas. El peso máximo sin grúa es `DB.load_max`. Al revés, `unload_next()` pasa la pieza más alta de la caja a la mejor cinta cercana, con preferencia por el principio de una línea.
 
 `Trailer` hereda de `Vehicle` sin motor ni dirección. Enganchado cuelga de una rótula (`PinJoint3D`), frena con su vehículo y resiste a hacer la tijera; suelto se apoya en su pata. `hitch`, `coupler` y `tows` en `db.gd` deciden qué remolque admite cada vehículo. La báscula vende el convoy entero.
 
@@ -55,6 +55,11 @@ Las cajas están cerradas por los cuatro lados. `inner` en `db.gd` describe su i
 
 - `Parcel` lleva la cuadrícula, la ocupación por claves y el mapa de flujo entre máquinas.
 - `Conveyor` guía las piezas sin física mientras están en la cinta y se la devuelve al salir (§20.4).
+- El recorrido de una cinta es una función, `point(s)`: recta, arco de 3 m (`curva_izq`, `curva_der`) o rampa (`cinta_sube`, `cinta_baja`, `cargador`). Las celdas y plantas por las que entra y sale se calculan al colocarla.
+- `Buildable.ports()` da las bocas de cada estructura y de ahí salen las flechas del modo construcción. En los modelos, `_port()` pinta la entrada verde y en embudo y la salida roja.
+- `Feeder` (el cargador) hereda de `Conveyor` y entrega en la caja de un vehículo con `Loader.stow()`, lo mismo que usa el botón «Cargar».
+- `Parking` lista los vehículos y trae los vacíos con `Vehicle.relocate()`. Con carga no viajan: transportarla es el juego.
+- En plantas altas, máquinas y cintas piden suelo en toda su huella, y nada suelta madera donde no hay suelo.
 - `Machine` recibe piezas físicas, las procesa a ritmo fijo y saca piezas físicas. `Sorter` y `Storage` heredan de ella.
 - Las máquinas solo trabajan con el jugador a menos de 62 m: no hay producción fuera de pantalla.
 - `Builder` gestiona el modo construcción con tres estados: `SELECT` (elegir con un rayo lo que se ve), `PLACE` (pieza nueva) y `MOVE` (trasladar lo elegido). Lo que se coloca o mueve es siempre un `plan()`, una lista `[id, celda, nivel, rot]`, tanto si es una pieza como un edificio.

@@ -235,17 +235,44 @@ def remolque_gondola(): return _logtrailer('#9172c9', -4.3, 4.6, (.9, 2.1, 3.3),
 
 # ---------------------------------------------------------------- máquinas
 # Entrada por +Z, salida por -Z, cinta a y=.75. Celda de 2 m.
-def _mouth(p, z, w=1.5, y0=.72, y1=1.75, color=CREAM):
-    """Boca oscura con un marco gordo de una pieza por lado."""
+C_IN, C_OUT = '#2fa84f', '#e8482f'          # verde: por aquí entra · rojo: por aquí sale
+
+
+def _arrow(p, center, rot, l=.62, w=.62, color=CREAM, t=.10):
+    """Flecha gorda que apunta a +Y antes de girarla."""
+    h = l / 2
+    p.prism([(-.17 * w, -h), (.17 * w, -h), (.17 * w, .02), (.5 * w, .02), (0, h), (-.5 * w, .02), (-.17 * w, .02)], t, color, center=center, axis='z', bevel=.025, rot=rot)
+
+
+def _port(p, z, way, w=1.5, y0=.72, y1=1.75, l=.66, half=None):
+    """Boca con marquesina del color de su función y una flecha que se ve desde arriba.
+    La entrada se abre en embudo; la salida, no: se distinguen también sin el color."""
+    col = C_IN if way == 'in' else C_OUT
     s = math.copysign(1, z)
+    half = half or abs(z) + .69
     p.box((0, (y0 + y1) / 2, z), (w, y1 - y0, .10), HOLE, .02)
     for sx in (-1, 1):
-        p.box((sx * (w / 2 + .05), (y0 + y1) / 2, z + s * .05), (.18, y1 - y0 + .22, .28), color, .08)
-    p.box((0, y1 + .05, z + s * .05), (w + .28, .18, .28), color, .08)
+        p.box((sx * (w / 2 + .05), (y0 + y1) / 2, z + s * .05), (.20, y1 - y0 + .22, .30), col, .08)
+        if way == 'in':
+            p.box((sx * (w / 2 + .06), .93, (z + s * half) / 2 + s * .04), (.13, .46, half - abs(z)), col, .05, rot=(0, sx * s * 13, 0))
+    t = 32                                                        # la marquesina cae hacia fuera
+    cz, cy = z + s * (l / 2 * .85 + .02), y1 + .27
+    p.box((0, cy, cz), (w + .30, .14, l), col, .06, rot=(s * t, 0, 0))
+    n = (.11 * math.cos(math.radians(t)), .11 * math.sin(math.radians(t)) * s)
+    yaw = 0 if s > 0 else 180                                     # girada para que mire a su lado
+    tilt = -(90 - t)
+    _arrow(p, (0, cy + n[0], cz + n[1]), (tilt, yaw, 0 if way == 'in' else 180), l * .88, .80)
+
+
+def _flow(p, x, y, l):
+    """Flecha larga en cada costado, de la entrada a la salida."""
+    for sx in (-1, 1):
+        p.prism([(l / 2, y - .07), (l / 2, y + .07), (-l / 2 + .34, y + .07), (-l / 2 + .34, y + .2), (-l / 2, y), (-l / 2 + .34, y - .2), (-l / 2 + .34, y - .07)],
+                .08, CREAM, center=(sx * x, 0, 0), bevel=.025)
 
 
 def _tray(p, z, l=.62):
-    p.box((0, .68, z), (1.66, .14, l), STEEL_D, .05)
+    p.box((0, .68, z), (1.50, .14, l), STEEL_D, .05)
 
 
 def _base(p, w, l, color):
@@ -264,22 +291,22 @@ def cortadora():
     p = Part('body')
     _base(p, 1.94, 3.9, '#3f7cc0')
     p.box((0, 1.32, 0), (1.90, 1.44, 2.56), BLU, .30)
-    _mouth(p, 1.26, color=YEL); _mouth(p, -1.26, color=YEL)
-    _tray(p, 1.62); _tray(p, -1.62)
+    _port(p, 1.26, 'in'); _port(p, -1.26, 'out')
+    _tray(p, 1.62); _tray(p, -1.62); _flow(p, .97, .34, 2.6)
     s = Part('spin', (0, 2.08, 0))
     _blade(s, 0, 2.08, 0, .56)
-    s.cyl((0, 2.08, 0), .17, .22, RED, 'x', n=14, bevel=.05)
+    s.cyl((0, 2.08, 0), .17, .22, YEL, 'x', n=14, bevel=.05)
     return [p, s]
 
 
 @model
 def cortadora_xl():
     p = Part('body')
-    _base(p, 1.96, 5.9, '#c9582f')
-    p.box((0, 1.70, 0), (1.94, 2.24, 3.8), ORA, .34)
-    _mouth(p, 1.87, 1.66, .72, 2.4, YEL); _mouth(p, -1.87, 1.6, .72, 2.0, YEL)
-    _tray(p, 2.4, 1.0); _tray(p, -2.4, 1.0)
-    p.cyl((.55, 3.05, 1.15), .19, .8, STEEL, n=14, bevel=.06)
+    _base(p, 1.96, 5.9, '#c98a2f')
+    p.box((0, 1.70, 0), (1.94, 2.24, 3.8), YEL, .34)
+    _port(p, 1.87, 'in', 1.62, .72, 2.35, .95, 2.9); _port(p, -1.87, 'out', 1.56, .72, 2.0, .95)
+    _tray(p, 2.4, 1.0); _tray(p, -2.4, 1.0); _flow(p, .98, .34, 4.2)
+    p.cyl((.55, 3.05, 1.0), .19, .8, STEEL, n=14, bevel=.06)
     s = Part('spin', (0, 2.82, 0))
     for x in (-.24, .24):
         _blade(s, x, 2.82, 0, .70)
@@ -290,47 +317,48 @@ def cortadora_xl():
 @model
 def refinadora():
     p = Part('body')
-    _base(p, 1.94, 3.9, '#3d9a6b')
-    p.box((0, 1.34, 0), (1.90, 1.44, 2.56), '#62c08e', .42)
-    _mouth(p, 1.26); _mouth(p, -1.26)
-    _tray(p, 1.62); _tray(p, -1.62)
-    p.cyl((.5, 2.25, -.65), .20, .8, STEEL, n=14, bevel=.07)
-    s = Part('spin', (0, 2.12, .5))
-    s.cyl((0, 2.12, .5), .30, 1.0, WOOD_L, 'x', n=8, bevel=.07)
+    _base(p, 1.94, 3.9, '#8a6fb8')
+    p.box((0, 1.34, 0), (1.90, 1.44, 2.56), '#b39ae0', .42)
+    _port(p, 1.26, 'in'); _port(p, -1.26, 'out')
+    _tray(p, 1.62); _tray(p, -1.62); _flow(p, .97, .34, 2.6)
+    p.cyl((.5, 2.25, -.35), .20, .8, STEEL, n=14, bevel=.07)
+    s = Part('spin', (0, 2.12, .35))
+    s.cyl((0, 2.12, .35), .30, 1.0, WOOD_L, 'x', n=8, bevel=.07)
     return [p, s]
 
 
 @model
 def trituradora():
     p = Part('body')
-    _base(p, 1.94, 1.94, '#8a55a5')
-    p.box((0, 1.05, 0), (1.76, 1.0, 1.56), '#ad72c8', .22)
-    p.box((0, 1.86, .10), (1.05, .80, 1.05), YEL, .14, top=(1.62, 1.62))
-    p.box((0, 2.25, .10), (1.40, .06, 1.40), HOLE, .02)
-    _mouth(p, -.74, 1.1, .72, 1.25)
-    _mouth(p, .74, 1.2, .72, 1.4)
-    s = Part('spin', (0, 2.2, .10))
+    _base(p, 1.94, 1.94, '#5a6478')
+    p.box((0, 1.05, 0), (1.76, 1.0, 1.50), '#8290a8', .22)
+    p.box((0, 1.86, 0), (1.05, .80, 1.0), C_IN, .14, top=(1.62, 1.62))          # la tolva también es entrada
+    p.box((0, 2.25, 0), (1.40, .06, 1.34), HOLE, .02)
+    _port(p, .72, 'in', 1.2, .72, 1.28, .46, .97)
+    _port(p, -.72, 'out', 1.1, .72, 1.12, .46)
+    _flow(p, .97, .34, 1.5)
+    s = Part('spin', (0, 2.2, 0))
     for i in range(3):
-        s.box((-.42 + i * .42, 2.2, .10), (.22, .56, .22), STEEL, .08, rot=(i * 60, 0, 0))
-    s.cyl((0, 2.2, .10), .13, 1.3, DARK, 'x', n=12)
+        s.box((-.42 + i * .42, 2.2, 0), (.22, .56, .22), STEEL, .08, rot=(i * 60, 0, 0))
+    s.cyl((0, 2.2, 0), .13, 1.3, DARK, 'x', n=12)
     return [p, s]
 
 
 @model
 def prensa():
     p = Part('body')
-    _base(p, 1.94, 3.9, '#c94f4f')
-    p.box((0, 1.0, .78), (1.86, .90, 1.68), '#e8766a', .24)
-    p.box((0, .95, -.7), (1.7, .6, 1.5), DARK, .14)
+    _base(p, 1.94, 3.9, '#b5658f')
+    p.box((0, 1.0, .68), (1.86, .90, 1.48), '#e08bb5', .24)
+    p.box((0, .95, -.7), (1.7, .6, 1.3), DARK, .14)
     for sx in (-1, 1):
-        p.cyl((sx * .72, 1.7, -.7), .15, 1.6, STEEL, n=14)
-    p.box((0, 2.52, -.7), (1.88, .50, 1.5), YEL, .20)
-    _mouth(p, 1.56, 1.4, .72, 1.4)
-    _mouth(p, -1.42, 1.2, .72, 1.2)
-    _tray(p, 1.76, .5); _tray(p, -1.72, .5)
-    s = Part('piston', (0, 1.95, -.7))
-    s.box((0, 1.70, -.7), (1.25, .34, 1.1), STEEL, .12)
-    s.cyl((0, 2.1, -.7), .20, .7, STEEL_D, n=14)
+        p.cyl((sx * .72, 1.7, -.6), .15, 1.6, STEEL, n=14)
+    p.box((0, 2.52, -.6), (1.88, .50, 1.3), YEL, .20)
+    _port(p, 1.36, 'in', 1.4, .72, 1.45)
+    _port(p, -1.36, 'out', 1.2, .72, 1.2)
+    _tray(p, 1.68, .55); _tray(p, -1.68, .55); _flow(p, .97, .34, 2.6)
+    s = Part('piston', (0, 1.95, -.6))
+    s.box((0, 1.70, -.6), (1.25, .34, 1.0), STEEL, .12)
+    s.cyl((0, 2.1, -.6), .20, .7, STEEL_D, n=14)
     return [p, s]
 
 
@@ -342,37 +370,163 @@ def clasificadora():
         for sz in (-1, 1):
             p.cyl((sx * .84, 1.25, sz * .84), .12, 1.3, '#3a9ca4', n=12)
     p.box((0, 1.93, 0), (1.96, .40, 1.96), '#5cc7d0', .16)
-    for r, col in ((0, YEL), (90, BLU), (-90, GRN)):                          # color de cada salida
+    for r, col, way in ((180, None, 'in'), (0, YEL, 'out'), (90, BLU, 'out'), (-90, GRN, 'out')):
         a = math.radians(r)
-        p.ball((-.96 * math.sin(a), 1.93, -.96 * math.cos(a)), (.13, .13, .13), col)
+        x, z = -math.sin(a), -math.cos(a)
+        c = C_IN if way == 'in' else C_OUT
+        p.box((.90 * x, 1.93, .90 * z), (1.16 if x == 0 or abs(x) < .1 else .26, .34, 1.16 if abs(x) > .1 else .26), c, .07)
+        _arrow(p, (.62 * x, 2.17, .62 * z), (-90, r, 180 if way == 'in' else 0), .54, .60, c)
+        if col:
+            p.ball((1.02 * x, 1.93, 1.02 * z), (.13, .13, .13), col)           # color de la salida en el panel de filtros
     s = Part('spin', (0, .74, 0))
     s.cyl((0, .74, 0), .75, .06, CREAM, n=24, bevel=.02)
     s.box((0, .79, -.35), (.20, .07, .6), ORA, .03)
     return [p, s]
 
 
+RAIL = '#8d95cf'
+
+
 @model
 def cinta():
     p = Part('body')
     for sx in (-1, 1):
-        p.box((sx * .90, .64, 0), (.18, .30, 2.0), '#8d95cf', .07)
+        p.box((sx * .90, .64, 0), (.18, .30, 2.0), RAIL, .07)
         p.box((sx * .82, .27, 0), (.18, .54, .30), DARK, .06)
     b = Part('belt')
     b.box((0, .69, 0), (1.66, .12, 2.0), '#565d70', .0)
     return [p, b]
 
 
+def _tips(p, zi, yi, zo, yo, l=.34):
+    """Remates de las barandas: verdes donde entra, rojos donde sale."""
+    for sx in (-1, 1):
+        p.box((sx * .90, yi + .02, zi - l / 2), (.24, .42, l), C_IN, .08)
+        p.box((sx * .90, yo + .02, zo + l / 2), (.24, .42, l), C_OUT, .08)
+
+
+def _ramp(points, legs, flip=False):
+    """Cinta inclinada. points: [(z, y)] de la superficie, de la entrada a la salida."""
+    p, b = Part('body'), Part('belt')
+    for (z0, y0), (z1, y1) in zip(points, points[1:]):
+        L, a = math.hypot(z1 - z0, y1 - y0), math.degrees(math.atan2(y1 - y0, z0 - z1))
+        c = ((z0 + z1) / 2, (y0 + y1) / 2)
+        n = (math.sin(math.radians(a)), math.cos(math.radians(a)))
+        for sx in (-1, 1):
+            p.box((sx * .90, c[1] - .09 * n[1], c[0] - .09 * n[0]), (.18, .32, L + .10), RAIL, .07, rot=(a, 0, 0))
+        b.box((0, c[1] - .06 * n[1], c[0] - .06 * n[0]), (1.66, .12, L + .02), '#565d70', .0, rot=(a, 0, 0))
+    for z in legs:
+        y = next(y0 + (y1 - y0) * (z0 - z) / (z0 - z1) for (z0, y0), (z1, y1) in zip(points, points[1:]) if z1 <= z <= z0)
+        for sx in (-1, 1):
+            p.box((sx * .82, (y - .2) / 2, z), (.20, y - .2, .30), DARK, .07)
+        if y > 1.6:
+            p.box((0, y * .5, z), (1.6, .16, .16), DARK, .06)
+    _tips(p, points[0][0], points[0][1] - .09, points[-1][0], points[-1][1] - .09)
+    return p, b
+
+
+def _slope_arrows(p, pts, a):
+    """Flecha en cada costado que sube o baja con la rampa."""
+    for z, y in pts:
+        for sx in (-1, 1):
+            p.prism([(.42, -.07), (.42, .07), (-.05, .07), (-.05, .22), (-.42, 0), (-.05, -.22), (-.05, -.07)], .10, CREAM, center=(sx * 1.0, y, z), bevel=.025, rot=(a, 0, 0))
+
+
+@model
+def cinta_sube():
+    p, b = _ramp([(3.0, .75), (2.5, .75), (-2.5, 3.55), (-3.0, 3.55)], (2.3, 0, -2.4))
+    _slope_arrows(p, ((1.3, 1.34), (-1.3, 2.79)), 29.2)
+    return [p, b]
+
+
+@model
+def cinta_baja():
+    p, b = _ramp([(3.0, 3.55), (2.5, 3.55), (-2.5, .75), (-3.0, .75)], (2.4, 0, -2.3))
+    _slope_arrows(p, ((1.3, 2.79), (-1.3, 1.34)), -29.2)
+    return [p, b]
+
+
+@model
+def cargador():
+    """Rampa que acaba en alto y suelta la madera en la caja de un vehículo."""
+    p, b = _ramp([(2.0, .75), (1.6, .75), (-1.9, 2.5)], (1.45, -.1, -1.35))
+    for sx in (-1, 1):                                                           # brazos que asoman sobre la caja
+        p.box((sx * .90, 2.56, -1.98), (.26, .44, .50), C_OUT, .09, rot=(26, 0, 0))
+        p.cyl((sx * .90, 2.95, -1.75), .07, .6, DARK, n=10)
+        p.ball((sx * .90, 3.28, -1.75), .15, YEL)
+    return [p, b]
+
+
+def _curve(s):
+    """Cuadrado de 4×4 m con la cinta en arco. s=-1 gira a la izquierda, s=1 a la derecha."""
+    p, b = Part('body'), Part('belt')
+    p.box((0, .28, 0), (3.96, .56, 3.96), '#6d76b5', .14)
+    N, R = 7, 3.0
+    def at(a, r):                                                                # a: 0 en la entrada, 90° en la salida
+        return s * (2 - r * math.cos(a)), 2 - r * math.sin(a)
+    for i in range(N):
+        a0, a1 = (math.pi / 2 * (i + k) / N for k in (0, 1))
+        am = (a0 + a1) / 2
+        rot = -s * math.degrees(am)
+        for r, w, l in ((R - .90, .18, .32), (R + .90, .18, .55)):
+            x, z = at(am, r)
+            p.box((x, .66, z), (w, .30, l), RAIL, .06, rot=(0, rot, 0))
+        x, z = at(am, R)
+        b.box((x, .69, z), (1.66, .12, 2 * (R + .83) * math.tan(math.pi / 4 / N) + .01), '#565d70', 0, rot=(0, rot, 0))
+    # ruedas dentadas que acompañan al tronco por dentro y por fuera del giro
+    for r, rad, angs in ((R - 1.42, .42, (45,)), (R + 1.28, .36, (28, 62))):
+        for g in angs:
+            x, z = at(math.radians(g), r)
+            p.cyl((x, .74, z), rad * .74, .34, YEL, n=18, bevel=.06)
+            for i in range(7):
+                q = 2 * math.pi * i / 7
+                p.box((x + rad * .80 * math.cos(q), .74, z + rad * .80 * math.sin(q)), (.22, .26, .16), YEL, .05, rot=(0, -math.degrees(q), 0))
+            p.cyl((x, .94, z), .12, .12, DARK, n=12, bevel=.03)
+    for sx in (-1, 1):
+        x, z = at(0, R + sx * .90)
+        p.box((x, .67, 1.82), (.24, .42, .36), C_IN, .08)
+        x, z = at(math.pi / 2, R + sx * .90)
+        p.box((s * 1.82, .67, z), (.36, .42, .24), C_OUT, .08)
+    return p, b
+
+
+@model
+def curva_izq(): return list(_curve(-1))
+@model
+def curva_der(): return list(_curve(1))
+
+
 @model
 def almacen():
     p = Part('body')
     p.box((0, .10, 0), (5.9, .20, 3.9), STONE, .08)
-    p.box((0, 1.70, 0), (5.64, 3.1, 3.36), '#f0a050', .28)
-    p.prism([(-2.10, 3.02), (2.10, 3.02), (0, 4.25)], 6.0, '#66708a', bevel=.16)
-    _mouth(p, 1.70, 1.9, .30, 2.5); _mouth(p, -1.70, 1.9, .30, 2.0)
-    _tray(p, 1.76, .5); _tray(p, -1.76, .5)
+    p.box((0, 1.70, 0), (5.64, 3.1, 3.10), '#f0a050', .28)
+    p.prism([(-1.98, 3.02), (1.98, 3.02), (0, 4.25)], 6.0, '#66708a', bevel=.16)
+    _port(p, 1.54, 'in', 1.8, .30, 2.15, .62, 1.97); _port(p, -1.54, 'out', 1.6, .30, 1.85, .62)
+    _tray(p, 1.76, .44); _tray(p, -1.76, .44)
     for sz in (-1, 1):
-        p.cyl((0, 3.45, sz * 1.42), .34, .24, WOOD, 'z', n=18, bevel=.07)     # un tronco por emblema
-        p.cyl((0, 3.45, sz * 1.50), .25, .16, WOOD_L, 'z', n=18, bevel=.04)
+        p.cyl((0, 3.45, sz * 1.34), .34, .24, WOOD, 'z', n=18, bevel=.07)     # un tronco por emblema
+        p.cyl((0, 3.45, sz * 1.42), .25, .16, WOOD_L, 'z', n=18, bevel=.04)
+    return [p]
+
+
+@model
+def aparcamiento():
+    """Plaza de 4×10 m. La cabeza del vehículo mira a -Z."""
+    p = Part('body')
+    p.box((0, .03, 0), (3.96, .08, 9.96), '#6f7787', .03)
+    for sx in (-1, 1):
+        p.box((sx * 1.80, .075, 0), (.16, .03, 9.3), CREAM, .01)
+    p.box((0, .075, 4.57), (3.76, .03, .16), CREAM, .01)
+    _arrow(p, (0, .05, -3.3), (-90, 0, 0), 1.9, 1.7, CREAM, .09)
+    p.box((0, .14, 4.25), (2.4, .20, .26), YEL, .08)                          # tope de las ruedas
+    x, z = -1.72, 4.72
+    p.cyl((x, 1.15, z), .07, 2.3, DARK, n=12)
+    p.box((x, 2.45, z), (.98, .98, .14), BLU, .10)
+    for k in (-1, 1):                                                         # una P legible por cada cara
+        p.box((x - .17 * k, 2.45, z + k * .08), (.13, .66, .05), CREAM, .02)
+        for dx, dy, w, h in ((.0, .27, .36, .12), (.0, .0, .36, .12), (.17, .135, .13, .38)):
+            p.box((x + dx * k, 2.45 + dy, z + k * .08), (w, h, .05), CREAM, .02)
     return [p]
 
 

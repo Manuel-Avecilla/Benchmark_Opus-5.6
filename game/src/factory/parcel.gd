@@ -3,6 +3,7 @@ extends Node3D
 ## Parcela comprable, nivelada y con cuadrícula. Su origen es la esquina (-X, -Z).
 
 const LIVE_DIST := 62.0
+const TOP_LEVEL := 3               ## última planta (0 es la baja)
 var id := ""
 var def: Dictionary
 var size := Vector2i.ZERO
@@ -122,25 +123,44 @@ func check(bid: String, c: Vector2i, lv: int, r: int, support := true) -> String
 	for q in Buildable.cells_of(bid, c, r):
 		if q.x < 0 or q.y < 0 or q.x >= size.x or q.y >= size.y:
 			return "Fuera de la parcela"
-	var is_machine := DB.machines.has(bid)
-	if is_machine and lv > 0:
-		return "Las máquinas van en la planta baja"
+	if lv > 0 and bid == "aparcamiento":
+		return "El aparcamiento va en la planta baja"
+	if lv >= TOP_LEVEL and DB.item(bid).has("open"):
+		return "No hay más plantas por encima"
 	for k in Buildable.keys_of(bid, c, lv, r):
 		if _occ.has(k):
 			return "Espacio ocupado"
 	if support and lv > 0 and not _supported(bid, c, lv, r):
-		return "Necesita apoyo debajo"
+		return _no_support(bid)
 	return ""
 
 
+func _no_support(bid: String) -> String:
+	return "Necesita suelo debajo" if DB.machines.has(bid) else "Necesita apoyo debajo"
+
+
 ## Un elemento elevado se apoya en un suelo/techo de su nivel o en paredes y pilares del nivel inferior.
-func _supported(bid: String, c: Vector2i, lv: int, _r: int) -> bool:
+## Máquinas y cintas piden suelo en toda su huella.
+func _supported(bid: String, c: Vector2i, lv: int, r: int) -> bool:
+	if DB.machines.has(bid):
+		return Buildable.cells_of(bid, c, r).all(func(q: Vector2i) -> bool: return has_ground(q, lv))
 	if bid == "suelo" or bid == "techo_plano" or bid == "techo_inclinado":
 		return _has_structure(c, lv - 1) or _neighbor_floor(c, lv)
 	for d: Vector2i in [Vector2i.ZERO, Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]:
 		if _occ.has("F%d,%d,%d" % [c.x + d.x, c.y + d.y, lv]):
 			return true
 	return _has_structure(c, lv - 1)
+
+
+## Hay dónde pisar (o dejar caer algo) en esa celda y planta.
+func has_ground(c: Vector2i, lv: int) -> bool:
+	return lv <= 0 or _occ.has("F%d,%d,%d" % [c.x, c.y, lv])
+
+
+## Máquina o cinta que llena esa celda, entre o no madera por ahí.
+func solid_at(c: Vector2i, lv: int) -> bool:
+	var b: Variant = _occ.get("O%d,%d,%d" % [c.x, c.y, lv])
+	return b != null and DB.machines.has(b.id)
 
 
 func _neighbor_floor(c: Vector2i, lv: int) -> bool:
@@ -160,12 +180,16 @@ func _has_structure(c: Vector2i, lv: int) -> bool:
 
 static func instance(bid: String) -> Buildable:
 	match bid:
-		"cinta":
-			return Conveyor.new()
+		"cargador":
+			return Feeder.new()
+		"aparcamiento":
+			return Parking.new()
 		"clasificadora":
 			return Sorter.new()
 		"almacen":
 			return Storage.new()
+	if DB.machines.get(bid, {}).has("belt"):
+		return Conveyor.new()
 	return Machine.new() if DB.machines.has(bid) else Buildable.new()
 
 
@@ -176,10 +200,17 @@ func place(bid: String, c: Vector2i, lv: int, r: int) -> Buildable:
 	objects.append(b)
 	for k in Buildable.keys_of(bid, c, lv, r):
 		_occ[k] = b
-	if DB.machines.has(bid):
-		for q in Buildable.cells_of(bid, c, r):
-			_flow[Vector3i(q.x, q.y, lv)] = b
+	_join_flow(b)
 	return b
+
+
+## La cinta que baja recibe en la planta de arriba; lo demás, en la suya.
+func _join_flow(b: Buildable) -> void:
+	if DB.machines.has(b.id):
+		for q in Buildable.cells_of(b.id, b.cell, b.rot):
+			_flow[Vector3i(q.x, q.y, b.level)] = b
+		if b.id == "cinta_baja":
+			_flow[Vector3i(b.cell.x, b.cell.y, b.level + 1)] = b
 
 
 func remove(b: Buildable) -> void:
@@ -221,7 +252,7 @@ func check_all(ps: Array, ignore: Array[Buildable] = []) -> String:
 						_occ[k] = null
 					left.remove_at(i)
 		if n > 0:
-			why = "Necesita apoyo debajo"
+			why = _no_support(left[0][0])
 	_occ = saved
 	return why
 
@@ -248,9 +279,7 @@ func move_all(objs: Array[Buildable], ps: Array) -> void:
 		b.carry(b.global_transform * from.affine_inverse())
 		for k in Buildable.keys_of(b.id, b.cell, b.level, b.rot):
 			_occ[k] = b
-		if DB.machines.has(b.id):
-			for q in Buildable.cells_of(b.id, b.cell, b.rot):
-				_flow[Vector3i(q.x, q.y, b.level)] = b
+		_join_flow(b)
 
 
 ## Todo lo que forma una misma pieza con `b`: la línea de máquinas y cintas que se tocan, o el edificio.

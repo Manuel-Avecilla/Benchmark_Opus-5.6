@@ -9,7 +9,7 @@ Todo se declara en `game/src/core/db.gd`; copia la entrada más parecida.
 - **Herramienta:** `cap` es el diámetro máximo y `power` el trabajo por golpe o por segundo. Necesita modelo.
 - **Vehículo:** `bed` es la zona de carga, `inner` el interior exacto de la caja (cerrada por los cuatro lados), `axles` y `names` sitúan las ruedas del modelo y `boxes` son las colisiones. Pruébalo con `tools/pruebas.sh conducir rutas cajas`.
 - **Remolque:** va en `trailers`; `coupler` debe quedar a la altura de `hitch` del vehículo, y su id en `tows` de los vehículos que pueden con él. Pruébalo con `tools/pruebas.sh remolque`.
-- **Máquina:** `accept`, `rate`, `yield` y `size` en celdas. La transformación se escribe en `Machine._finish()`. Si no procesa como las demás, crea una clase que herede de `Machine` y regístrala en `Parcel.instance()`.
+- **Máquina:** `accept`, `rate`, `yield` y `size` en celdas. La transformación se escribe en `Machine._finish()`. Si no procesa como las demás, crea una clase que herede de `Machine` y regístrala en `Parcel.instance()`. Con `belt` es una cinta y su recorrido va en `Conveyor._setup_path()`. Si entra o sale por otro lado, decláralo en `Buildable.ports()`.
 - **Pieza de construcción:** `slot` decide cómo encaja y `pack` qué plano la desbloquea.
 - **Zona o parcela:** coordenadas en `db.gd`, caminos y puertas en `geo_map.gd`. Rehornea y ejecuta `tools/pruebas.sh rutas barreras contenido`.
 

@@ -20,7 +20,7 @@ tools/exportar_apk.sh
 
 El APK queda en `build/lumber-simulator.apk` (Android 7+, arm64). También se puede abrir `game/project.godot` con el editor de Godot y pulsar F5.
 
-**Teclado (escritorio):** WASD mover · ratón cámara · Espacio talar · F coger/soltar · R girar · E interactuar · Q cambiar herramienta · G soltar herramienta · T inclinar · Mayús saltar · X cortar ramas · C cargar en el vehículo · R enganchar (conduciendo) · B construir (F mover, R girar, C otra igual, X quitar, Z deshacer) · Esc pausa.
+**Teclado (escritorio):** WASD mover · ratón cámara · Espacio talar · F coger/soltar · R girar · E interactuar · Q cambiar herramienta · G soltar herramienta · T inclinar · Mayús saltar · X cortar ramas · C cargar en el vehículo · V descargar a la cinta · H llevar el vehículo a la base (conduciendo) · R enganchar (conduciendo) · B construir (F mover, R girar, C otra igual, X quitar, Z deshacer) · Esc pausa.
 
 ## Qué incluye
 
@@ -29,7 +29,8 @@ El APK queda en `build/lumber-simulator.apk` (Android 7+, arm64). También se pu
 - Botón «Ramas»: limpia de un toque el tronco más cercano.
 - Manipulación táctil directa: toca cualquier objeto para elegirlo, arrástralo adonde quieras, gíralo, inclínalo o cárgalo en brazos. La fuerza es limitada: lo pesado se arrastra o necesita la grúa.
 - 5 herramientas, 3 vehículos y 3 remolques enganchables con suspensión y carga física real, 6 especies y 4 zonas.
-- Cortadoras, refinadora, trituradora, prensa y clasificadora con filtros, unidas por cintas que mueven piezas físicas, y un almacén que las guarda sin perder datos.
+- Cortadoras, refinadora, trituradora, prensa y clasificadora con filtros, unidas por cintas que mueven piezas físicas, y un almacén que las guarda sin perder datos. La entrada es verde y la salida, roja.
+- Cintas rectas, en curva y entre plantas, un cargador que llena la caja de los vehículos y un aparcamiento para traer los que están vacíos.
 - 4 parcelas con cuadrícula, 14 piezas modulares y 2 naves prediseñadas pagadas con madera refinada.
 - Botón «Cargar»: echa a la caja del vehículo la madera cercana; mantenido, carga toda la de alrededor.
 - Prima por volumen: cuanta más madera se vende de una vez, más se cobra (hasta un 60 % extra).
